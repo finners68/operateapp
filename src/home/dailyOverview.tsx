@@ -13,7 +13,7 @@ export function buildDailyOverviewLines({
   today,
   sel,
   focusRun,
-  liveRun,
+  tourToday,
   nextShow,
   nextJourney,
   tasks,
@@ -22,10 +22,10 @@ export function buildDailyOverviewLines({
   const lines: string[] = [];
   const blurb = String(personaBlurb || '').trim();
 
-  if (liveRun) {
-    const p = call('runProgress', liveRun) || { done: 0, total: 0 };
+  if (tourToday) {
+    const p = call('runProgress', tourToday) || { done: 0, total: 0 };
     lines.push(
-      `You’re on tour${liveRun.title ? ` — ${liveRun.title}` : ''}. ${p.done} of ${p.total} steps complete.`,
+      `On tour today${tourToday.title ? ` — ${tourToday.title}` : ''}. ${p.done} of ${p.total} steps complete.`,
     );
   } else if (nextShow) {
     const title = showPerformanceTitle(nextShow) || showTitle(nextShow) || 'your next show';

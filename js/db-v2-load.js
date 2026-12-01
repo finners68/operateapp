@@ -87,7 +87,6 @@ async function loadFromSupabaseV2(orgId, sb) {
     const prevEvents = orgChanged ? [] : (store?.events ? store.events.slice() : []);
     const prevTab = store?.tab;
     const prevActiveTrip = orgChanged ? null : store?.activeTripId;
-    const prevActiveShow = orgChanged ? null : store?.activeShowId;
     const prevPacking = orgChanged ? [] : (store?.packing || []);
     const prevReminders = orgChanged ? [] : (store?.reminders || []);
     const prevUsbOff = !orgChanged && store?.settings?.usbReminder === false;
@@ -141,7 +140,7 @@ async function loadFromSupabaseV2(orgId, sb) {
     store.v2 = v2;
     store._seq = v2.organisation_settings?.store_sequence || 1;
     store.activeTripId = prevActiveTrip || null;
-    store.activeShowId = prevActiveShow || null;
+    store.activeShowId = null;
     store.tab = prevTab || v2.user_preferences?.last_open_tab || 'home';
     /* Prefer the tab the user navigated to while this fetch was in flight. */
     if (typeof applySavedNavToStore === 'function')

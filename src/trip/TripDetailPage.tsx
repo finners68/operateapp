@@ -42,7 +42,7 @@ export default function TripDetailPage({ tripId }: Record<string, any>){
   const run = (call('runs') || []).find((r: any) => r.key === tripId) || call('runOf', tripId);
   if(!run) return <MissingTrip />;
 
-  const active = call('activeRun')?.key === run.key;
+  const active = call('runInProgress', run);
 
   return (
     <>
@@ -51,7 +51,7 @@ export default function TripDetailPage({ tripId }: Record<string, any>){
           <button type="button" className="back-btn" onClick={() => call('back')}>
             <Icon name="chevL" size={20} /> Tours
           </button>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{active ? 'Trip Mode' : 'Tour'}</div>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>{active ? 'Tour · today' : 'Tour'}</div>
           <div style={{ width: 36 }} />
         </div>
       </div>

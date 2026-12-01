@@ -55,53 +55,82 @@ function showsModeMeta(){
     sub: isTours
       ? (tourN+' tour'+(tourN!==1?'s':''))+' · tap to expand'
       : (upcomingN+' upcoming')+' · tap to open',
-    headBtn: `<button class="header-btn" onclick="sheetEvent()">${ICON.plus(22)}</button>`
+    headBtn: `<button type="button" class="btn cta shows-header-add shows-header-add-icon" aria-label="Add show" onclick="sheetEvent()">${ICON.plus(22)}</button>`
   };
 }
-function showsModeSearchAndChips(){
-  const all = sel.events();
-  const upcomingN = all.filter(e => !showPassed(e) && e.status !== 'cancelled').length;
-  const chips = [
-    {k:'upcoming', l:`Upcoming · ${upcomingN}`},
-    {k:'past', l:'Past'},
-    {k:'confirmed', l:'Confirmed'},
-    {k:'hold', l:'Hold'},
-    {k:'cancelled', l:'Cancelled'},
-    {k:'all', l:'All · '+all.length},
-  ];
-  return `
-    <div class="searchbar"><span class="ic">${ICON.search(18)}</span><input placeholder="Search venue or city" value="${esc(showSearch)}" oninput="showSearch=this.value;debouncedShowSearch()"></div>
-    <div class="chips shows-filter-chips">${chips.map(c=>`<button class="chip ${showFilter===c.k?'on':''}" onclick="setShowFilter('${c.k}')">${esc(c.l)}</button>`).join('')}</div>`;
-}
-function showsModeSegHtml(){
-  const isTours = showsMode==='tours';
-  return `<div class="seg shows-mode-seg-compact" id="shows-mode-seg">
-    <button type="button" data-v="shows" class="${isTours?'':'on'}" aria-label="Shows" onclick="setShowsMode('shows')">${ICON.music(15)}</button>
-    <button type="button" data-v="tours" class="${isTours?'on':''}" aria-label="Tours" onclick="setShowsMode('tours')">${ICON.trips(15)}</button>
-  </div>`;
-}
-function showsHeaderActionsHtml(){
-  return `<div class="shows-header-actions">${showsModeSegHtml()}${showsModeMeta().headBtn}</div>`;
-}
-function showsStickyToolsHtml(){
-  return showsMode==='tours' ? '' : showsModeSearchAndChips();
-}
-function showsListBody(){
+function showsFilteredEvents(){
   const all = sel.events();
   const q = showSearch.toLowerCase().trim();
   let list = all.slice();
   if(showFilter === 'upcoming') list = all.filter(e => !showPassed(e) && e.status !== 'cancelled');
   else if(showFilter === 'past') list = all.filter(showPassed);
   else if(showFilter === 'confirmed' || showFilter === 'hold' || showFilter === 'cancelled') list = all.filter(e => e.status === showFilter);
-  /* Upcoming: soonest first. All / past / status: most recent first. */
   if(showFilter === 'upcoming'){
     list.sort((a,b) => String((a.date||'')+(a.setTime||'')).localeCompare(String((b.date||'')+(b.setTime||''))));
   }else{
     list.sort((a,b) => String((b.date||'')+(b.setTime||'')).localeCompare(String((a.date||'')+(a.setTime||''))));
   }
   if(q) list = typeof filterShowsList === 'function' ? filterShowsList(list, q) : list.filter(e => `${e.eventName||''} ${e.venue||''} ${e.city||''} ${e.country||''} ${e.date||''}`.toLowerCase().includes(q));
+  return list;
+}
+function showsModeSearchAndChips(){
+  const chips = [
+    {k:'upcoming', l:'Upcoming'},
+    {k:'past', l:'Past'},
+    {k:'confirmed', l:'Confirmed'},
+    {k:'hold', l:'Hold'},
+    {k:'cancelled', l:'Cancelled'},
+    {k:'all', l:'All'},
+  ];
+  return `
+    <div class="searchbar"><span class="ic">${ICON.search(18)}</span><input placeholder="Search venue or city" value="${esc(showSearch)}" oninput="showSearch=this.value;debouncedShowSearch()"></div>
+    <div class="chips shows-filter-chips">${chips.map(c=>`<button type="button" class="chip cta-filter-chip ${showFilter===c.k?'on':''}" onclick="setShowFilter('${c.k}')">${esc(c.l)}</button>`).join('')}</div>`;
+}
+function flipShowsMode(){
+  setShowsMode(showsMode==='tours' ? 'shows' : 'tours');
+}
+function syncShowsModeSegThumb(){
+  const seg = document.getElementById('shows-mode-seg');
+  if(!seg || !seg.classList.contains('tour-mode-seg')) return;
+  const isTours = showsMode==='tours';
+  const opts = seg.querySelectorAll('.tour-mode-seg-opt');
+  opts.forEach((el,i)=>{ el.classList.toggle('active', isTours ? i===1 : i===0); });
+  const active = opts[isTours ? 1 : 0] as HTMLElement | undefined;
+  let thumb = seg.querySelector('.tour-mode-seg-thumb') as HTMLElement | null;
+  if(!thumb){
+    thumb = document.createElement('span');
+    thumb.className = 'tour-mode-seg-thumb';
+    thumb.setAttribute('aria-hidden','true');
+    seg.insertBefore(thumb, seg.firstChild);
+  }
+  if(active && thumb){
+    thumb.style.transform = `translateX(${active.offsetLeft}px)`;
+    thumb.style.width = `${active.offsetWidth}px`;
+  }
+  seg.classList.add('is-ready');
+  seg.setAttribute('aria-label', isTours ? 'Tours — tap for shows' : 'Shows — tap for tours');
+}
+function showsModeSegHtml(){
+  const isTours = showsMode==='tours';
+  return `<button type="button" class="tour-mode-seg shows-mode-seg-icons" id="shows-mode-seg" aria-label="${isTours?'Tours — tap for shows':'Shows — tap for tours'}" onclick="flipShowsMode()">
+    <span class="tour-mode-seg-opt ${isTours?'':'active'}">${ICON.music(15)}</span>
+    <span class="tour-mode-seg-opt ${isTours?'active':''}">${ICON.trips(15)}</span>
+  </button>`;
+}
+function showsHeaderActionsHtml(){
+  return `<div class="shows-header-actions">${showsModeSegHtml()}${showsModeMeta().headBtn}</div>`;
+}
+function showsListTotalBar(n){
+  return `<div class="shows-list-head"><span class="shows-filter-total" id="shows-filter-total">${n} total</span></div>`;
+}
+function showsStickyToolsHtml(){
+  return showsMode==='tours' ? '' : showsModeSearchAndChips();
+}
+function showsListBody(){
+  const list = showsFilteredEvents();
+  const q = showSearch.toLowerCase().trim();
   if(!list.length){
-    let title, span, addBtn = '';
+    let title, span;
     if(q){
       title = 'No matches';
       span = 'Try another search term.';
@@ -114,18 +143,16 @@ function showsListBody(){
       span = 'Change a show\'s status when you edit it.';
     }else if(showFilter === 'upcoming'){
       title = 'You have no upcoming shows.';
-      span = 'Tap + to add a venue, date and set time — then open the show for flights and hotels.';
-      addBtn = `<button class="btn" style="margin-top:14px;max-width:240px" onclick="sheetEvent()">${ICON.plus(18)} Add show</button>`;
+      span = 'Use Add show in the header — venue, date and set time — then open the show for flights and hotels.';
     }else{
       /* all */
       title = 'You have no shows.';
-      span = 'Tap + to add a venue, date and set time — then open the show for flights and hotels.';
-      addBtn = `<button class="btn" style="margin-top:14px;max-width:240px" onclick="sheetEvent()">${ICON.plus(18)} Add show</button>`;
+      span = 'Use Add show in the header — venue, date and set time — then open the show for flights and hotels.';
     }
-    return `<div class="empty"><div class="ic">${ICON.music(28)}</div><b>${esc(title)}</b><span>${esc(span)}</span>${q?'':addBtn}</div>`;
+    return showsListTotalBar(list.length)+`<div class="empty"><div class="ic">${ICON.music(28)}</div><b>${esc(title)}</b><span>${esc(span)}</span></div>`;
   }
   const groups = groupShowsByMonth(list);
-  return groups.map(g=>`<div class="shows-month">${esc(g.label)} · ${g.items.length}</div><div class="card flush" style="margin-bottom:12px">${g.items.map(showListRow).join('')}</div>`).join('');
+  return showsListTotalBar(list.length)+groups.map(g=>`<div class="shows-month">${esc(g.label)}</div><div class="shows-list-stack" style="margin-bottom:12px">${g.items.map(showListRow).join('')}</div>`).join('');
 }
 function showsModePanelInner(){
   return `
@@ -142,7 +169,7 @@ function refreshShowsModeChrome(){
   if(sub) sub.textContent = meta.sub;
   if(actions) actions.innerHTML = showsHeaderActionsHtml();
   if(tools) tools.innerHTML = showsStickyToolsHtml();
-  if(typeof syncSeg==='function') syncSeg('shows-mode-seg', showsMode);
+  requestAnimationFrame(()=>{ if(typeof syncShowsModeSegThumb==='function') syncShowsModeSegThumb(); });
 }
 function swapShowsModePanel(){
   const view = document.getElementById('view');
@@ -213,14 +240,14 @@ function groupShowsByMonth(list){
 function showListRow(e){
   const col = CATS[e.color]||CATS.purple;
   const statusTag = e.status && e.status !== 'confirmed' ? `<span class="tag ${e.status}" style="margin-left:6px;vertical-align:middle;font-size:10px;padding:2px 7px">${e.status}</span>` : '';
-  const meta = [e.city, e.country].filter(Boolean).map(x=>esc(x)).join(', ');
-  const timeBit = e.setTime ? esc(e.setTime)+(e.endTime?' – '+esc(e.endTime):'') : '—';
-  const detail = [meta, timeBit].filter(Boolean).join(' · ');
+  const place = [e.city, e.country].filter(Boolean).map(x=>esc(x)).join(', ');
+  const dateLine = e.date ? esc(fmtDate(e.date)) : '';
+  const detail = [place, dateLine].filter(Boolean).join(' · ');
   const d = parseDT(e.date);
   const dateIc = d
     ? `<div class="ic show-date-ic" style="background:${col}22;color:${col}" aria-label="${esc(fmtDate(e.date))}"><span class="show-date-day">${d.getDate()}</span><span class="show-date-mon">${MON[d.getMonth()]}</span></div>`
     : `<div class="ic show-date-ic" style="background:${col}22;color:${col}">—</div>`;
-  return `<div class="row show-row" onclick="openView('event','${e.id}')">
+  return `<div class="row show-row show-row-wash" style="--show-row-accent:${col}" onclick="openView('event','${e.id}')">
     ${dateIc}
     <div class="body"><b>${showListTitleHtml(e, statusTag)}</b><span>${detail}</span></div>
     <button type="button" class="header-btn show-row-edit" onclick="event.stopPropagation();eventMenu('${e.id}')" title="Edit show">${ICON.edit(16)}</button>
@@ -232,7 +259,6 @@ function showListRow(e){
    HOME
    ============================================================ */
 function viewHome(){
-  const run = activeRun();
   const e = sel.nextEvent();
   const greeting = (()=>{ const h=new Date().getHours(); return h<12?'Good morning':h<18?'Good afternoon':'Good evening'; })();
   let hero = '';
@@ -331,7 +357,6 @@ function viewHome(){
   ${header}
   <div class="screen-pad home-screen tab-page-body stagger"${photo?' style="margin-top:12px"':''}>
     <section class="home-focus">${hero}</section>
-    ${run?`<div class="tourmode-wrap">${activeTripBanner(run)}</div>`:''}
 
     <div class="home-actions">
       <button type="button" class="home-action" onclick="sheetEvent()">${ICON.plus(15)} Add show</button>
@@ -380,19 +405,6 @@ function homeStat(icon, color, value, label){
   </div>`;
 }
 
-function activeTripBanner(run){
-  const p=runProgress(run);
-  return `<div class="tourmode-card tap" onclick="go('trips')">
-    <div class="tourmode-top">
-      <span class="tourmode-badge">${ICON.planeTop(15)} Tour Mode</span>
-      <span class="tourmode-live"><span class="pulse"></span> LIVE</span>
-    </div>
-    <div class="tourmode-title">${esc(run.title)}</div>
-    <div class="tourmode-meta">${run.shows.length} show${run.shows.length>1?'s':''} · ${p.done}/${p.total} done</div>
-    <div class="tourmode-bar"><i style="width:${p.pct}%"></i></div>
-    <div class="tourmode-cta">Open Tour Mode ${ICON.chevR(15)}</div>
-  </div>`;
-}
 /* Shared small components */
 function checkRow(i, onclick){
   return `<div class="check ${i.done?'done':''}" data-id="${esc(i.id)}" onclick="${onclick}">
@@ -1495,11 +1507,31 @@ function applyEventSheetColor(cat){
     sheetEl.classList.add('sheet-toned');
   }
 }
+function eventPreviewMeta(e){
+  if(!e){
+    const city = val('ev-city') || '';
+    const country = val('ev-country') || '';
+    const place = [city, country].filter(Boolean).join(', ');
+    const d = val('ev-date') || rawVal('ev-date');
+    const dateL = d && typeof fmtDate === 'function' ? fmtDate(d) : d;
+    return [place, dateL].filter(Boolean).join(' · ');
+  }
+  const place = [e.city, e.country].filter(Boolean).join(', ');
+  const dateL = e.date && typeof fmtDate === 'function' ? fmtDate(e.date) : (e.date || '');
+  return [place, dateL].filter(Boolean).join(' · ');
+}
 function updateEventPreviewVenue(){
   const eventName = val('ev-event-name') || val('itn-rev-event-name') || '';
   const venue = val('ev-venue') || val('itn-rev-venue') || '';
   const el = document.getElementById('ev-preview-venue');
   if(el) el.textContent = eventName || venue || 'Event name';
+  updateEventPreviewMeta();
+}
+function updateEventPreviewMeta(){
+  const el = document.getElementById('ev-preview-meta');
+  if(!el) return;
+  const text = eventPreviewMeta(null);
+  el.textContent = text || 'Place and date';
 }
 function pickCat(el){
   el.parentElement.querySelectorAll('.sw').forEach(s=>s.classList.remove('on'));

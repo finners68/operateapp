@@ -1401,6 +1401,21 @@ function fmtDateLong(dstr){
   const d = parseDT(dstr); if(!d) return '';
   return `${DOW[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
+const DOW_FULL = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function ordinalDay(n){
+  const j = n % 10;
+  const k = n % 100;
+  if(k >= 11 && k <= 13) return `${n}th`;
+  if(j === 1) return `${n}st`;
+  if(j === 2) return `${n}nd`;
+  if(j === 3) return `${n}rd`;
+  return `${n}th`;
+}
+/* Calendar agenda heading, e.g. Thursday 3rd December 2026 */
+function fmtCalAgendaDayTitle(dstr){
+  const d = parseDT(dstr); if(!d) return dstr || '';
+  return `${DOW_FULL[d.getDay()]} ${ordinalDay(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
 /* Full venue address from split fields (line1, line2, city, region, postcode, country). */
 function formatVenueAddress(e, opts: EngineRow={}){
   if(!e) return '';
@@ -1820,7 +1835,38 @@ function runs(){
   return decorateRuns(groups);
 }
 function runOf(showId){ return runs().find(r=>r.shows.some(s=>s.id===showId)) || null; }
-function activeRun(){ return store.activeShowId ? runOf(store.activeShowId) : null; }
+
+function currentRunYmd(){
+  if(typeof todayISO === 'function') return String(todayISO()).slice(0, 10);
+  const t = new Date();
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+}
+
+function runContainsDate(run: any, ymd: string){
+  if(!run || !ymd) return false;
+  const start = String(run.start || '').slice(0, 10);
+  const end = String(run.end || start || '').slice(0, 10);
+  if(!start) return false;
+  return ymd >= start && ymd <= end;
+}
+
+/** Tour whose date range includes today — no manual “Trip Mode” toggle. */
+function currentRun(ymd?: string){
+  const day = String(ymd || currentRunYmd() || '').slice(0, 10);
+  if(!day) return null;
+  const onDay = runs().filter(r => runContainsDate(r, day));
+  if(!onDay.length) return null;
+  const withShowToday = onDay.find(r => (r.shows || []).some((s: any) => String(s.date || '').slice(0, 10) === day));
+  return withShowToday || onDay[0];
+}
+
+function runInProgress(run: any){
+  const cur = currentRun();
+  return !!(cur && run && cur.key === run.key);
+}
+
+/** @deprecated Use currentRun() — kept for call() sites. */
+function activeRun(){ return currentRun(); }
 /* All logistics + set anchors for a run, chronological — the day-of timeline */
 function runTimeline(run){
   const ids = new Set(run.shows.map(s=>s.id));
@@ -2274,9 +2320,13 @@ function migrate(){
   w.homePersonaBlurb = homePersonaBlurb;
   w.showTitle = showTitle;
   w.showListTitleHtml = showListTitleHtml;
+  w.fmtCalAgendaDayTitle = fmtCalAgendaDayTitle;
   w.journeyWhenMs = journeyWhenMs;
   w.sortJourneysChrono = sortJourneysChrono;
   w.sortFlightsChrono = sortFlightsChrono;
   w.flightDepDateLabel = flightDepDateLabel;
+  w.currentRun = currentRun;
+  w.runInProgress = runInProgress;
+  w.runContainsDate = runContainsDate;
 })();
 

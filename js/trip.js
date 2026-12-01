@@ -13,7 +13,7 @@ function viewTripMode(run) {
     const pk = store.packing || [];
     return `
   <div class="lg-header">
-    <div><div class="lg-title" style="font-size:28px">${esc(run.title)}</div><div class="lg-sub">Trip Mode · ${run.shows.length} show${run.shows.length > 1 ? 's' : ''} · ${p.done}/${p.total} done</div></div>
+    <div><div class="lg-title" style="font-size:28px">${esc(run.title)}</div><div class="lg-sub">Tour · ${run.shows.length} show${run.shows.length > 1 ? 's' : ''} · ${p.done}/${p.total} done</div></div>
     <button class="header-btn" onclick="openView('trip','${run.key}')">${ICON.chevR(20)}</button>
   </div>
   <div class="screen-pad stagger">
@@ -61,9 +61,6 @@ function viewTripMode(run) {
          <div class="fold-pad"><button class="btn secondary" style="padding:11px" onclick="addPackPrompt()">${ICON.plus(15)} Add item</button></div>`, false)}
     </div>
 
-    <div class="section">
-      <button class="btn secondary" onclick="endTripMode()">${ICON.flag(18)} End Trip Mode</button>
-    </div>
     <div class="spacer"></div>
   </div>`;
 }
@@ -634,7 +631,7 @@ function viewTrips() {
     const past = all.filter(r => parseDT(r.end) < today).reverse();
     return `
   <div class="lg-header">
-    <div><div class="lg-title">Tours</div><div class="lg-sub">Grouped from your shows${activeRun() ? ' · 1 live now' : ''}</div></div>
+    <div><div class="lg-title">Tours</div><div class="lg-sub">Grouped from your shows${currentRun() ? ' · On tour today' : ''}</div></div>
     <button class="header-btn" onclick="go('calendar')">${ICON.calendar(20)}</button>
   </div>
   <div class="screen-pad">
@@ -686,8 +683,8 @@ function tourListShowRows(run) {
 }
 function runCard(r) {
     const c = CATS[r.color] || CATS.green;
-    const active = activeRun() && activeRun().key === r.key;
-    const sub = (active ? 'Live · ' : '') + runDateLabel(r);
+    const active = runInProgress(r);
+    const sub = (active ? 'Today · ' : '') + runDateLabel(r);
     const fold = foldSection('tourlist_' + r.key, ICON.trips(17), runDestinationsSummary(r), sub, tourListShowRows(r), false, active ? 'tour-list-fold tour-list-live' : 'tour-list-fold');
     return '<div class="tour-list-item" style="margin-bottom:14px">' + fold + '</div>';
 }
@@ -811,7 +808,7 @@ function setTourModeDashboardView(mode) {
    detail overlay so both are always identical. */
 function tripBody(r) {
     const c = CATS[r.color] || CATS.green;
-    const active = activeRun() && activeRun().key === r.key;
+    const active = runInProgress(r);
     const tl = runTimeline(r);
     const pk = store.packing || [];
     const nextIdx = tl.findIndex(s => !s.done);
@@ -825,7 +822,7 @@ function tripBody(r) {
     return `
     <div class="dhero">
       <div class="cat-bar" style="background:${c}"></div>
-      ${active ? `<div style="margin-bottom:8px"><span class="tag confirmed"><span class="pulse" style="display:inline-block;margin-right:5px"></span>Live</span></div>` : ''}
+      ${active ? `<div style="margin-bottom:8px"><span class="tag confirmed">Today</span></div>` : ''}
       <h1>${esc(r.title)}</h1>
       <div class="sub">${ICON.calendar(14)} ${fmtDateLong(r.start)}${r.end !== r.start ? ' – ' + fmtDate(r.end) : ''}</div>
     </div>
@@ -860,7 +857,6 @@ function tripBody(r) {
          <div class="fold-pad"><button class="btn secondary" style="padding:11px" onclick="addPackPrompt()">${ICON.plus(15)} Add item</button></div>`, false)}
     </div>
 
-    ${active ? `<div class="section" style="margin-top:20px"><button class="btn secondary" onclick="endTripMode()">${ICON.flag(17)} End Trip Mode</button></div>` : ''}
     <div class="spacer"></div><div class="spacer"></div>
   `;
 }
@@ -868,11 +864,11 @@ function viewTrip(id) {
     const r = runOf(id);
     if (!r)
         return backStub();
-    const active = activeRun() && activeRun().key === r.key;
+    const active = runInProgress(r);
     return `
   <div class="detail-top"><div class="detail-bar">
     <button class="back-btn" onclick="back()">${ICON.chevL(20)} Tours</button>
-    <div style="font-size:15px;font-weight:700">${active ? 'Trip Mode' : 'Tour'}</div>
+    <div style="font-size:15px;font-weight:700">${active ? 'Tour · today' : 'Tour'}</div>
     <div style="width:36px"></div>
   </div></div>
   <div class="screen-pad stagger">${tripBody(r)}</div>`;
@@ -885,20 +881,20 @@ function viewToursTab() {
         return `
   <div class="tab-page">
     <div class="tab-page-sticky">
-      <div class="lg-header"><div><div class="lg-title">Tour Mode</div><div class="lg-sub">Your live tour dashboard</div></div></div>
+      <div class="lg-header"><div><div class="lg-title">Tours</div><div class="lg-sub">Your tour dashboard</div></div></div>
     </div>
     <div class="screen-pad tab-page-body"><div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No tours yet</b><span>A tour is the shows between your flight out from home and your flight back.</span><button class="btn secondary" style="margin-top:14px;max-width:240px" onclick="go('shows')">${ICON.music(18)} Go to Shows</button></div></div>
   </div>`;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const r = activeRun() || all.find(x => parseDT(x.end) >= today) || all[all.length - 1];
-    const active = activeRun() && activeRun().key === r.key;
+    const r = currentRun() || all.find(x => parseDT(x.end) >= today) || all[all.length - 1];
+    const active = runInProgress(r);
     const upcoming = all.filter(x => parseDT(x.end) >= today);
     return `
   <div class="tab-page">
     <div class="tab-page-sticky">
       <div class="lg-header">
-        <div><div class="lg-title">Tour Mode</div><div class="lg-sub">${active ? 'Live now' : (parseDT(r.end) >= today ? 'Next tour' : 'Latest tour')}${upcoming.length > 1 ? ' · ' + upcoming.length + ' upcoming' : ''}</div></div>
+        <div><div class="lg-title">Tours</div><div class="lg-sub">${active ? 'On tour today' : (parseDT(r.end) >= today ? 'Next tour' : 'Latest tour')}${upcoming.length > 1 ? ' · ' + upcoming.length + ' upcoming' : ''}</div></div>
         <button class="header-btn" onclick="goToursList()" title="All tours">${ICON.trips(20)}</button>
       </div>
     </div>
@@ -963,13 +959,6 @@ function saveTrip(tid) {
         renderView();
     }, tid ? 'Trip updated' : 'Trip created');
 }
-/* ============================================================
-   Trip Mode  (runs — no named trips)
-   ============================================================ */
-function startTripFromShow(showId) { store.activeShowId = showId; persist('user_preferences'); overlay = null; navStack = []; store.tab = 'trips'; if (typeof saveNavState === 'function')
-    saveNavState(); render({ resetScroll: true }); toast('Trip Mode on', 'play'); }
-function endTripMode() { confirmSheet('End Trip Mode?', 'This turns off the live tour view. Nothing is deleted.', 'End Trip Mode', () => { store.activeShowId = null; persist('user_preferences'); overlay = null; store.tab = 'trips'; if (typeof saveNavState === 'function')
-    saveNavState(); render({ resetScroll: true }); toast('Trip Mode off', 'flag'); }); }
 function tourShowLabel(s) {
     return cleanVenue(s.venue) || s.city || 'Show';
 }

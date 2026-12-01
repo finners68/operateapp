@@ -21,6 +21,11 @@ function passThumb(itemId, pass, delAction, flightId?){
    ============================================================ */
 let calCursor = null; // {y,m}
 let lastCalRenderKey = '';
+function calAgendaDayTitle(ds){
+  if(typeof fmtCalAgendaDayTitle === 'function') return fmtCalAgendaDayTitle(ds);
+  const d=parseDT(ds); if(!d) return ds||'';
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
 function viewCalendar(){
   const now = new Date();
   if(!calCursor) calCursor = {y:now.getFullYear(), m:now.getMonth()};
@@ -43,7 +48,7 @@ function viewCalendar(){
     const ds = `${y}-${pad(m+1)}-${pad(d)}`;
     const evs = byDate[ds]||[];
     const sel_ = calSel===ds;
-    cells += `<div class="cal-cell ${ds===todayStr?'today':''} ${evs.length?'has':''} ${sel_?'sel':''}" onclick="selectCalDay('${ds}')">
+    cells += `<div class="cal-cell tap ${ds===todayStr?'today':''} ${evs.length?'has':''} ${sel_?'sel':''}" onclick="selectCalDay('${ds}')" title="View shows on ${ds}">
       ${d}${evs.length?`<div class="evt-dots">${evs.slice(0,3).map(e=>`<i style="background:${CATS[e.color]||CATS.purple}"></i>`).join('')}</div>`:''}
     </div>`;
   }
@@ -57,49 +62,34 @@ function viewCalendar(){
 
   const calGridCard = `<div class="card${fadeClass} cal-grid-expanded" style="padding:16px 14px 14px">
       <div class="cal-head">
-        <div class="cal-month">${MONTHS[m]} ${y}</div>
-        <div class="cal-nav">
-          <button onclick="calMove(-1)">${ICON.chevL(18)}</button>
-          <button onclick="calToday()">${ICON.reminder(17)}</button>
-          <button onclick="calMove(1)">${ICON.chevR(18)}</button>
+        <div class="cal-head-left">
+          <div class="cal-month">${MONTHS[m]} ${y}</div>
+          ${calSel?`<button type="button" class="btn cta-secondary cal-view-whole-month-btn" onclick="clearCalSel()">View whole month</button>`:''}
+        </div>
+        <div class="cal-nav cal-nav-arrows">
+          <button onclick="calMove(-1)" aria-label="Previous month">${ICON.chevL(18)}</button>
+          <button onclick="calMove(1)" aria-label="Next month">${ICON.chevR(18)}</button>
         </div>
       </div>
       <div class="cal-grid">${DOW.map(d=>`<div class="cal-dow">${d[0]}</div>`).join('')}${cells}</div>
     </div>`;
-  const calCollapsedStrip = `<div class="card tap${fadeClass} cal-grid-collapsed-strip" onclick="toggleCalGrid()">
-      <div style="color:var(--accent-2)">${ICON.calendar(18)}</div>
-      <div style="flex:1"><b style="font-size:15px">${MONTHS[m]} ${y}</b></div>
-      <div class="cal-nav"><button onclick="event.stopPropagation();calMove(-1)">${ICON.chevL(16)}</button><button onclick="event.stopPropagation();calMove(1)">${ICON.chevR(16)}</button></div>
-      <span style="color:var(--text-3)">${ICON.chevDown(18)}</span>
-    </div>`;
-
-  const showCount = sel.events().length;
-  const calSub = showCount
-    ? `${showCount} show${showCount!==1?'s':''} · tap a day to filter the list`
-    : 'Tap + to add a show · swipe the calendar to change month';
-
   return `
-  <div class="tab-page">
+  <div class="tab-page tab-page-cal">
     <div class="tab-page-sticky">
-      <div class="lg-header">
-        <div><div class="lg-title">Calendar</div><div class="lg-sub">${calSub}</div></div>
-        <div style="display:flex;gap:9px;align-items:center">
-          <button class="header-btn" style="width:auto;padding:0 12px;gap:4px;border-radius:20px" onclick="toggleCalGrid()">${ICON.calendar(17)} ${(calGridOpen?ICON.chevUp:ICON.chevDown)(15)}</button>
-          <button class="header-btn" onclick="sheetEvent()">${ICON.plus(22)}</button>
-        </div>
+      <div class="lg-header lg-header-cal">
+        <div class="lg-title">Calendar</div>
+        <button class="btn cta cal-header-add" onclick="sheetEvent()">${ICON.plus(18)} Add show</button>
       </div>
     </div>
     <div class="screen-pad tab-page-body">
-      ${pageIntro('calendar', 'Your master schedule', 'Coloured blocks are shows. Tap a day to see that day\'s list. Add or edit shows in the Shows tab — flights, hotels and checklists live inside each show.')}
-      <div class="desktop-cal-split ${calGridOpen?'':'cal-grid-collapsed'}">
+      ${pageIntro('calendar', 'Your master schedule', 'The list shows every show in this month. Tap a day on the calendar for that day only, or View whole month on the right of the month to see the full month again.')}
+      <div class="desktop-cal-split">
         <div class="desktop-cal-grid-col">
           ${calGridCard}
-          ${calCollapsedStrip}
         </div>
         <div class="desktop-cal-agenda-col">
-          ${(()=>{ const n=store.events.filter(showPassed).length; return n?`<div class="past-link" onclick="openView('pastshows')">${ICON.archive(13)} Past shows · ${n}${ICON.chevR(13)}</div>`:''; })()}
           <div class="section" style="margin-top:8px">
-            <div class="section-head"><div class="section-title">${calSel?relDay(calSel):MONTHS[m]+' Agenda'}</div>${calSel?`<div class="section-link" onclick="clearCalSel()">Show whole month</div>`:''}</div>
+            <div class="section-head"><div class="section-title">${calSel?calAgendaDayTitle(calSel):`${MONTHS[m]} ${y}`}</div></div>
             ${monthAgenda(y,m,todayStr)}
           </div>
         </div>
@@ -156,14 +146,16 @@ function showPassed(e){
   }
   return (Date.now() - endMs) > 24*3600*1000;
 }
-/* Day-by-day agenda for a single month (ABOSS-style). Past shows drop out into the Past shows area. */
+/* Day-by-day agenda for a single month (ABOSS-style). Wrapped shows hide from the current month rollup only. */
 function monthAgenda(y,m,todayStr){
   const days={};
+  const now = new Date();
+  const hidePassedInMonthRollup = !calSel && y===now.getFullYear() && m===now.getMonth();
   store.events.forEach(e=>{ if(e.kind==='travel'||e.kind==='stay') return; // logistics live inside the show
-    if(showPassed(e)) return; // moved to Past shows
+    if(hidePassedInMonthRollup && showPassed(e)) return;
     const d=parseDT(e.date); if(d&&d.getFullYear()===y&&d.getMonth()===m){ if(calSel && e.date!==calSel) return; (days[e.date]=days[e.date]||[]).push(e); } });
   const dates=Object.keys(days).sort();
-  if(!dates.length) return `<div class="empty"><div class="ic">${ICON.calendar(26)}</div><b>Nothing ${calSel?'this day':'this month'}</b><span>Tap + (top right) to add a show with venue, date and set time.</span><button class="btn" style="margin-top:14px;max-width:220px" onclick="sheetEvent()">${ICON.plus(18)} Add show</button></div>`;
+  if(!dates.length) return `<div class="empty"><div class="ic">${ICON.calendar(26)}</div><b>Nothing ${calSel?'this day':'this month'}</b><span>Use Add show above to create one, then tap its day on the calendar.</span></div>`;
   return `<div class="stagger">`+dates.map(ds=>{
     const d=parseDT(ds); const items=days[ds].slice().sort(itemSort);
     return `<div class="agenda-day">

@@ -184,6 +184,7 @@ export function goTab(tab: any, opts: any = {}){
     if(typeof window.notifyStore === 'function') window.notifyStore();
     if(typeof window.setFab === 'function') window.setFab();
     if(typeof window.syncScreenChrome === 'function') window.syncScreenChrome();
+    if(typeof window.maybeCloseSidebarAfterNav === 'function') window.maybeCloseSidebarAfterNav();
   }
 }
 
@@ -209,6 +210,7 @@ export function navigateTo(type: any, id: any, opts: any = {}){
     if(typeof w.notifyStore === 'function') w.notifyStore();
     if(typeof w.setFab === 'function') w.setFab();
     if(typeof w.syncScreenChrome === 'function') w.syncScreenChrome();
+    if(type === 'settings' && typeof w.maybeCloseSidebarAfterNav === 'function') w.maybeCloseSidebarAfterNav();
   }
 }
 

@@ -7,7 +7,7 @@ import {
   setNavigate, setAppMounted, locationToLegacy, bootstrapHashFromNav, clearNavReturn,
 } from './nav.js';
 import { appRoutes } from './routes.jsx';
-import { NavBar, FabInner, ToastHost, LockHost, AuthHost, ShellOverlays } from '../shell/AppShell.jsx';
+import { NavBar, ToastHost, LockHost, AuthHost, ShellOverlays } from '../shell/AppShell.jsx';
 
 function LocationSync(){
   const location = useLocation();
@@ -53,7 +53,6 @@ function ViewOutlet(){
 
 function ChromePortals(){
   const nav = document.getElementById('nav');
-  const fab = document.getElementById('fab');
   const toast = document.getElementById('toast');
   const lock = document.getElementById('lock');
   const auth = document.getElementById('authSheet');
@@ -68,10 +67,6 @@ function ChromePortals(){
   if(nav && !nav.dataset.reactNav){
     nav.innerHTML = '';
     nav.dataset.reactNav = '1';
-  }
-  if(fab && !fab.dataset.reactFab){
-    fab.innerHTML = '';
-    fab.dataset.reactFab = '1';
   }
   if(toast && !toast.dataset.reactToast){
     toast.innerHTML = '';
@@ -89,7 +84,6 @@ function ChromePortals(){
   return (
     <>
       {nav ? createPortal(<NavBar />, nav) : null}
-      {fab ? createPortal(<FabInner />, fab) : null}
       {toast ? createPortal(<ToastHost />, toast) : null}
       {lock ? createPortal(<LockHost />, lock) : null}
       {auth ? createPortal(<AuthHost />, auth) : null}

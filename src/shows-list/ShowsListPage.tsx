@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useRef, useEffect, useState } from 'react';
+import { useSyncExternalStore, useRef, useEffect, useState, useCallback, useLayoutEffect } from 'react';
 import { call, fmtDate, getCats, getMon, getMonths, getSel, getShowsListRenderSnapshot, getShowsListState, iconHtml, notifyStore, pad, parseDT, relDay, showPassed, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
@@ -7,6 +7,66 @@ function listState(){
   const fn = getShowsListState;
   if(typeof fn === 'function') return fn();
   return { mode: 'shows', filter: 'all', search: '' };
+}
+
+/** Same sliding-thumb toggle as Tour mode Up next / Tour timeline — tap anywhere to flip. */
+function ShowsModeToggle({ mode }: Record<string, any>){
+  const value = mode === 'tours' ? 'tours' : 'shows';
+  const trackRef = useRef<HTMLButtonElement>(null);
+  const optRefs = useRef<Record<string, HTMLSpanElement | null>>({});
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
+  const [thumbReady, setThumbReady] = useState(false);
+
+  const measure = useCallback(() => {
+    const el = optRefs.current[value];
+    if(el) setThumb({ x: el.offsetLeft, w: el.offsetWidth });
+  }, [value]);
+
+  useLayoutEffect(measure, [measure]);
+  useEffect(() => {
+    const t = window.setTimeout(() => setThumbReady(true), 32);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if(ro && trackRef.current) ro.observe(trackRef.current);
+    return () => {
+      window.clearTimeout(t);
+      ro?.disconnect();
+    };
+  }, [measure]);
+
+  const flip = () => call('setShowsMode', value === 'tours' ? 'shows' : 'tours');
+
+  return (
+    <button
+      ref={trackRef}
+      type="button"
+      id="shows-mode-seg"
+      className={`tour-mode-seg shows-mode-seg-icons${thumbReady ? ' is-ready' : ''}`}
+      aria-label={value === 'tours' ? 'Tours — tap for shows' : 'Shows — tap for tours'}
+      onClick={flip}
+    >
+      {thumb ? (
+        <span
+          className="tour-mode-seg-thumb"
+          aria-hidden="true"
+          style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }}
+        />
+      ) : null}
+      <span
+        ref={(n) => { optRefs.current.shows = n; }}
+        className={`tour-mode-seg-opt${value === 'shows' ? ' active' : ''}`}
+        aria-hidden="true"
+      >
+        <Icon name="music" size={15} />
+      </span>
+      <span
+        ref={(n) => { optRefs.current.tours = n; }}
+        className={`tour-mode-seg-opt${value === 'tours' ? ' active' : ''}`}
+        aria-hidden="true"
+      >
+        <Icon name="trips" size={15} />
+      </span>
+    </button>
+  );
 }
 
 function PageIntro({ id, title, body }: Record<string, any>){
@@ -21,15 +81,19 @@ function ShowRow({ show }: Record<string, any>){
   const col = CATS[show.color] || CATS.purple || '#6d5efc';
   const MON = getMon() || [];
   const d = parseDT ? parseDT(show.date) : null;
-  const meta = [show.city, show.country].filter(Boolean).join(', ');
-  const timeBit = show.setTime ? `${show.setTime}${show.endTime ? ` – ${show.endTime}` : ''}` : '—';
-  const detail = [meta, timeBit].filter(Boolean).join(' · ');
+  const place = [show.city, show.country].filter(Boolean).join(', ');
+  const dateLine = fmtDate && show.date ? fmtDate(show.date) : (show.date || '');
+  const detail = [place, dateLine].filter(Boolean).join(' · ');
   const statusTag = show.status && show.status !== 'confirmed' ? (
     <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
   ) : null;
 
   return (
-    <div className="row show-row" onClick={() => call('openView', 'event', show.id)}>
+    <div
+      className="row show-row show-row-wash"
+      style={{ ['--show-row-accent' as any]: col }}
+      onClick={() => call('openView', 'event', show.id)}
+    >
       {d ? (
         <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }} aria-label={fmtDate ? fmtDate(show.date) : show.date}>
           <span className="show-date-day">{d.getDate()}</span>
@@ -106,45 +170,56 @@ function showsEmptyCopy(filter: any, hasQuery: any){
   if(filter === 'upcoming'){
     return {
       title: 'You have no upcoming shows.',
-      body: 'Tap + to add a venue, date and set time — then open the show for flights and hotels.',
-      showAdd: true
+      body: 'Use Add show in the header — venue, date and set time — then open the show for flights and hotels.',
+      showAdd: false
     };
   }
   /* all */
   return {
     title: 'You have no shows.',
-    body: 'Tap + to add a venue, date and set time — then open the show for flights and hotels.',
-    showAdd: true
+    body: 'Use Add show in the header — venue, date and set time — then open the show for flights and hotels.',
+    showAdd: false
   };
+}
+
+function ShowsListTotal({ count }: Record<string, any>){
+  return (
+    <div className="shows-list-head">
+      <span className="shows-filter-total" id="shows-filter-total">{count} total</span>
+    </div>
+  );
 }
 
 function ShowsBody({ filter, search }: Record<string, any>){
   const { list } = filteredShows(filter, search);
   const q = String(search || '').trim();
   if(!list.length){
-    const { title, body, showAdd } = showsEmptyCopy(filter, !!q);
+    const { title, body } = showsEmptyCopy(filter, !!q);
     return (
-      <div className="empty">
-        <div className="ic"><Icon name="music" size={28} /></div>
-        <b>{title}</b>
-        <span>{body}</span>
-        {showAdd ? (
-          <button type="button" className="btn" style={{ marginTop: 14, maxWidth: 240 }} onClick={() => call('sheetEvent')}>
-            <Icon name="plus" size={18} /> Add show
-          </button>
-        ) : null}
-      </div>
+      <>
+        <ShowsListTotal count={0} />
+        <div className="empty">
+          <div className="ic"><Icon name="music" size={28} /></div>
+          <b>{title}</b>
+          <span>{body}</span>
+        </div>
+      </>
     );
   }
   const groups = groupByMonth(list);
-  return groups.map((grp: any) => (
-    <div key={grp.label}>
-      <div className="shows-month">{grp.label} · {grp.items.length}</div>
-      <div className="card flush" style={{ marginBottom: 12 }}>
-        {grp.items.map((e: any) => <ShowRow key={e.id} show={e} />)}
+  return (
+    <>
+      <ShowsListTotal count={list.length} />
+      {groups.map((grp: any) => (
+      <div key={grp.label}>
+        <div className="shows-month">{grp.label}</div>
+        <div className="shows-list-stack" style={{ marginBottom: 12 }}>
+          {grp.items.map((e: any) => <ShowRow key={e.id} show={e} />)}
+        </div>
       </div>
-    </div>
-  ));
+      ))}
+    </>
+  );
 }
 
 function TourShowRow({ show }: Record<string, any>){
@@ -152,15 +227,19 @@ function TourShowRow({ show }: Record<string, any>){
   const col = CATS[show.color] || CATS.purple || '#6d5efc';
   const MON = getMon() || [];
   const d = parseDT ? parseDT(show.date) : null;
-  const meta = [show.city, show.country].filter(Boolean).join(', ');
-  const timeBit = show.setTime ? `${show.setTime}${show.endTime ? ` – ${show.endTime}` : ''}` : '—';
-  const detail = [meta, timeBit].filter(Boolean).join(' · ');
+  const place = [show.city, show.country].filter(Boolean).join(', ');
+  const dateLine = fmtDate && show.date ? fmtDate(show.date) : (show.date || '');
+  const detail = [place, dateLine].filter(Boolean).join(' · ');
   const statusTag = show.status && show.status !== 'confirmed' ? (
     <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
   ) : null;
 
   return (
-    <div className="row show-row tour-show-row" onClick={() => call('openView', 'event', show.id)}>
+    <div
+      className="row show-row show-row-wash tour-show-row"
+      style={{ ['--show-row-accent' as any]: col }}
+      onClick={() => call('openView', 'event', show.id)}
+    >
       {d ? (
         <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }} aria-label={fmtDate ? fmtDate(show.date) : show.date}>
           <span className="show-date-day">{d.getDate()}</span>
@@ -192,7 +271,7 @@ function TourShowRow({ show }: Record<string, any>){
 function TourListCard({ run }: Record<string, any>){
   const CATS = getCats() || {};
   const c = CATS[run.color] || CATS.green || '#32d74b';
-  const active = call('activeRun')?.key === run.key;
+  const active = call('runInProgress', run);
   const [open, setOpen] = useState(false);
   const dateLabel = call('runDateLabel', run)
     || (run.start
@@ -225,7 +304,7 @@ function TourListCard({ run }: Record<string, any>){
       </div>
       <div className="fold-body">
         <div className="fold-inner">
-          <div className="card flush tour-list-shows">
+          <div className="shows-list-stack tour-list-shows">
             {(run.shows || []).map((e: any) => <TourShowRow key={e.id} show={e} />)}
           </div>
         </div>
@@ -282,16 +361,13 @@ function ToursBody(){
 }
 
 function SearchAndChips({ filter, search, onSearch }: Record<string, any>){
-  const sel = getSel();
-  const all = sel?.events ? sel.events() : [];
-  const upcomingN = all.filter((e: any) => !(showPassed && showPassed(e)) && e.status !== 'cancelled').length;
   const chips = [
-    { k: 'upcoming', l: `Upcoming · ${upcomingN}` },
+    { k: 'upcoming', l: 'Upcoming' },
     { k: 'past', l: 'Past' },
     { k: 'confirmed', l: 'Confirmed' },
     { k: 'hold', l: 'Hold' },
     { k: 'cancelled', l: 'Cancelled' },
-    { k: 'all', l: `All · ${all.length}` },
+    { k: 'all', l: 'All' },
   ];
   const [localSearch, setLocalSearch] = useState(search);
   useEffect(() => { setLocalSearch(search); }, [search]);
@@ -315,7 +391,7 @@ function SearchAndChips({ filter, search, onSearch }: Record<string, any>){
           <button
             key={c.k}
             type="button"
-            className={`chip ${filter === c.k ? 'on' : ''}`}
+            className={`chip cta-filter-chip ${filter === c.k ? 'on' : ''}`}
             onClick={() => call('setShowFilter', c.k)}
           >
             {c.l}
@@ -362,15 +438,8 @@ export default function ShowsListPage(){
             <div className="lg-sub" id="shows-mode-sub">{sub}</div>
           </div>
           <div id="shows-mode-actions" className="shows-header-actions">
-            <div className="seg shows-mode-seg-compact" id="shows-mode-seg">
-              <button type="button" data-v="shows" className={isTours ? '' : 'on'} aria-label="Shows" onClick={() => call('setShowsMode', 'shows')}>
-                <Icon name="music" size={15} />
-              </button>
-              <button type="button" data-v="tours" className={isTours ? 'on' : ''} aria-label="Tours" onClick={() => call('setShowsMode', 'tours')}>
-                <Icon name="trips" size={15} />
-              </button>
-            </div>
-            <button type="button" className="header-btn" onClick={() => call('sheetEvent')}>
+            <ShowsModeToggle mode={isTours ? 'tours' : 'shows'} />
+            <button type="button" className="btn cta shows-header-add shows-header-add-icon" aria-label="Add show" onClick={() => call('sheetEvent')}>
               <Icon name="plus" size={22} />
             </button>
           </div>
@@ -384,7 +453,7 @@ export default function ShowsListPage(){
           id="shows"
           title="Shows & tours in one place"
           body={isTours
-            ? 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Use Tour Mode for the live day-of view.'
+            ? 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Open the Tours tab for today’s timeline when you’re on the road.'
             : 'Every show, and the tours they auto-group into. Switch views with the toggle top-right. Tap a row to open details.'}
         />
         <div className="section" style={{ marginTop: 8 }}>

@@ -1,6 +1,6 @@
 import { useSyncExternalStore, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { activeNavTab, call, enhanceDateTimeFields, getContentMode, getOverlay, getStore, getTabs, subscribeStore } from '../api/operate.js';
+import { activeNavTab, call, enhanceDateTimeFields, getOverlay, getStore, getTabs, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import {
   subscribeChrome, getChromeSeq,
@@ -25,22 +25,52 @@ function activeTab(){
   return activeNavTab();
 }
 
+function readSidebarCollapsed(){
+  if(typeof window === 'undefined') return false;
+  const w = window as Window & { isSidebarCollapsed?: () => boolean };
+  if(typeof w.isSidebarCollapsed === 'function') return w.isSidebarCollapsed();
+  try{
+    const v = localStorage.getItem('operate_sidebar_hidden');
+    if(v === null) return true;
+    return v === '1';
+  }catch{
+    return true;
+  }
+}
+
+function useSidebarCollapsed(){
+  return useSyncExternalStore(
+    (cb) => {
+      window.addEventListener('operate-sidebar', cb);
+      return () => window.removeEventListener('operate-sidebar', cb);
+    },
+    readSidebarCollapsed,
+    () => true
+  );
+}
+
 export function NavBar(){
   useStoreTick();
+  const collapsed = useSidebarCollapsed();
   const tabs = getTabs() || [];
   const active = activeTab();
   const onSettings = getOverlay()?.type === 'settings';
   return (
     <>
-      <div className="nav-brand">
-        <span className="nav-brand-mark">O</span>
+      <div className="nav-brand nav-brand-stack">
+        <span className="nav-brand-mark" aria-hidden="true">
+          <img src="icons/icon-192.png" width="26" height="26" alt="" decoding="async" />
+        </span>
+        <button
+          type="button"
+          className="nav-collapse nav-collapse-inline nav-sidebar-toggle"
+          onClick={() => call('toggleSidebar', collapsed ? false : true)}
+          title={collapsed ? 'Show names' : 'Icons only'}
+          aria-label={collapsed ? 'Show names' : 'Icons only'}
+        >
+          <Icon name={collapsed ? 'chevR' : 'chevL'} size={14} />
+        </button>
         <span className="nav-brand-name">Operate</span>
-        <button type="button" className="nav-refresh header-btn" onClick={() => call('refreshFromCloud')} title="Refresh from cloud">
-          <Icon name="refresh" size={16} />
-        </button>
-        <button type="button" className="nav-collapse header-btn" onClick={() => call('toggleSidebar', true)} title="Hide sidebar">
-          <Icon name="chevL" size={16} />
-        </button>
       </div>
       {tabs.map((t: any) => (
         <button
@@ -50,8 +80,8 @@ export function NavBar(){
           title={t.hint || ''}
           onClick={() => call('go', t.id)}
         >
-          <span className="ic"><Icon name={t.icon} size={25} /></span>
-          <span>{t.label}</span>
+          <span className="ic"><Icon name={t.icon} size={22} /></span>
+          <span className="nav-item-label">{t.label}</span>
         </button>
       ))}
       <button
@@ -60,52 +90,11 @@ export function NavBar(){
         title="Settings"
         onClick={() => call('openView', 'settings')}
       >
-        <span className="ic"><Icon name="settings" size={25} /></span>
-        <span>Settings</span>
+        <span className="ic"><Icon name="settings" size={22} /></span>
+        <span className="nav-item-label">Settings</span>
       </button>
     </>
   );
-}
-
-function fabAction(){
-  const overlay = getOverlay();
-  const store = getStore();
-  if(!overlay){
-    const tab = store?.tab;
-    if(tab === 'shows' || tab === 'calendar') return () => call('sheetEvent');
-    if(tab === 'ideas'){
-      const mode = getContentMode();
-      return mode === 'notes'
-        ? () => call('sheetNoteAddChoice')
-        : () => call('sheetIdea');
-    }
-    return null;
-  }
-  if(overlay.type === 'noteFolder' && overlay.id){
-    return () => call('sheetNoteAddChoice', overlay.id);
-  }
-  return null;
-}
-
-export function FabInner(){
-  useStoreTick();
-  useChromeTick();
-  const action = fabAction();
-
-  useEffect(() => {
-    const fab = document.getElementById('fab');
-    if(!fab) return;
-    if(action){
-      fab.style.display = 'flex';
-      fab.onclick = (e: any) => { e.preventDefault(); action(); };
-    } else {
-      fab.style.display = 'none';
-      fab.onclick = null;
-      fab.removeAttribute('onclick');
-    }
-  });
-
-  return <Icon name="plus" size={26} />;
 }
 
 export function ToastHost(){

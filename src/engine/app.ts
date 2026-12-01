@@ -420,15 +420,29 @@ function initKeyboard(){
 }
 
 const SIDEBAR_KEY = 'operate_sidebar_hidden';
+/** Desktop: true = icon rail (labels hidden). Mobile ignores this. */
 function isSidebarHidden(){
-  try{ return localStorage.getItem(SIDEBAR_KEY) === '1'; }catch(e){ return false; }
+  try{
+    const v = localStorage.getItem(SIDEBAR_KEY);
+    if(v === null) return true;
+    return v === '1';
+  }catch(e){ return true; }
 }
+function isSidebarCollapsed(){ return isSidebarHidden(); }
+window.isSidebarCollapsed = isSidebarCollapsed;
 function applySidebar(){
   const app = document.getElementById('app');
-  if(app) app.classList.toggle('sidebar-hidden', isSidebarHidden());
-  const rev = document.getElementById('sidebar-reveal');
-  if(rev) rev.classList.toggle('on', isSidebarHidden());
+  const collapsed = isSidebarHidden();
+  if(app){
+    app.classList.toggle('sidebar-hidden', collapsed);
+    app.classList.remove('sidebar-peek');
+  }
+  try{ window.dispatchEvent(new Event('operate-sidebar')); }catch(e){}
 }
+function maybeCloseSidebarAfterNav(){
+  /* Desktop sidebar stays open/closed until user toggles or clicks outside. */
+}
+window.maybeCloseSidebarAfterNav = maybeCloseSidebarAfterNav;
 function toggleSidebar(force){
   const next = typeof force === 'boolean' ? force : !isSidebarHidden();
   try{ localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0'); }catch(e){}
@@ -442,8 +456,6 @@ function desktopSidebarOpen(){
     && !isSidebarHidden();
 }
 function initSidebar(){
-  const btn = document.getElementById('sidebar-reveal');
-  if(btn && !btn.dataset.init){ btn.innerHTML = ICON.chevR(18); btn.dataset.init = '1'; }
   applySidebar();
   if(typeof document !== 'undefined' && !document.documentElement.dataset.sidebarDismissInit){
     document.documentElement.dataset.sidebarDismissInit = '1';
@@ -467,7 +479,7 @@ const TABS = [
   {id:'home', label:'Home', icon:'home', hint:'Dashboard — your next show and shortcuts'},
   {id:'calendar', label:'Calendar', icon:'calendar', hint:'Month view — day-by-day schedule'},
   {id:'shows', label:'Shows', icon:'music', hint:'Shows & tours — browse and manage everything'},
-  {id:'trips', label:'Tour Mode', icon:'planeTop', hint:'Tour Mode — your live tour dashboard'},
+  {id:'trips', label:'Tours', icon:'planeTop', hint:'Tours — timeline, packing, and contacts for the current date range'},
   {id:'ideas', label:'Ideas', icon:'idea', hint:'Ideas & notes — content and free-form text'},
 ];
 window.TABS = TABS;
@@ -560,9 +572,11 @@ function go(tab){
       && OperateReact.isAppMounted && OperateReact.isAppMounted()){
     OperateReact.nav.goTab(tab);
     renderNav(); setFab(); syncScreenChrome();
+    maybeCloseSidebarAfterNav();
     return;
   }
   haptic(); persist('user_preferences'); saveNavState(); render({ resetScroll: true, quiet: true });
+  maybeCloseSidebarAfterNav();
 }
 function rememberNavReturnBeforeOpen(){
   if(typeof window === 'undefined' || overlay) return;
@@ -577,6 +591,7 @@ function openView(type, id?){
       && OperateReact.isAppMounted && OperateReact.isAppMounted()){
     OperateReact.nav.navigateTo(type, id);
     renderNav(); setFab(); syncScreenChrome();
+    if(type === 'settings') maybeCloseSidebarAfterNav();
     return;
   }
   if(overlay) navStack.push(overlay);   // remember where we came from
@@ -584,6 +599,7 @@ function openView(type, id?){
   overlay={type, id};
   if(type==='event' && id && typeof resetShowFolds==='function') resetShowFolds(id);
   haptic(); saveNavState(); renderView({ resetScroll: true, quiet: true });
+  if(type === 'settings') maybeCloseSidebarAfterNav();
 }
 function back(){
   if(typeof OperateReact !== 'undefined' && OperateReact.nav && typeof OperateReact.nav.goBack === 'function'
@@ -626,19 +642,20 @@ function renderNav(){
     return;
   }
   const active = activeNavTab();
+  const rail = isSidebarHidden();
+  const iconSz = 22;
+  const brandToggle = `<button type="button" class="nav-collapse nav-collapse-inline nav-sidebar-toggle" onclick="toggleSidebar(${rail?'false':'true'})" title="${rail?'Show names':'Icons only'}" aria-label="${rail?'Show names':'Icons only'}">${rail?ICON.chevR(14):ICON.chevL(14)}</button>`;
   $('#nav').innerHTML = `
-    <div class="nav-brand">
-      <span class="nav-brand-mark">O</span>
-      <span class="nav-brand-name">Operate</span>
-      <button type="button" class="nav-refresh header-btn" onclick="refreshFromCloud()" title="Refresh from cloud">${ICON.refresh(16)}</button>
-      <button type="button" class="nav-collapse header-btn" onclick="toggleSidebar(true)" title="Hide sidebar">${ICON.chevL(16)}</button>
+    <div class="nav-brand nav-brand-stack">
+      <span class="nav-brand-mark"><img src="icons/icon-192.png" width="26" height="26" alt="" decoding="async"></span>
+      ${brandToggle}<span class="nav-brand-name">Operate</span>
     </div>
   ` + TABS.map(t=>`
     <button class="nav-item ${active===t.id?'active':''}" onclick="go('${t.id}')" title="${esc(t.hint)}">
-      <span class="ic">${ICON[t.icon](25)}</span><span>${t.label}</span>
+      <span class="ic">${ICON[t.icon](iconSz)}</span><span class="nav-item-label">${t.label}</span>
     </button>`).join('') + `
     <button class="nav-item nav-item-desktop ${active==='settings'?'active':''}" onclick="openView('settings')" title="Settings">
-      <span class="ic">${ICON.settings(25)}</span><span>Settings</span>
+      <span class="ic">${ICON.settings(iconSz)}</span><span class="nav-item-label">Settings</span>
     </button>`;
 }
 
@@ -771,8 +788,7 @@ function syncSeg(segId, activeKey){
   if(!seg) return;
   seg.querySelectorAll('button[data-v]').forEach(btn => btn.classList.toggle('on', btn.dataset.v === activeKey));
 }
-/* Persistent floating + button — anchored to the app frame so it never scrolls away.
-   Its action follows the current tab; hidden where there's nothing to add. */
+/* Legacy hook — floating + was removed; keep no-op so older call sites stay safe. */
 function setFab(){
   if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.mountApp === 'function' && !OperateReact.isAppMounted?.()){
     OperateReact.mountApp();
@@ -781,20 +797,7 @@ function setFab(){
   }
   if(typeof OperateReact !== 'undefined' && OperateReact && ((OperateReact.isAppMounted && OperateReact.isAppMounted()) || (OperateReact.isShellMounted && OperateReact.isShellMounted()))){
     if(typeof OperateReact.refreshShell === 'function') OperateReact.refreshShell();
-    return;
   }
-  const fab = document.getElementById('fab');
-  if(!fab) return;
-  if(!fab.dataset.init){ fab.innerHTML = ICON.plus(26); fab.dataset.init='1'; }
-  let action = null;
-  if(!overlay){
-    if(store.tab==='shows' || store.tab==='calendar') action = 'sheetEvent()';
-    else if(store.tab==='ideas') action = (typeof contentMode!=='undefined' && contentMode==='notes') ? 'sheetNoteAddChoice()' : 'sheetIdea()';
-  } else if(overlay.type==='noteFolder' && overlay.id){
-    action = `sheetNoteAddChoice('${overlay.id}')`;
-  }
-  if(action){ fab.style.display='flex'; fab.setAttribute('onclick', action); }
-  else { fab.style.display='none'; fab.removeAttribute('onclick'); }
 }
 window.setFab = setFab;
 window.syncScreenChrome = syncScreenChrome;

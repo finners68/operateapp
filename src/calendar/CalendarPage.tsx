@@ -1,5 +1,5 @@
 import { useSyncExternalStore, useEffect, useRef } from 'react';
-import { call, getCalendarState, getCats, getDow, getMonths, getSel, getStore, itemSort, parseDT, relDay, showPassed, subscribeStore } from '../api/operate.js';
+import { call, fmtCalAgendaDayTitle, getCalendarState, getCats, getDow, getMonths, getSel, getStore, itemSort, parseDT, showPassed, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
 
@@ -84,9 +84,12 @@ function MonthAgenda({ y, m, sel, today }: Record<string, any>){
   const store = getStore();
   const DOW = getDow() || [];
   const days = {};
+  const now = new Date();
+  const hidePassedInMonthRollup = !sel && y === now.getFullYear() && m === now.getMonth();
   (store?.events || []).forEach((e: any) => {
     if(e.kind === 'travel' || e.kind === 'stay') return;
-    if(showPassed && showPassed(e)) return;
+  /* Whole current month: hide wrapped shows; tapping a day or browsing another month shows them. */
+    if(hidePassedInMonthRollup && showPassed && showPassed(e)) return;
     const d = parseDT ? parseDT(e.date) : null;
     if(!d || d.getFullYear() !== y || d.getMonth() !== m) return;
     if(sel && e.date !== sel) return;
@@ -98,10 +101,7 @@ function MonthAgenda({ y, m, sel, today }: Record<string, any>){
       <div className="empty">
         <div className="ic"><Icon name="calendar" size={26} /></div>
         <b>Nothing {sel ? 'this day' : 'this month'}</b>
-        <span>Tap + (top right) to add a show with venue, date and set time.</span>
-        <button type="button" className="btn" style={{ marginTop: 14, maxWidth: 220 }} onClick={() => call('sheetEvent')}>
-          <Icon name="plus" size={18} /> Add show
-        </button>
+        <span>Use Add show above to create one, then tap its day on the calendar.</span>
       </div>
     );
   }
@@ -147,8 +147,9 @@ function CalGrid({ y, m, sel, today }: Record<string, any>){
     cells.push(
       <div
         key={ds}
-        className={`cal-cell ${ds === today ? 'today' : ''} ${evs.length ? 'has' : ''} ${sel === ds ? 'sel' : ''}`}
+        className={`cal-cell tap ${ds === today ? 'today' : ''} ${evs.length ? 'has' : ''} ${sel === ds ? 'sel' : ''}`}
         onClick={() => call('selectCalDay', ds)}
+        title={`View shows on ${ds}`}
       >
         {d}
         {evs.length ? (
@@ -170,11 +171,17 @@ function CalGrid({ y, m, sel, today }: Record<string, any>){
   return (
     <div className="card cal-grid-expanded" style={{ padding: '16px 14px 14px' }}>
       <div className="cal-head">
-        <div className="cal-month">{MONTHS[m]} {y}</div>
-        <div className="cal-nav">
-          <button type="button" onClick={() => call('calMove', -1)}><Icon name="chevL" size={18} /></button>
-          <button type="button" onClick={() => call('calToday')}><Icon name="reminder" size={17} /></button>
-          <button type="button" onClick={() => call('calMove', 1)}><Icon name="chevR" size={18} /></button>
+        <div className="cal-head-left">
+          <div className="cal-month">{MONTHS[m]} {y}</div>
+          {sel ? (
+            <button type="button" className="btn cta-secondary cal-view-whole-month-btn" onClick={() => call('clearCalSel')}>
+              View whole month
+            </button>
+          ) : null}
+        </div>
+        <div className="cal-nav cal-nav-arrows">
+          <button type="button" aria-label="Previous month" onClick={() => call('calMove', -1)}><Icon name="chevL" size={18} /></button>
+          <button type="button" aria-label="Next month" onClick={() => call('calMove', 1)}><Icon name="chevR" size={18} /></button>
         </div>
       </div>
       <div className="cal-grid">
@@ -185,33 +192,11 @@ function CalGrid({ y, m, sel, today }: Record<string, any>){
   );
 }
 
-function CalCollapsedStrip({ y, m }: Record<string, any>){
-  const MONTHS = getMonths() || [];
-  return (
-    <div className="card tap cal-grid-collapsed-strip" onClick={() => call('toggleCalGrid')}>
-      <div style={{ color: 'var(--accent-2)' }}><Icon name="calendar" size={18} /></div>
-      <div style={{ flex: 1 }}><b style={{ fontSize: 15 }}>{MONTHS[m]} {y}</b></div>
-      <div className="cal-nav">
-        <button type="button" onClick={(e: any) => { e.stopPropagation(); call('calMove', -1); }}><Icon name="chevL" size={16} /></button>
-        <button type="button" onClick={(e: any) => { e.stopPropagation(); call('calMove', 1); }}><Icon name="chevR" size={16} /></button>
-      </div>
-      <span style={{ color: 'var(--text-3)' }}><Icon name="chevDown" size={18} /></span>
-    </div>
-  );
-}
-
 export default function CalendarPage(){
   useStoreTick();
-  const { y, m, sel, gridOpen } = calState();
+  const { y, m, sel } = calState();
   const MONTHS = getMonths() || [];
   const today = todayStr();
-  const selApi = getSel();
-  const showCount = selApi?.events ? selApi.events().length : 0;
-  const store = getStore();
-  const pastN = (store?.events || []).filter((e: any) => showPassed && showPassed(e)).length;
-  const calSub = showCount
-    ? `${showCount} show${showCount !== 1 ? 's' : ''} · tap a day to filter the list`
-    : 'Tap + to add a show · swipe the calendar to change month';
   const slideDir = useRef(0);
 
   useEffect(() => {
@@ -232,53 +217,31 @@ export default function CalendarPage(){
   }, []);
 
   return (
-    <div className="tab-page">
+    <div className="tab-page tab-page-cal">
       <div className="tab-page-sticky">
-        <div className="lg-header">
-          <div>
-            <div className="lg-title">Calendar</div>
-            <div className="lg-sub">{calSub}</div>
-          </div>
-          <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
-            <button
-              type="button"
-              className="header-btn"
-              style={{ width: 'auto', padding: '0 12px', gap: 4, borderRadius: 20 }}
-              onClick={() => call('toggleCalGrid')}
-            >
-              <Icon name="calendar" size={17} />
-              <Icon name={gridOpen ? 'chevUp' : 'chevDown'} size={15} />
-            </button>
-            <button type="button" className="header-btn" onClick={() => call('sheetEvent')}>
-              <Icon name="plus" size={22} />
-            </button>
-          </div>
+        <div className="lg-header lg-header-cal">
+          <div className="lg-title">Calendar</div>
+          <button type="button" className="btn cta cal-header-add" onClick={() => call('sheetEvent')}>
+            <Icon name="plus" size={18} /> Add show
+          </button>
         </div>
       </div>
       <div className="screen-pad tab-page-body">
         <PageIntro
           id="calendar"
           title="Your master schedule"
-          body="Coloured blocks are shows. Tap a day to see that day's list. Add or edit shows in the Shows tab — flights, hotels and checklists live inside each show."
+          body="The list shows every show in this month. Tap a day on the calendar for that day only, or View whole month on the right of the month to see the full month again."
         />
-        <div className={`desktop-cal-split ${gridOpen ? '' : 'cal-grid-collapsed'}`}>
+        <div className="desktop-cal-split">
           <div className="desktop-cal-grid-col">
             <CalGrid y={y} m={m} sel={sel} today={today} />
-            <CalCollapsedStrip y={y} m={m} />
           </div>
           <div className="desktop-cal-agenda-col">
-            {pastN ? (
-              <div className="past-link" onClick={() => call('openView', 'pastshows')}>
-                <Icon name="archive" size={13} /> Past shows · {pastN}
-                <Icon name="chevR" size={13} />
-              </div>
-            ) : null}
             <div className="section" style={{ marginTop: 8 }}>
               <div className="section-head">
-                <div className="section-title">{sel && relDay ? relDay(sel) : `${MONTHS[m]} Agenda`}</div>
-                {sel ? (
-                  <div className="section-link" onClick={() => call('clearCalSel')}>Show whole month</div>
-                ) : null}
+                <div className="section-title">
+                  {sel ? (fmtCalAgendaDayTitle ? fmtCalAgendaDayTitle(sel) : sel) : `${MONTHS[m]} ${y}`}
+                </div>
               </div>
               <MonthAgenda y={y} m={m} sel={sel} today={today} />
             </div>

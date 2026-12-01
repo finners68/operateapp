@@ -237,7 +237,7 @@ export function TripDashboard({
 }: Record<string, any>){
   const CATS = getCats() || {};
   const c = CATS[run.color] || CATS.green || '#32d74b';
-  const active = call('activeRun')?.key === run.key;
+  const active = call('runInProgress', run);
   const tl = call('runTimeline', run) || [];
   const nextIdx = tl.findIndex((s: any) => !s.done);
   const nextStep = nextIdx >= 0 ? tl[nextIdx] : null;
@@ -260,7 +260,7 @@ export function TripDashboard({
         <div className="cat-bar" style={{ background: c }} />
         {active ? (
           <div style={{ marginBottom: 8 }}>
-            <span className="tag confirmed"><span className="pulse" style={{ display: 'inline-block', marginRight: 5 }} />Live</span>
+            <span className="tag confirmed">Today</span>
           </div>
         ) : null}
         <h1>{run.title}</h1>
@@ -297,13 +297,6 @@ export function TripDashboard({
         <PackingFold foldId={compactHeader ? 'tm-pack' : 'trip-pack'} />
       </div>
 
-      {active ? (
-        <div className="section" style={{ marginTop: 20 }}>
-          <button type="button" className="btn secondary" onClick={() => call('endTripMode')}>
-            <Icon name="flag" size={17} /> End Trip Mode
-          </button>
-        </div>
-      ) : null}
       <div className="spacer" /><div className="spacer" />
     </div>
   );
@@ -313,7 +306,7 @@ function pickTourRun(){
   const all = call('runs') || [];
   if(!all.length) return null;
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  return call('activeRun')
+  return call('currentRun')
     || all.find((x: any) => {
       const end = parseDT ? parseDT(x.end) : null;
       return end && end >= today;
@@ -335,8 +328,8 @@ export default function TripModePage(){
         <div className="tab-page-sticky">
           <div className="lg-header">
             <div>
-              <div className="lg-title">Tour Mode</div>
-              <div className="lg-sub">Your live tour dashboard</div>
+              <div className="lg-title">Tours</div>
+              <div className="lg-sub">Your tour dashboard</div>
             </div>
           </div>
         </div>
@@ -360,7 +353,7 @@ export default function TripModePage(){
   }
 
   const r = pickTourRun();
-  const active = call('activeRun') && call('activeRun').key === r.key;
+  const active = call('runInProgress', r);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const upcoming = all.filter((x: any) => {
     const end = parseDT ? parseDT(x.end) : null;
@@ -372,9 +365,9 @@ export default function TripModePage(){
       <div className="tab-page-sticky">
         <div className="lg-header">
           <div>
-            <div className="lg-title">Tour Mode</div>
+            <div className="lg-title">Tours</div>
             <div className="lg-sub">
-              {active ? 'Live now' : (parseDT && parseDT(r.end) >= today ? 'Next tour' : 'Latest tour')}
+              {active ? 'On tour today' : (parseDT && parseDT(r.end) >= today ? 'Next tour' : 'Latest tour')}
               {upcoming.length > 1 ? ` · ${upcoming.length} upcoming` : ''}
             </div>
           </div>

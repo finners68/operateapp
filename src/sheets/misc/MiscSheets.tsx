@@ -94,9 +94,11 @@ export function CalendarItemSheet({id,item}: Record<string, any>){
 
 export function CalendarUploadSheet(){
   return <>
-    <p className="sheet-lede">Upload one or more calendar screenshots. We’ll read them and add the details.</p>
+    <p className="sheet-lede">
+      Upload images of your calendar — screenshots from your phone or computer are fine. Add one or more; we’ll read them and add the details.
+    </p>
     <label className="btn" style={{ marginTop: 8 }}>
-      <Icon name="image" size={18} /> Choose screenshots
+      <Icon name="image" size={18} /> Choose images
       <input
         type="file"
         accept="image/*"
@@ -106,7 +108,7 @@ export function CalendarUploadSheet(){
       />
     </label>
     <div className="hint" style={{ textAlign: 'left', padding: '10px 2px 0' }}>
-      Tip: you can select several photos at once.
+      Screenshots and saved photos are both accepted. You can select several at once.
     </div>
     <Spacer />
   </>;
@@ -134,10 +136,6 @@ export function EventMenuSheet({ eid }: Record<string, any>){
         <button type="button" className="edit-section-btn" onClick={open('sheetShowChecklist')}><Icon name="checkList" size={16}/><span><b>Checklist</b><small>Prep tasks</small></span></button>
         <button type="button" className="edit-section-btn" onClick={open('sheetKeyContacts')}><Icon name="users" size={16}/><span><b>Key contacts</b><small>View, add or remove people</small></span></button>
       </div>
-      <Spacer />
-      <button type="button" className="btn secondary" onClick={() => { call('closeSheet', true, { noReturn: true }); if(typeof window !== 'undefined') window.sheetReturnStack = []; call('startTripFromShow', eid); }}>
-        <Icon name="play" size={16} /> Start Trip Mode
-      </button>
       <Spacer />
       <button type="button" className="btn danger" onClick={() => { call('closeSheet', true, { noReturn: true }); if(typeof window !== 'undefined') window.sheetReturnStack = []; call('confirmDeleteEvent', eid); }}>
         <Icon name="trash" size={16} /> Delete show

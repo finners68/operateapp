@@ -98,6 +98,7 @@ export function showTitle(e: any, fallback?: any){
 }
 export function fmtDate(...a: any[]){ const fn = w('fmtDate'); return typeof fn === 'function' ? fn(...a) : (a[0] || ''); }
 export function fmtDateLong(...a: any[]){ const fn = w('fmtDateLong'); return typeof fn === 'function' ? fn(...a) : (a[0] || ''); }
+export function fmtCalAgendaDayTitle(...a: any[]){ const fn = w('fmtCalAgendaDayTitle'); return typeof fn === 'function' ? fn(...a) : (a[0] || ''); }
 export function fmtMoney(...a: any[]){ const fn = w('fmtMoney'); return typeof fn === 'function' ? fn(...a) : String(a[0] ?? ''); }
 export function fmtBase(...a: any[]){ const fn = w('fmtBase'); return typeof fn === 'function' ? fn(...a) : String(a[0] ?? ''); }
 export function toBase(...a: any[]){ const fn = w('toBase'); return typeof fn === 'function' ? fn(...a) : (a[0] || 0); }
@@ -212,7 +213,7 @@ export function getShowDetailSnapshot(showId: any){
   const id = String(showId || '');
   const seq = storeSeq();
   const st = getStore();
-  const active = (st && st.activeShowId) || '';
+  const active = (typeof call === 'function' && call('currentRun')?.key) || '';
   const hit = showDetailSnaps.get(id);
   if(hit && hit.seq === seq && hit.active === active) return hit.value;
   const value = id + '\0' + seq + '\0' + active;

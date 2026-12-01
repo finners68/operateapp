@@ -482,28 +482,6 @@ function NextShowHero({ show, density = 'default' }: Record<string, any>){
   );
 }
 
-function TourBanner({ run, secondary = false, nextStep = null }: Record<string, any>){
-  const p = call('runProgress', run) || { done: 0, total: 0, pct: 0 };
-  return (
-    <div className={`tourmode-card tap${secondary ? ' is-secondary' : ''}`} onClick={() => call('go', 'trips')}>
-      <div className="tourmode-top">
-        <span className="tourmode-badge"><Icon name="planeTop" size={15} /> Tour Mode</span>
-        <span className="tourmode-live"><span className="pulse" /> LIVE</span>
-      </div>
-      <div className="tourmode-title">{run.title}</div>
-      <div className="tourmode-meta">{run.shows.length} show{run.shows.length > 1 ? 's' : ''} · {p.done}/{p.total} steps</div>
-      <div className="tourmode-bar"><i style={{ width: `${p.pct}%` }} /></div>
-      {nextStep ? (
-        <div className="tourmode-next">
-          <span>Up next{nextStep.time ? ` · ${nextStep.time}` : ''}</span>
-          <b>{nextStep.title}</b>
-        </div>
-      ) : null}
-      <div className="tourmode-cta">Open Tour Mode <Icon name="chevR" size={15} /></div>
-    </div>
-  );
-}
-
 function isoToday(){
   const fromApp = call('todayISO');
   if(fromApp) return fromApp;
@@ -1571,11 +1549,9 @@ export default function HomePage(){
   const sel = getSel();
   const persona = call('homePersona') || 'dj';
   const personaBlurb = call('homePersonaBlurb') || '';
-  const liveRun = call('activeRun');
   const show = findNextShow(sel);
-  const focusRun = liveRun || (show ? call('runOf', show.id) : null);
-  const timeline = focusRun ? (call('runTimeline', focusRun) || []) : [];
-  const nextStep = timeline.find((s: any) => !s.done) || null;
+  const tourToday = call('currentRun');
+  const focusRun = tourToday || (show ? call('runOf', show.id) : null);
   const today = isoToday();
   const nextJourney = pickNextJourney(collectJourneys({ sel, focusRun }));
   const nextJourneyShow = nextJourney?.showId ? (sel?.event ? sel.event(nextJourney.showId) : null) : null;
@@ -1604,7 +1580,6 @@ export default function HomePage(){
     accommodationShow,
     focusRun,
   });
-  const tourSecondary = false;
   const upcomingTitle = persona === 'agent' ? 'Confirmed shows' : persona === 'tm' ? 'Show schedule' : 'Upcoming shows';
 
   const sourceGrid = widgetEditing ? gridDraft : readHomeWidgetGrid();
@@ -1628,22 +1603,20 @@ export default function HomePage(){
       today,
       sel,
       focusRun,
-      liveRun,
+      tourToday,
       nextShow: show,
       nextJourney,
       tasks: homeTasks,
       personaBlurb,
     }),
-    [today, sel, focusRun, liveRun, show, nextJourney, homeTasks, personaBlurb, tick],
+    [today, sel, focusRun, tourToday, show, nextJourney, homeTasks, personaBlurb, tick],
   );
   const dateLine = useMemo(() => fmtDateLong(today), [today, tick]);
 
   const widgetNode = (id: any, density: any, size: any, gridH?: number) => {
     switch(id){
       case 'nextShow':
-        return liveRun
-          ? <div className="tourmode-wrap"><TourBanner run={liveRun} secondary={tourSecondary} nextStep={nextStep} /></div>
-          : (show ? <NextShowHero show={show} density={density} /> : <NoShowsCard />);
+        return show ? <NextShowHero show={show} density={density} /> : <NoShowsCard />;
       case 'todaySchedule':
         return (
           <TodayScheduleWidget
