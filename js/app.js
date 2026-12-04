@@ -842,22 +842,10 @@ function renderNav() {
             notifyStore();
         return;
     }
-    const active = activeNavTab();
-    const rail = isSidebarHidden();
-    const iconSz = 22;
-    const brandToggle = `<button type="button" class="nav-collapse nav-collapse-inline nav-sidebar-toggle" onclick="toggleSidebar(${rail ? 'false' : 'true'})" title="${rail ? 'Show names' : 'Icons only'}" aria-label="${rail ? 'Show names' : 'Icons only'}">${rail ? ICON.chevR(14) : ICON.chevL(14)}</button>`;
-    $('#nav').innerHTML = `
-    <div class="nav-brand nav-brand-stack">
-      <span class="nav-brand-mark"><img src="icons/icon-192.png" width="26" height="26" alt="" decoding="async"></span>
-      ${brandToggle}<span class="nav-brand-name">Operate</span>
-    </div>
-  ` + TABS.map(t => `
-    <button class="nav-item ${active === t.id ? 'active' : ''}" onclick="go('${t.id}')" title="${esc(t.hint)}">
-      <span class="ic">${ICON[t.icon](iconSz)}</span><span class="nav-item-label">${t.label}</span>
-    </button>`).join('') + `
-    <button class="nav-item nav-item-desktop ${active === 'settings' ? 'active' : ''}" onclick="openView('settings')" title="Settings">
-      <span class="ic">${ICON.settings(iconSz)}</span><span class="nav-item-label">Settings</span>
-    </button>`;
+    const nav = document.getElementById('nav');
+    if (nav) {
+        nav.innerHTML = '<div class="nav-fallback hint" style="padding:12px;font-size:13px;color:var(--text-3)">Loading navigation…</div>';
+    }
 }
 /* ---------- Master render ---------- */
 function render(opts = {}) { renderNav(); renderView(opts); }

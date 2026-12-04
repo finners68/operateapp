@@ -8,6 +8,8 @@ import {
   setAuthState,
 } from './chromeState.js';
 import { resolveSheetBody } from '../sheets/registry.jsx';
+import { OperateSidebarNav } from './OperateSidebarNav.jsx';
+import { buildDesktopSidebarItems, SIDEBAR_FOOTER } from './navDesktopItems.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -49,12 +51,46 @@ function useSidebarCollapsed(){
   );
 }
 
+function useMinWidth(px: number){
+  return useSyncExternalStore(
+    (cb) => {
+      if(typeof window === 'undefined' || typeof matchMedia !== 'function') return () => {};
+      const mq = matchMedia(`(min-width: ${px}px)`);
+      mq.addEventListener('change', cb);
+      return () => mq.removeEventListener('change', cb);
+    },
+    () => (typeof window !== 'undefined' && typeof matchMedia === 'function'
+      ? matchMedia(`(min-width: ${px}px)`).matches
+      : false),
+    () => false,
+  );
+}
+
 export function NavBar(){
   useStoreTick();
   const collapsed = useSidebarCollapsed();
+  const desktopNav = useMinWidth(900);
   const tabs = getTabs() || [];
   const active = activeTab();
   const onSettings = getOverlay()?.type === 'settings';
+  const activeNavId = onSettings ? 'settings' : active;
+
+  if(desktopNav){
+    return (
+      <OperateSidebarNav
+        items={buildDesktopSidebarItems(tabs)}
+        footer={SIDEBAR_FOOTER}
+        activeId={activeNavId}
+        collapsed={collapsed}
+        onCollapsedChange={(c) => call('toggleSidebar', c)}
+        onNavigate={(id) => {
+          if(id === 'settings') call('openView', 'settings');
+          else call('go', id);
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <div className="nav-brand nav-brand-stack">
