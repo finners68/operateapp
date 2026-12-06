@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from '../../show/ui.jsx';
-import { call, fmtMoney, getCats, getIdeaTypes, getRoles, getSel, getStore, showTitle } from '../../api/operate.js';
+import { call, fmtMoney, getCats, getIdeaTypes, getMonths, getRoles, getSel, getStore, showTitle } from '../../api/operate.js';
 
 const Spacer=()=> <div className="spacer"/>;
 const Field=({label,id,value='',placeholder,type='text',inputMode,children}: Record<string, any>)=><div className="field"><label>{label}</label>{children||<input id={id} type={type} inputMode={inputMode} className="input" defaultValue={value||''} placeholder={placeholder}/>}</div>;
@@ -90,6 +90,48 @@ export function CalendarAddLogisticSheet({showId,event,presetKind,presetIcon,loc
 export function CalendarItemSheet({id,item}: Record<string, any>){
   const e=item||events().find((x: any)=>x.id===id)||{},travel=e.kind==='travel',stay=e.kind==='stay',icons=[['plane','Flight'],['car','Ground'],['ferry','Ferry'],['train','Train'],['bus','Coach'],['walk','Walk'],['cycle','Cycle']];
   return <><Field label="Date" id="it-date" type="date" value={e.date}/>{travel?<><Field label="Travel mode"><div className="seg" id="it-icon">{icons.map(([k,l]: any)=><button type="button" data-v={k} className={(e.icon||'plane')===k?'on':''} key={k} onClick={(x: any)=>call('segPick',x.currentTarget)}>{l}</button>)}</div></Field><Field label="Service number (optional)" id="it-code" value={e.flightNo || e.trainNo || e.ferryNo || e.coachNo} placeholder="KL1008 / train no."/>{(e.icon||'plane')==='car'?<><Field label="Driver name" id="it-driver-name" value={e.driverName} placeholder="John Smith"/><Field label="Company / operator (optional)" id="it-operator" value={e.operator && e.operator!==e.driverName?e.operator:''} placeholder="Parklife Ground Transport"/></>:null}<div className="row-2"><Field label="From" id="it-from" value={e.fromName || e.from} placeholder="Departure"/><Field label="To" id="it-to" value={e.toName || e.to} placeholder="Arrival"/></div><div className="row-2"><Field label="Departure" id="it-start" type="time" value={e.start}/><Field label="Arrival" id="it-end" type="time" value={e.end}/></div>{(e.icon||'plane')==='car'?<><Field label="Driver phone" id="it-phone" type="tel" value={e.phone}/><Field label="WhatsApp (if different)" id="it-wa" type="tel" value={e.whatsapp}/></>:null}</>:null}{stay?<><Field label="Accommodation name" id="it-place" value={e.place} placeholder="Hilton"/><Field label="Address" id="it-addr" value={e.addr} placeholder="Address"/><Field label="Check-in" id="it-info" value={(e.info||'').replace(/^Check-in:\s*/i,'')} placeholder="14:00"/><Field label="Booking reference" id="it-ref" value={e.bookingRef} placeholder="Confirmation number"/></>:null}<button className="btn" onClick={()=>call('saveItem',id)}>Save</button><Spacer/><button className="btn danger" onClick={()=>call('delItem',id)}><Icon name="trash" size={15}/> Delete</button><Spacer/></>;
+}
+
+export function CalendarMonthPickSheet({ y, m }: Record<string, any>){
+  const MONTHS=getMonths()||[];
+  const now=new Date();
+  const viewY=Number(y), viewM=Number(m);
+  const [year,setYear]=useState(Number.isFinite(viewY)?viewY:now.getFullYear());
+  const pick=(mi: any)=>{
+    call('closeSheet');
+    call('calGoToMonth', year, mi);
+  };
+  return <>
+    <div className="cal-month-pick-head">
+      <button type="button" className="cal-nav" aria-label="Previous year" onClick={()=>setYear((v: any)=>v-1)}>
+        <Icon name="chevL" size={18}/>
+      </button>
+      <div className="cal-month-pick-year">{year}</div>
+      <button type="button" className="cal-nav" aria-label="Next year" onClick={()=>setYear((v: any)=>v+1)}>
+        <Icon name="chevR" size={18}/>
+      </button>
+    </div>
+    <div className="cal-month-pick-grid">
+      {MONTHS.map((label: any, i: any)=>{
+        const viewing=year===viewY && i===viewM;
+        const isNow=year===now.getFullYear() && i===now.getMonth();
+        return (
+          <button
+            type="button"
+            key={label}
+            className={`cal-month-pick-cell${viewing?' is-viewing':''}${isNow?' is-now':''}`}
+            onClick={()=>pick(i)}
+          >
+            {String(label).slice(0, 3)}
+          </button>
+        );
+      })}
+    </div>
+    <button type="button" className="btn secondary" onClick={()=>{ call('closeSheet'); call('calToday'); }}>
+      This month
+    </button>
+    <Spacer/>
+  </>;
 }
 
 export function CalendarUploadSheet(){

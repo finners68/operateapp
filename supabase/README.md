@@ -100,6 +100,16 @@ Roles:
 
 See `supabase/tests/rls_smoke.sql`.
 
+## 9b. Global search (backend)
+
+After migration `024_global_search_v1.sql`:
+
+- Postgres RPC: `global_search_v1(organisation_id, query, category)` → JSON `{ query, results, total }`.
+- The app calls it when sync is on (`js/search.js`); otherwise search runs on the local store.
+- Smoke test: `supabase/tests/global_search_smoke.sql` in SQL Editor.
+
+Apply `024` on **each** Supabase project (dev and prod) before expecting cloud search there.
+
 ## 10. Local dev
 
 Serve the folder over HTTP (service worker requires it):

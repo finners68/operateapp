@@ -495,7 +495,7 @@ function viewTrips(){
     ${pageIntro('tours', 'Tours group themselves', 'A tour runs from the flight that leaves your home airport to the flight that brings you back. Tap a tour for the day-of timeline and packing.')}
     ${tabBlurb('A tour starts when you leave your home airport and ends when you fly back.')}
     ${upcoming.length?`<div class="stagger">${upcoming.map(runCard).join('')}</div>`
-      :`<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span><button class="btn secondary" style="margin-top:14px;max-width:240px" onclick="go('calendar')">${ICON.calendar(18)} Go to Calendar</button></div>`}
+      :`<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span></div>`}
     ${past.length?`<div class="section"><div class="section-head"><div class="section-title" style="font-size:16px;color:var(--text-2)">Past</div></div>
       <div class="card flush">${past.slice(0,12).map(runRow).join('')}</div></div>`:''}
     <div class="spacer"></div>
@@ -651,7 +651,7 @@ function tripBody(r){
       <h1>${esc(r.title)}</h1>
       <div class="sub">${ICON.calendar(14)} ${fmtDateLong(r.start)}${r.end!==r.start?' – '+fmtDate(r.end):''}</div>
     </div>
-    <button type="button" class="tour-mode-seg" id="tour-mode-view-seg" aria-label="${tourDashDay ? 'Tour timeline — click for up next' : 'Up next — click for tour timeline'}" onclick="flipTourModeDashboardView(this)">
+    <button type="button" class="tour-mode-seg shows-mode-seg-text is-ready" id="tour-mode-view-seg" aria-label="${tourDashDay ? 'Tour timeline — click for up next' : 'Up next — click for tour timeline'}" onclick="flipTourModeDashboardView(this)">
       <span class="tour-mode-seg-opt ${tourDashDay ? '' : 'active'}">Up next</span>
       <span class="tour-mode-seg-opt ${tourDashDay ? 'active' : ''}">Tour timeline</span>
     </button>
@@ -731,7 +731,7 @@ function toursListBody(){
   const upcoming=all.filter(r=>parseDT(r.end)>=today);
   const past=all.filter(r=>parseDT(r.end)<today).reverse();
   return `${upcoming.length?`<div class="stagger">${upcoming.map(runCard).join('')}</div>`
-    :`<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span><button class="btn secondary" style="margin-top:14px;max-width:240px" onclick="go('calendar')">${ICON.calendar(18)} Go to Calendar</button></div>`}
+    :`<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span></div>`}
     ${past.length?`<div class="section"><div class="section-head"><div class="section-title" style="font-size:16px;color:var(--text-2)">Past</div></div>
       <div class="card flush">${past.slice(0,12).map(runRow).join('')}</div></div>`:''}`;
 }

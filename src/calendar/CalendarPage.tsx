@@ -172,9 +172,21 @@ function CalGrid({ y, m, sel, today }: Record<string, any>){
     <div className="card cal-grid-expanded" style={{ padding: '16px 14px 14px' }}>
       <div className="cal-head">
         <div className="cal-head-left">
-          <div className="cal-month">{MONTHS[m]} {y}</div>
+          <button
+            type="button"
+            className="cal-month cal-month-btn"
+            aria-label="Choose month"
+            onClick={() => call('sheetCalMonth')}
+          >
+            {MONTHS[m]} {y}
+            <span className="cal-month-chev" aria-hidden="true"><Icon name="chevDown" size={16} /></span>
+          </button>
           {sel ? (
-            <button type="button" className="btn cta-secondary cal-view-whole-month-btn" onClick={() => call('clearCalSel')}>
+            <button
+              type="button"
+              className="chip cta-filter-chip cal-view-whole-month-btn"
+              onClick={() => call('clearCalSel')}
+            >
               View whole month
             </button>
           ) : null}
@@ -221,7 +233,7 @@ export default function CalendarPage(){
       <div className="tab-page-sticky">
         <div className="lg-header lg-header-cal">
           <div className="lg-title">Calendar</div>
-          <button type="button" className="btn cta cal-header-add" onClick={() => call('sheetEvent')}>
+          <button type="button" className="cta-outline cal-header-add" onClick={() => call('sheetEvent')}>
             <Icon name="plus" size={18} /> Add show
           </button>
         </div>
@@ -230,7 +242,7 @@ export default function CalendarPage(){
         <PageIntro
           id="calendar"
           title="Your master schedule"
-          body="The list shows every show in this month. Tap a day on the calendar for that day only, or View whole month on the right of the month to see the full month again."
+          body="Tap the month name to jump to another month. Tap a day for that day only, or View whole month to see the full month again."
         />
         <div className="desktop-cal-split">
           <div className="desktop-cal-grid-col">

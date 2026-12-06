@@ -71,8 +71,8 @@ function viewCalendar() {
     const calGridCard = `<div class="card${fadeClass} cal-grid-expanded" style="padding:16px 14px 14px">
       <div class="cal-head">
         <div class="cal-head-left">
-          <div class="cal-month">${MONTHS[m]} ${y}</div>
-          ${calSel ? `<button type="button" class="btn cta-secondary cal-view-whole-month-btn" onclick="clearCalSel()">View whole month</button>` : ''}
+          <button type="button" class="cal-month cal-month-btn" onclick="sheetCalMonth()" aria-label="Choose month">${MONTHS[m]} ${y}<span class="cal-month-chev" aria-hidden="true">${ICON.chevDown(16)}</span></button>
+          ${calSel ? `<button type="button" class="chip cta-filter-chip cal-view-whole-month-btn" onclick="clearCalSel()">View whole month</button>` : ''}
         </div>
         <div class="cal-nav cal-nav-arrows">
           <button onclick="calMove(-1)" aria-label="Previous month">${ICON.chevL(18)}</button>
@@ -86,11 +86,11 @@ function viewCalendar() {
     <div class="tab-page-sticky">
       <div class="lg-header lg-header-cal">
         <div class="lg-title">Calendar</div>
-        <button class="btn cta cal-header-add" onclick="sheetEvent()">${ICON.plus(18)} Add show</button>
+        <button type="button" class="cta-outline cal-header-add" onclick="sheetEvent()">${ICON.plus(18)} Add show</button>
       </div>
     </div>
     <div class="screen-pad tab-page-body">
-      ${pageIntro('calendar', 'Your master schedule', 'The list shows every show in this month. Tap a day on the calendar for that day only, or View whole month on the right of the month to see the full month again.')}
+      ${pageIntro('calendar', 'Your master schedule', 'Tap the month name to jump to another month. Tap a day for that day only, or View whole month to see the full month again.')}
       <div class="desktop-cal-split">
         <div class="desktop-cal-grid-col">
           ${calGridCard}
@@ -225,7 +225,12 @@ function legSort(a, b) {
         return (a.date || '').localeCompare(b.date || '');
     return itemTimeKey({ start: a.start || a.time || a.info }) - itemTimeKey({ start: b.start || b.time || b.info });
 }
-function showLegs(eid) { return store.events.filter(x => x.showId === eid && (x.kind === 'travel' || x.kind === 'stay')); }
+function showLegs(eid) {
+    const legs = store.events.filter(x => x.showId === eid && (x.kind === 'travel' || x.kind === 'stay'));
+    if (typeof sortJourneysChrono === 'function')
+        return sortJourneysChrono(legs);
+    return legs.slice().sort(legSort);
+}
 function agendaItem(e) {
     if (e.kind === 'travel')
         return travBlock(e);
@@ -558,6 +563,23 @@ function calMove(d) {
     }
     calSel = null;
     refreshCalendarView();
+}
+function calGoToMonth(y, m) {
+    if (!calCursor) {
+        const n = new Date();
+        calCursor = { y: n.getFullYear(), m: n.getMonth() };
+    }
+    const yi = Number(y), mi = Number(m);
+    if (!Number.isFinite(yi) || !Number.isFinite(mi))
+        return;
+    calCursor = { y: yi, m: Math.max(0, Math.min(11, Math.floor(mi))) };
+    calSel = null;
+    haptic();
+    refreshCalendarView();
+}
+function sheetCalMonth() {
+    const st = getCalendarState();
+    openSheetReact('Go to month', 'calendar.monthPick', { y: st.y, m: st.m });
 }
 function calToday() { const n = new Date(); calCursor = { y: n.getFullYear(), m: n.getMonth() }; calSel = null; refreshCalendarView(); }
 function selectCalDay(ds) { calSel = (calSel === ds ? null : ds); haptic(); refreshCalendarView(); }

@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useEffect, useRef, useState, useMemo } from 'react';
+import { useSyncExternalStore, useEffect, useRef, useState } from 'react';
 import { call, getSearchQ, subscribeStore, getStore, getCats, iconHtml } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 
@@ -80,10 +80,27 @@ export default function SearchPage(){
     }
   }, []);
 
-  const pack = useMemo(
-    () => call('globalSearchWithIndex', debouncedQ, { category }) || { results: [], total: 0 },
-    [debouncedQ, category, storeTick]
-  );
+  const [pack, setPack] = useState<{ results: any[]; total: number }>(() => ({ results: [], total: 0 }));
+
+  useEffect(() => {
+    let cancelled = false;
+    const tokens = call('searchTokens', debouncedQ) || [];
+    if(!tokens.length){
+      setPack({ results: [], total: 0 });
+      return () => { cancelled = true; };
+    }
+    const run = async () => {
+      const asyncFn = typeof window !== 'undefined' ? (window as any).globalSearchWithIndexAsync : null;
+      const next = typeof asyncFn === 'function'
+        ? await asyncFn(debouncedQ, { category })
+        : call('globalSearchWithIndex', debouncedQ, { category });
+      if(!cancelled){
+        setPack(next || { results: [], total: 0 });
+      }
+    };
+    run();
+    return () => { cancelled = true; };
+  }, [debouncedQ, category, storeTick]);
 
   const tokens = call('searchTokens', debouncedQ) || [];
   const hasQ = tokens.length > 0;
@@ -122,7 +139,7 @@ export default function SearchPage(){
             <button
               key={c.id}
               type="button"
-              className={`chip ${category === c.id ? 'on' : ''}`}
+              className={`chip cta-filter-chip ${category === c.id ? 'on' : ''}`}
               onClick={() => setCategory(c.id)}
             >
               {c.label}

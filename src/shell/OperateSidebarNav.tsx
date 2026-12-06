@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Icon } from '../show/ui.jsx';
 import type { SidebarNavItem } from './navDesktopItems.js';
@@ -20,6 +21,32 @@ const Chevron = ({ cls = '' }: { cls?: string }) => (
   </svg>
 );
 
+function layoutIndicator(
+  ind: HTMLSpanElement,
+  root: HTMLElement,
+  rowEl: HTMLElement,
+  rail: boolean,
+){
+  const rootR = root.getBoundingClientRect();
+  const icon = rail ? rowEl.querySelector<HTMLElement>('.fd-asn-ico-wrap') : null;
+  const target = icon || rowEl;
+  const r = target.getBoundingClientRect();
+  ind.style.opacity = '1';
+  if(rail && icon){
+    ind.style.left = '0px';
+    ind.style.right = 'auto';
+    ind.style.width = `${r.width}px`;
+    ind.style.height = `${r.height}px`;
+    ind.style.transform = `translate(${r.left - rootR.left}px, ${r.top - rootR.top}px)`;
+  }else{
+    ind.style.left = '4px';
+    ind.style.right = '4px';
+    ind.style.width = '';
+    ind.style.height = `${r.height}px`;
+    ind.style.transform = `translateY(${r.top - rootR.top}px)`;
+  }
+}
+
 export function OperateSidebarNav({
   items,
   footer = [],
@@ -38,9 +65,11 @@ export function OperateSidebarNav({
     });
     return o;
   });
-  const [tip, setTip] = useState<{ label: string; y: number; badge?: string | number } | null>(null);
+  const [tip, setTip] = useState<{ label: string; x: number; y: number; badge?: string | number } | null>(null);
   const navRef = useRef<HTMLDivElement>(null);
   const indRef = useRef<HTMLSpanElement>(null);
+  const hoverIndRef = useRef<HTMLSpanElement>(null);
+  const hoverRowRef = useRef<HTMLElement | null>(null);
   const asideRef = useRef<HTMLElement>(null);
 
   const parentOf = useCallback(
@@ -49,28 +78,43 @@ export function OperateSidebarNav({
   );
 
   const place = useCallback(() => {
-    const nav = navRef.current;
+    const root = asideRef.current;
     const ind = indRef.current;
-    if(!nav || !ind) return;
-    if(rail){
-      ind.style.opacity = '0';
-      return;
-    }
+    if(!root || !ind) return;
     const par = parentOf(activeId);
     const targetId = par && (!open[par.id] || rail) ? par.id : activeId;
-    const el = nav.querySelector<HTMLElement>(`[data-id="${targetId}"]`);
+    const el = root.querySelector<HTMLElement>(`[data-id="${targetId}"]`);
     if(!el){
       ind.style.opacity = '0';
+    }else{
+      layoutIndicator(ind, root, el, rail);
+      if(par && targetId === activeId) ind.dataset.child = '';
+      else delete ind.dataset.child;
+    }
+    const hoverInd = hoverIndRef.current;
+    const hoverRow = hoverRowRef.current;
+    if(hoverInd){
+      if(!hoverRow || hoverRow.hasAttribute('data-on')){
+        hoverInd.style.opacity = '0';
+      }else{
+        layoutIndicator(hoverInd, root, hoverRow, rail);
+      }
+    }
+  }, [activeId, open, rail, parentOf]);
+
+  const setHoverRow = useCallback((rowEl: HTMLElement | null) => {
+    hoverRowRef.current = rowEl;
+    const root = asideRef.current;
+    const hoverInd = hoverIndRef.current;
+    if(!hoverInd || !root){
       return;
     }
-    const n = nav.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    ind.style.opacity = '1';
-    ind.style.transform = `translateY(${r.top - n.top + nav.scrollTop}px)`;
-    ind.style.height = `${r.height}px`;
-    if(par && targetId === activeId) ind.dataset.child = '';
-    else delete ind.dataset.child;
-  }, [activeId, open, rail, parentOf]);
+    if(!rowEl || rowEl.hasAttribute('data-on')){
+      hoverInd.style.opacity = '0';
+      return;
+    }
+    layoutIndicator(hoverInd, root, rowEl, rail);
+  }, [rail]);
 
   useLayoutEffect(() => {
     place();
@@ -82,6 +126,7 @@ export function OperateSidebarNav({
     };
     raf = requestAnimationFrame(loop);
     const ro = new ResizeObserver(place);
+    if(asideRef.current) ro.observe(asideRef.current);
     if(navRef.current) ro.observe(navRef.current);
     return () => {
       cancelAnimationFrame(raf);
@@ -153,7 +198,7 @@ export function OperateSidebarNav({
     if(!rail || !asideRef.current) return;
     const a = asideRef.current.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    setTip({ label: it.label, y: r.top - a.top + r.height / 2, badge: it.badge });
+    setTip({ label: it.label, x: a.right + 8, y: r.top + r.height / 2, badge: it.badge });
   };
 
   const row = (it: SidebarNavItem, depth: number) => {
@@ -173,20 +218,27 @@ export function OperateSidebarNav({
           aria-controls={isGroup ? `${uid}-${it.id}` : undefined}
           data-on={current || (childActive && (!isOpen || rail)) ? '' : undefined}
           data-within={childActive ? '' : undefined}
-          onClick={() => {
+          onPointerDown={(e) => {
+            if(e.button !== 0) return;
             if(isGroup){
               if(rail) go(it.children!.find((c) => c.id === activeId)?.id ?? it.children![0].id);
               else setOpen((o) => ({ ...o, [it.id]: !o[it.id] }));
             }else go(it.id);
           }}
-          onPointerEnter={(e) => showTip(e.currentTarget, it)}
-          onPointerLeave={() => setTip(null)}
+          onPointerEnter={(e) => {
+            if(matchMedia('(hover:hover)').matches) setHoverRow(e.currentTarget);
+            showTip(e.currentTarget, it);
+          }}
+          onPointerLeave={() => {
+            setHoverRow(null);
+            setTip(null);
+          }}
           onFocus={(e) => showTip(e.currentTarget, it)}
           onBlur={() => setTip(null)}
         >
           {depth === 0 && it.icon && (
             <span className="fd-asn-ico-wrap">
-              <Icon name={it.icon} size={20} />
+              <Icon name={it.icon} size={22} />
             </span>
           )}
           {depth > 0 && <span className="fd-asn-tick" aria-hidden="true" />}
@@ -210,30 +262,54 @@ export function OperateSidebarNav({
 
   return (
     <div className={`fd-asn operate-asn${className ? ` ${className}` : ''}`} data-rail={rail ? '' : undefined}>
-      <aside ref={asideRef} className="fd-asn-side" aria-label="Sidebar" onKeyDown={onNavKey}>
+      <aside
+        ref={asideRef}
+        className="fd-asn-side"
+        aria-label="Sidebar"
+        onKeyDown={onNavKey}
+        onPointerLeave={() => setHoverRow(null)}
+      >
+        <span ref={indRef} className="fd-asn-ind" aria-hidden="true" />
+        <span ref={hoverIndRef} className="fd-asn-ind fd-asn-ind-hover" aria-hidden="true" />
         <div className="operate-asn-brand">
-          <span className="nav-brand-mark" aria-hidden="true">
-            <img src="icons/icon-192.png" width="26" height="26" alt="" decoding="async" />
-          </span>
           <button
             type="button"
-            className="nav-collapse nav-collapse-inline nav-sidebar-toggle operate-asn-brand-toggle"
-            data-nav=""
-            data-id="__brand-toggle"
-            aria-pressed={!rail}
-            aria-label={rail ? 'Show names' : 'Icons only'}
-            onClick={toggleRail}
+            className="nav-brand-mark"
+            aria-label={rail ? 'Show names' : undefined}
+            tabIndex={rail ? 0 : -1}
+            onClick={rail ? toggleRail : undefined}
             onPointerEnter={(e) => rail && showTip(e.currentTarget, { id: 'expand', label: 'Show names' })}
             onPointerLeave={() => setTip(null)}
           >
-            <Icon name={rail ? 'chevR' : 'chevL'} size={14} />
+            <img src="icons/icon-192.png" width="26" height="26" alt="" decoding="async" />
           </button>
-          <span className="fd-asn-label operate-asn-brand-name">Operate</span>
+          <div className="operate-asn-brand-slot">
+            <button
+              type="button"
+              className="fd-asn-label operate-asn-brand-name"
+              data-nav={rail ? undefined : ''}
+              tabIndex={rail ? -1 : 0}
+              aria-hidden={rail ? true : undefined}
+              onClick={toggleRail}
+            >
+              Operate
+            </button>
+            <button
+              type="button"
+              className="nav-collapse nav-collapse-inline nav-sidebar-toggle operate-asn-brand-collapse"
+              data-nav={rail ? undefined : ''}
+              tabIndex={rail ? -1 : 0}
+              aria-hidden={rail ? true : undefined}
+              aria-label="Icons only"
+              onClick={toggleRail}
+            >
+              <Icon name="chevL" size={16} />
+            </button>
+          </div>
         </div>
 
         <nav className="fd-asn-nav" aria-label="Main">
           <div ref={navRef} className="fd-asn-scroll">
-            <span ref={indRef} className="fd-asn-ind" aria-hidden="true" />
             <ul className="fd-asn-ul">{items.map((it) => row(it, 0))}</ul>
           </div>
         </nav>
@@ -242,11 +318,12 @@ export function OperateSidebarNav({
           <ul className="fd-asn-ul">{footer.map((it) => row(it, 0))}</ul>
         </div>
 
-        {tip && rail && (
-          <span className="fd-asn-tip" role="tooltip" style={{ top: tip.y }}>
+        {tip && rail && createPortal(
+          <span className="fd-asn-tip" role="tooltip" style={{ top: tip.y, left: tip.x }}>
             {tip.label}
             {tip.badge !== undefined && <i>{tip.badge}</i>}
-          </span>
+          </span>,
+          document.body
         )}
       </aside>
     </div>

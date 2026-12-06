@@ -562,6 +562,15 @@ function sortJourneysChrono(items, fallbackDate) {
         return a.idx - b.idx;
     }).map(x => x.item);
 }
+function earliestJourneyMs(items, fallbackDate) {
+    let best = Number.POSITIVE_INFINITY;
+    (items || []).forEach(item => {
+        const ms = journeyWhenMs(item, fallbackDate);
+        if (Number.isFinite(ms) && ms < best)
+            best = ms;
+    });
+    return best;
+}
 function flightDepMs(f, fallbackDate) {
     return journeyWhenMs(f, fallbackDate);
 }
@@ -1058,12 +1067,12 @@ function showGroup(id, title, iconHTML, summary, bodyHTML, defOpen, extraClass) 
     <div class="fold-body show-group-fold"><div class="show-group-body">${bodyHTML}</div></div>
   </section>`;
 }
-function showSubsection(id, title, addBtnHTML, bodyHTML, defOpen) {
+function showSubsection(id, title, addBtnHTML, bodyHTML, defOpen, button4) {
     /* Subsections with content default open; empty ones stay closed until tapped. */
     const open = isOpen(id, defOpen === true);
     const chev = ICON.chevDown ? ICON.chevDown(16) : ICON.chevR(16);
-    return `<div class="show-subsection ${open ? 'open' : ''}" id="fold-${id}">
-    <div class="show-subsection-head" onclick="toggleFold('${id}')" role="button" aria-expanded="${open ? 'true' : 'false'}">
+    return `<div class="show-subsection${button4 ? ' is-btn4-head' : ''} ${open ? 'open' : ''}" id="fold-${id}">
+    <div class="show-subsection-head${button4 ? ' btn secondary is-btn4' : ''}" onclick="toggleFold('${id}')" role="button" aria-expanded="${open ? 'true' : 'false'}">
       <span>${esc(title)}</span>
       <div class="show-subsection-actions" onclick="event.stopPropagation()">
         ${addBtnHTML || ''}
@@ -2834,6 +2843,7 @@ function migrate() {
     w.fmtCalAgendaDayTitle = fmtCalAgendaDayTitle;
     w.journeyWhenMs = journeyWhenMs;
     w.sortJourneysChrono = sortJourneysChrono;
+    w.earliestJourneyMs = earliestJourneyMs;
     w.sortFlightsChrono = sortFlightsChrono;
     w.flightDepDateLabel = flightDepDateLabel;
     w.currentRun = currentRun;

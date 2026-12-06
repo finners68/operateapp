@@ -1,4 +1,5 @@
-import { call, flightHasDetails, fmtDate, sortJourneysChrono } from '../api/operate.js';
+import { Fragment } from 'react';
+import { call, earliestJourneyMs, flightHasDetails, fmtDate, sortJourneysChrono } from '../api/operate.js';
 import { Subsection, CompactAddRow, LegacyHtml, Icon } from './ui.jsx';
 import { NoteItemsRead } from './NoteItems.jsx';
 
@@ -130,6 +131,7 @@ function Flights({ show }: Record<string, any>){
       id={`ss-${show.id}-flights`}
       title="Flights"
       addLabel="Add"
+      button4
       onAdd={() => call('sheetFlight', show.id, '__new__')}
     >
       {cards.map((card: any) => (
@@ -224,6 +226,7 @@ function Transport({ show }: Record<string, any>){
       id={`ss-${show.id}-driver`}
       title="Ground transport"
       addLabel="Add"
+      button4
       onAdd={() => call('sheetDriver', show.id)}
     >
       {cards.map((card: any) => (
@@ -267,8 +270,6 @@ export function TravelLegsGroup({ show }: Record<string, any>){
     { key: 'walk', title: 'Walks', mode: 'walk' },
     { key: 'cycle', title: 'Cycles', mode: 'cycle' }
   ];
-  const beforeGround = typeSpecs.filter((s: any) => s.key === 'train' || s.key === 'coach' || s.key === 'ferry');
-  const afterGround = typeSpecs.filter((s: any) => s.key === 'walk' || s.key === 'cycle');
   if(!hasTravel){
     return (
       <>
@@ -277,15 +278,34 @@ export function TravelLegsGroup({ show }: Record<string, any>){
       </>
     );
   }
+  const drivers = call('showDrivers', show) || [];
+  const when = (items: any) => {
+    const ms = earliestJourneyMs(items, show.date);
+    return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
+  };
+  const sections = [
+    {
+      key: 'flights',
+      when: when([...flightLegs(show), ...manualFlights(show)]),
+      node: <Flights show={show} />
+    },
+    ...typeSpecs.map((spec: any) => ({
+      key: spec.key,
+      when: when(legsOfType(show, spec.key)),
+      node: <TravelTypeSection show={show} spec={spec} />
+    })),
+    {
+      key: 'ground',
+      when: when([...driverLegs(show), ...drivers]),
+      node: <Transport show={show} />
+    }
+  ].sort((a, b) => a.when - b.when);
   return (
     <>
-      <Flights show={show} />
-      {beforeGround.map((spec: any) => <TravelTypeSection key={spec.key} show={show} spec={spec} />)}
-      <Transport show={show} />
-      {afterGround.map((spec: any) => <TravelTypeSection key={spec.key} show={show} spec={spec} />)}
+      {sections.map((s) => <Fragment key={s.key}>{s.node}</Fragment>)}
       <button
         type="button"
-        className="quiet-add"
+        className="quiet-add quiet-add-text"
         onClick={() => call('sheetAddTravel', show.id)}
       >
         Add travel

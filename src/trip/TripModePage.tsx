@@ -158,7 +158,7 @@ export function TourModeViewToggle({ value, onChange }: Record<string, any>){
     <button
       ref={trackRef}
       type="button"
-      className={`tour-mode-seg${thumbReady ? ' is-ready' : ''}`}
+      className={`tour-mode-seg shows-mode-seg-text${thumbReady ? ' is-ready' : ''}`}
       aria-label={value === 'day' ? 'Tour timeline — tap to show up next' : 'Up next — tap to show tour timeline'}
       onClick={flip}
     >

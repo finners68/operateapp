@@ -594,7 +594,7 @@ async function composeViewFromV2(v2, opts) {
             timeline
         }));
     }
-    for (const j of travelJourneys) {
+    for (const j of travelJourneys.slice().sort(v2ByDeparture)) {
         const dep = j.departure_at ? new Date(j.departure_at) : null;
         const arr = j.arrival_at ? new Date(j.arrival_at) : null;
         const passes = await passesFromJourney(j);

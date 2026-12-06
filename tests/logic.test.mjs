@@ -32,7 +32,7 @@ function loadState() {
   sandbox.self = sandbox.window;
   vm.createContext(sandbox);
   const src = readFileSync(join(root, 'js', 'state.js'), 'utf8')
-    + '\n;this.__x = { jsAttr, esc, setStartMs, parseDT, countdown, logisticTypeLabel, placeRouteEndParts, applyGeneralDriverPlaces, groundTransferTitle, groundRouteRealName, sortJourneysChrono, journeyWhenMs, sortFlightsChrono };';
+    + '\n;this.__x = { jsAttr, esc, setStartMs, parseDT, countdown, logisticTypeLabel, placeRouteEndParts, applyGeneralDriverPlaces, groundTransferTitle, groundRouteRealName, sortJourneysChrono, journeyWhenMs, earliestJourneyMs, sortFlightsChrono };';
   vm.runInContext(src, sandbox, { filename: 'state.js' });
   return sandbox.__x;
 }
@@ -416,6 +416,13 @@ test('a later-added earlier journey still sorts before a later one', () => {
   assert.deepEqual(flights.map(x => x.id), ['added-second', 'added-first']);
 });
 
+test('the earliest departure decides which travel section comes first', () => {
+  const showDate = '2026-09-12';
+  const drive = S.earliestJourneyMs([{ time: '08:15', date: showDate }], showDate);
+  const flight = S.earliestJourneyMs([{ dep: '2026-09-12 19:40' }], showDate);
+  assert.ok(drive < flight);
+});
+
 test('same-day post-midnight journeys sort after the evening ones', () => {
   const ordered = S.sortJourneysChrono([
     { id: 'return', time: '01:15', date: '2026-09-12' },
@@ -661,9 +668,24 @@ test('global search surfaces flights and venues without scraping travel info not
   });
   const byCode = sb.globalSearch('ba123');
   assert.ok(byCode.results.some(r => r.type === 'flight'));
+  assert.equal(byCode.results.filter(r => r.type === 'flight').length, 1);
   const byVenue = sb.globalSearch('terminal');
   assert.equal(byVenue.results.length, 1);
   assert.equal(byVenue.results[0].type, 'venue');
+});
+
+test('global search matches shows by city when query equals city name', () => {
+  const sb = loadSearch();
+  Object.assign(sb.store, {
+    events: [
+      { id: 's1', kind: 'show', eventName: 'Test Gig', venue: 'O2 Academy', city: 'London', date: '2026-06-15', flights: [] }
+    ],
+    contacts: [],
+    invoices: []
+  });
+  const pack = sb.globalSearch('london');
+  assert.ok(pack.results.length >= 1);
+  assert.ok(pack.results.some(r => r.type === 'show' && r.id === 's1'));
 });
 
 test('global search dedupes show vs venue and ranks exact names first', () => {
@@ -681,6 +703,24 @@ test('global search dedupes show vs venue and ranks exact names first', () => {
   const venueOnly = sb.globalSearch('swg3');
   assert.equal(venueOnly.results.length, 1);
   assert.equal(venueOnly.results[0].type, 'venue');
+});
+
+test('global search returns one row per show for multi-word queries', () => {
+  const sb = loadSearch();
+  Object.assign(sb.store, {
+    events: [
+      {
+        id: 's1', kind: 'show', eventName: 'Parklife', venue: 'Heaton Park', city: 'Manchester',
+        date: '2026-06-20', flights: [],
+      },
+    ],
+    contacts: [],
+    invoices: [],
+  });
+  const pack = sb.globalSearch('parklife heaton');
+  assert.ok(pack.results.length >= 1);
+  const forShow = pack.results.filter(r => r.type === 'show' || r.type === 'venue');
+  assert.equal(forShow.length, 1);
 });
 
 test('home persona follows the saved account type and falls back to DJ', () => {

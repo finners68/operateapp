@@ -587,8 +587,11 @@ function initSidebar() {
             if (!desktopSidebarOpen())
                 return;
             const nav = document.getElementById('nav');
+            const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+            if (nav && (path.includes(nav) || path.some((n) => n instanceof Node && nav.contains(n))))
+                return;
             const t = e.target;
-            if (!(t instanceof Node) || (nav && nav.contains(t)))
+            if (t instanceof Node && nav && nav.contains(t))
                 return;
             if (typeof sheetEl !== 'undefined' && sheetEl)
                 return;
@@ -822,6 +825,8 @@ function activeNavTab() {
             return 'ideas';
         if (overlay.type === 'settings')
             return 'settings';
+        if (overlay.type === 'search')
+            return 'search';
     }
     return store.tab;
 }
@@ -4459,7 +4464,7 @@ function viewSearch() {
     const hits = pack.results || [];
     const total = pack.total || hits.length;
     const chips = typeof SEARCH_FILTER_CHIPS !== 'undefined' ? SEARCH_FILTER_CHIPS : [];
-    const chipHtml = chips.map(c => `<button type="button" class="chip ${searchFilter === c.id ? 'on' : ''}" onclick="setSearchFilter('${c.id}')">${esc(c.label)}</button>`).join('');
+    const chipHtml = chips.map(c => `<button type="button" class="chip cta-filter-chip ${searchFilter === c.id ? 'on' : ''}" onclick="setSearchFilter('${c.id}')">${esc(c.label)}</button>`).join('');
     return `
   <div class="detail-top"><div class="detail-bar" style="padding-right:14px">
     <button class="back-btn" onclick="back()">${ICON.chevL(20)}</button>

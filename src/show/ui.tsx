@@ -45,15 +45,16 @@ export function Group({ id, title, icon, summary, defaultOpen = false, className
   );
 }
 
-export function Subsection({ id, title, addLabel, onAdd, defaultOpen = false, className, children }: Record<string, any>){
+export function Subsection({ id, title, addLabel, onAdd, defaultOpen = false, className, button4, children }: Record<string, any>){
   const open = isOpen(id, defaultOpen);
+  const toggle = () => setFold(id, !open);
   return (
-    <div className={`show-subsection ${open ? 'open' : ''}${className ? ` ${className}` : ''}`} id={`fold-${id}`}>
+    <div className={`show-subsection${button4 ? ' is-btn4-head' : ''} ${open ? 'open' : ''}${className ? ` ${className}` : ''}`} id={`fold-${id}`}>
       <div
-        className="show-subsection-head"
+        className={`show-subsection-head${button4 ? ' btn secondary is-btn4' : ''}`}
         role="button"
         aria-expanded={open ? 'true' : 'false'}
-        onClick={() => setFold(id, !open)}
+        onClick={toggle}
       >
         <span>{title}</span>
         <div className="show-subsection-actions" onClick={(e: any) => e.stopPropagation()}>
@@ -62,7 +63,7 @@ export function Subsection({ id, title, addLabel, onAdd, defaultOpen = false, cl
           ) : null}
           <span
             className="fold-chev show-subsection-chev"
-            onClick={(e: any) => { e.stopPropagation(); setFold(id, !open); }}
+            onClick={(e: any) => { e.stopPropagation(); toggle(); }}
             dangerouslySetInnerHTML={{ __html: iconHtml('chevDown', 16) || iconHtml('chevR', 16) }}
           />
         </div>

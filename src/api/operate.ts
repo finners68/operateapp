@@ -111,6 +111,7 @@ export function showPassed(...a: any[]){ const fn = w('showPassed'); return type
 export function itemSort(...a: any[]){ const fn = w('itemSort'); return typeof fn === 'function' ? fn(...a) : 0; }
 export function legSort(...a: any[]){ const fn = w('legSort'); return typeof fn === 'function' ? fn(...a) : 0; }
 export function sortJourneysChrono(...a: any[]){ const fn = w('sortJourneysChrono'); return typeof fn === 'function' ? fn(...a) : (Array.isArray(a[0]) ? a[0].slice() : []); }
+export function earliestJourneyMs(...a: any[]){ const fn = w('earliestJourneyMs'); return typeof fn === 'function' ? fn(...a) : Number.POSITIVE_INFINITY; }
 export function journeyWhenMs(...a: any[]){ const fn = w('journeyWhenMs'); return typeof fn === 'function' ? fn(...a) : Number.POSITIVE_INFINITY; }
 export function isOpen(...a: any[]){ const fn = w('isOpen'); return typeof fn === 'function' ? fn(...a) : !!a[1]; }
 export function flightHasDetails(...a: any[]){ const fn = w('flightHasDetails'); return typeof fn === 'function' ? fn(...a) : false; }

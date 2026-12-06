@@ -84,7 +84,7 @@ export function UpNextTimelineCarousel({ run, timeline }: Record<string, any>){
     <div className="card up-next-deck">
       <div className="up-next-deck-head">
         <p className="up-next-scroll-hint up-next-scroll-hint--touch">Swipe for earlier or later steps</p>
-        <p className="up-next-scroll-hint up-next-scroll-hint--desktop">Use arrows or the scrollbar below</p>
+        <p className="up-next-scroll-hint up-next-scroll-hint--desktop">Use the arrows to move between steps</p>
         <div className="up-next-deck-nav">
           <button
             type="button"

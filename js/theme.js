@@ -23,16 +23,40 @@ function resolveOperateTheme(pref) {
     catch (_) { }
     return 'dark';
 }
+const THEME_CROSSFADE_MS = 520;
+function prefersReducedMotion() {
+    try {
+        return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    catch (_) {
+        return false;
+    }
+}
 function applyOperateTheme(pref) {
     if (typeof document === 'undefined')
         return;
     const resolved = resolveOperateTheme(pref);
     const root = document.documentElement;
-    root.setAttribute('data-theme', resolved);
-    root.style.colorScheme = resolved;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta)
-        meta.setAttribute('content', resolved === 'light' ? '#F7F7FA' : '#0a0a0c');
+    const apply = () => {
+        root.setAttribute('data-theme', resolved);
+        root.style.colorScheme = resolved;
+        if (meta)
+            meta.setAttribute('content', resolved === 'light' ? '#F7F7FA' : '#0a0a0c');
+    };
+    const reduced = prefersReducedMotion();
+    const doc = document;
+    if (!reduced && typeof doc.startViewTransition === 'function') {
+        doc.startViewTransition(apply);
+        return;
+    }
+    if (!reduced) {
+        root.classList.add('theme-crossfade');
+        apply();
+        window.setTimeout(() => root.classList.remove('theme-crossfade'), THEME_CROSSFADE_MS);
+        return;
+    }
+    apply();
 }
 function setOperateThemePreference(pref) {
     try {

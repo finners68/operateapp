@@ -68,25 +68,23 @@ function HomeActions({ className = '' }: { className?: string }){
   };
   return (
     <div className={`home-actions${className ? ` ${className}` : ''}`}>
-      <button type="button" className="home-action" onClick={() => call('sheetEvent')}>
-        <Icon name="plus" size={15} /> Add show
-      </button>
-      <button type="button" className="home-action" onClick={() => call('sheetItineraryStart')}>
-        <Icon name="file" size={15} /> Upload itinerary
-      </button>
-      <button type="button" className="home-action" onClick={() => call('sheetCalendarUpload')}>
-        <Icon name="calendar" size={15} /> Upload calendar
-      </button>
       <div className="home-create">
-        <button type="button" className="home-action" aria-expanded={open} onClick={(e: any) => { e.stopPropagation(); setOpen((v: any) => !v); }}>
+        <button
+          type="button"
+          className="home-action cta-solid"
+          aria-expanded={open}
+          aria-haspopup="menu"
+          onClick={(e: any) => { e.stopPropagation(); setOpen((v: any) => !v); }}
+        >
           <Icon name="plus" size={15} /> Create
         </button>
         {open ? (
           <div className="home-create-menu" onClick={(e: any) => e.stopPropagation()} onPointerLeave={() => setOn('')}>
             {[
+              ['show', 'New show', () => call('sheetEvent')],
               ['idea', 'New idea', () => call('sheetIdea')],
               ['note', 'New note', () => call('sheetNote')],
-              ['invoice', 'Create invoice', () => call('pickEventForInvoice')],
+              ['invoice', 'New invoice', () => call('pickEventForInvoice')],
               ['contact', 'New contact', () => call('sheetContact')],
             ].map(([id, label, fn]: any) => (
               <button
@@ -101,6 +99,12 @@ function HomeActions({ className = '' }: { className?: string }){
           </div>
         ) : null}
       </div>
+      <button type="button" className="home-action cta-outline" onClick={() => call('sheetItineraryStart')}>
+        <Icon name="file" size={15} /> Upload itinerary
+      </button>
+      <button type="button" className="home-action cta-outline" onClick={() => call('sheetCalendarUpload')}>
+        <Icon name="calendar" size={15} /> Upload calendar
+      </button>
     </div>
   );
 }
@@ -122,8 +126,8 @@ function NoShowsCard(){
     <div className="home-empty-card">
       <b>No upcoming shows</b>
       <span>Add a show to start planning travel and show day.</span>
-      <button type="button" className="home-action" onClick={() => call('sheetEvent')}>
-        <Icon name="plus" size={15} /> Add show
+      <button type="button" className="chip cta-filter-chip" onClick={() => call('sheetEvent')}>
+        <Icon name="plus" size={14} /> Add show
       </button>
     </div>
   );
@@ -1064,8 +1068,8 @@ function UpcomingShowsWidget({ shows, title, density = 'default', size = 'medium
       <HomePanel title={title}>
         <div className="home-upcoming-empty">
           <span className="hint">No further upcoming performances.</span>
-          <button type="button" className="home-action" style={{ marginTop: 10 }} onClick={() => call('sheetEvent')}>
-            <Icon name="plus" size={15} /> Add show
+          <button type="button" className="chip cta-filter-chip" onClick={() => call('sheetEvent')}>
+            <Icon name="plus" size={14} /> Add show
           </button>
         </div>
       </HomePanel>
@@ -1674,14 +1678,6 @@ export default function HomePage(){
   };
   const heroActions = (
     <div className="home-hero-actions">
-      <button
-        type="button"
-        className={`header-btn${photo ? ' glass' : ''}${widgetEditing ? ' is-on' : ''}`}
-        onClick={() => (widgetEditing ? finishWidgetEdit() : startWidgetEdit())}
-        title={widgetEditing ? 'Done editing' : 'Edit widgets'}
-      >
-        <Icon name={widgetEditing ? 'check' : 'edit'} size={18} />
-      </button>
       <button type="button" className={`header-btn${photo ? ' glass' : ''}`} onClick={() => call('openSearch')}><Icon name="search" size={20} /></button>
       <button type="button" className={`header-btn${photo ? ' glass' : ''}`} onClick={() => call('openView', 'settings')}><Icon name="settings" size={20} /></button>
     </div>
@@ -1721,7 +1717,17 @@ export default function HomePage(){
         aria-label="Your widgets"
       >
         {!widgetEditing ? (
-          <p className="home-workspace-eyebrow" aria-hidden>Your workspace</p>
+          <div className="home-workspace-head">
+            <p className="home-workspace-eyebrow" aria-hidden>Your workspace</p>
+            <button
+              type="button"
+              className="home-workspace-edit-btn"
+              onClick={() => startWidgetEdit()}
+            >
+              <Icon name="edit" size={14} />
+              Edit widgets
+            </button>
+          </div>
         ) : null}
         {widgetEditing ? (
           <div className="home-widget-edit-bar">

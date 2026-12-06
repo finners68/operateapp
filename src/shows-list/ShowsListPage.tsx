@@ -9,6 +9,27 @@ function listState(){
   return { mode: 'shows', filter: 'all', search: '' };
 }
 
+const SHOWS_MODE_CROSSFADE_MS = 130;
+
+/** Fade + slide when flipping Shows ↔ Tours (header copy and panel body). */
+function useShowsModeCrossfade(mode: 'shows' | 'tours'){
+  const [shown, setShown] = useState(mode);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    if(mode === shown) return undefined;
+    setVisible(false);
+    const swap = window.setTimeout(() => {
+      setShown(mode);
+      requestAnimationFrame(() => setVisible(true));
+    }, SHOWS_MODE_CROSSFADE_MS);
+    return () => window.clearTimeout(swap);
+  }, [mode, shown]);
+  return {
+    shown,
+    fadeClass: visible ? 'is-visible' : 'is-leaving',
+  };
+}
+
 /** Same sliding-thumb toggle as Tour mode Up next / Tour timeline — tap anywhere to flip. */
 function ShowsModeToggle({ mode }: Record<string, any>){
   const value = mode === 'tours' ? 'tours' : 'shows';
@@ -76,47 +97,66 @@ function PageIntro({ id, title, body }: Record<string, any>){
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+function showSetTimeLine(show: Record<string, any>){
+  if(!show.setTime) return '';
+  return show.endTime ? `${show.setTime} – ${show.endTime}` : show.setTime;
+}
+
+function showRowDetail(show: Record<string, any>){
+  const place = [show.city, show.country].filter(Boolean).join(', ');
+  const setLine = showSetTimeLine(show);
+  return [place, setLine].filter(Boolean).join(' · ');
+}
+
+function ShowListDate({ date, col }: { date: string; col: string }){
+  const MON = getMon() || [];
+  const d = parseDT ? parseDT(date) : null;
+  const label = fmtDate && date ? fmtDate(date) : date;
+  if(!d){
+    return (
+      <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }}>—</div>
+    );
+  }
+  return (
+    <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }} aria-label={label}>
+      <span className="show-date-day">{d.getDate()}</span>
+      <span className="show-date-mon">{MON[d.getMonth()] || ''}</span>
+    </div>
+  );
+}
+
 function ShowRow({ show }: Record<string, any>){
   const CATS = getCats() || {};
   const col = CATS[show.color] || CATS.purple || '#6d5efc';
-  const MON = getMon() || [];
-  const d = parseDT ? parseDT(show.date) : null;
-  const place = [show.city, show.country].filter(Boolean).join(', ');
-  const dateLine = fmtDate && show.date ? fmtDate(show.date) : (show.date || '');
-  const detail = [place, dateLine].filter(Boolean).join(' · ');
+  const detail = showRowDetail(show);
   const statusTag = show.status && show.status !== 'confirmed' ? (
     <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
   ) : null;
 
   return (
-    <div
-      className="row show-row show-row-wash"
-      style={{ ['--show-row-accent' as any]: col }}
-      onClick={() => call('openView', 'event', show.id)}
-    >
-      {d ? (
-        <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }} aria-label={fmtDate ? fmtDate(show.date) : show.date}>
-          <span className="show-date-day">{d.getDate()}</span>
-          <span className="show-date-mon">{MON[d.getMonth()] || ''}</span>
-        </div>
-      ) : (
-        <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }}>—</div>
-      )}
-      <div className="body">
-        <b><ShowListTitle show={show} statusTag={statusTag} /></b>
-        <span>{detail}</span>
-      </div>
-      <button
-        type="button"
-        className="header-btn show-row-edit"
-        title="Edit show"
-        onClick={(e: any) => { e.stopPropagation(); call('eventMenu', show.id); }}
+    <div className="row show-row">
+      <ShowListDate date={show.date} col={col} />
+      <div
+        className="show-row-wash show-row-card"
+        style={{ ['--show-row-accent' as any]: col }}
+        onClick={() => call('openView', 'event', show.id)}
       >
-        <Icon name="edit" size={16} />
-      </button>
-      <div className="trail">
-        <span style={{ fontSize: 12, fontWeight: 400 }}>{relDay ? relDay(show.date) : show.date}</span>
-        <Icon name="chevR" size={15} />
+        <div className="body">
+          <b><ShowListTitle show={show} statusTag={statusTag} /></b>
+          <span>{detail}</span>
+        </div>
+        <button
+          type="button"
+          className="header-btn show-row-edit"
+          title="Edit show"
+          onClick={(e: any) => { e.stopPropagation(); call('eventMenu', show.id); }}
+        >
+          <Icon name="edit" size={16} />
+        </button>
+        <div className="trail">
+          <span style={{ fontSize: 12, fontWeight: 400 }}>{relDay ? relDay(show.date) : show.date}</span>
+          <Icon name="chevR" size={15} />
+        </div>
       </div>
     </div>
   );
@@ -225,44 +265,35 @@ function ShowsBody({ filter, search }: Record<string, any>){
 function TourShowRow({ show }: Record<string, any>){
   const CATS = getCats() || {};
   const col = CATS[show.color] || CATS.purple || '#6d5efc';
-  const MON = getMon() || [];
-  const d = parseDT ? parseDT(show.date) : null;
-  const place = [show.city, show.country].filter(Boolean).join(', ');
-  const dateLine = fmtDate && show.date ? fmtDate(show.date) : (show.date || '');
-  const detail = [place, dateLine].filter(Boolean).join(' · ');
+  const detail = showRowDetail(show);
   const statusTag = show.status && show.status !== 'confirmed' ? (
     <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
   ) : null;
 
   return (
-    <div
-      className="row show-row show-row-wash tour-show-row"
-      style={{ ['--show-row-accent' as any]: col }}
-      onClick={() => call('openView', 'event', show.id)}
-    >
-      {d ? (
-        <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }} aria-label={fmtDate ? fmtDate(show.date) : show.date}>
-          <span className="show-date-day">{d.getDate()}</span>
-          <span className="show-date-mon">{MON[d.getMonth()] || ''}</span>
-        </div>
-      ) : (
-        <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }}>—</div>
-      )}
-      <div className="body">
-        <b><ShowListTitle show={show} statusTag={statusTag} /></b>
-        <span>{detail}</span>
-      </div>
-      <button
-        type="button"
-        className="header-btn show-row-edit"
-        title="Edit show"
-        onClick={(e: any) => { e.stopPropagation(); call('eventMenu', show.id); }}
+    <div className="row show-row tour-show-row">
+      <ShowListDate date={show.date} col={col} />
+      <div
+        className="show-row-wash show-row-card"
+        style={{ ['--show-row-accent' as any]: col }}
+        onClick={() => call('openView', 'event', show.id)}
       >
-        <Icon name="edit" size={16} />
-      </button>
-      <div className="trail">
-        <span style={{ fontSize: 12, fontWeight: 400 }}>{relDay ? relDay(show.date) : show.date}</span>
-        <Icon name="chevR" size={15} />
+        <div className="body">
+          <b><ShowListTitle show={show} statusTag={statusTag} /></b>
+          <span>{detail}</span>
+        </div>
+        <button
+          type="button"
+          className="header-btn show-row-edit"
+          title="Edit show"
+          onClick={(e: any) => { e.stopPropagation(); call('eventMenu', show.id); }}
+        >
+          <Icon name="edit" size={16} />
+        </button>
+        <div className="trail">
+          <span style={{ fontSize: 12, fontWeight: 400 }}>{relDay ? relDay(show.date) : show.date}</span>
+          <Icon name="chevR" size={15} />
+        </div>
       </div>
     </div>
   );
@@ -336,14 +367,6 @@ function ToursBody(){
           <div className="ic"><Icon name="trips" size={28} /></div>
           <b>No upcoming tours</b>
           <span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14, maxWidth: 240, width: '100%' }}>
-            <button type="button" className="btn" onClick={() => call('sheetEvent')}>
-              <Icon name="plus" size={18} /> Add show
-            </button>
-            <button type="button" className="btn secondary" onClick={() => call('go', 'calendar')}>
-              <Icon name="calendar" size={18} /> Go to Calendar
-            </button>
-          </div>
         </div>
       )}
       {past.length ? (
@@ -362,12 +385,12 @@ function ToursBody(){
 
 function SearchAndChips({ filter, search, onSearch }: Record<string, any>){
   const chips = [
+    { k: 'all', l: 'All' },
     { k: 'upcoming', l: 'Upcoming' },
     { k: 'past', l: 'Past' },
     { k: 'confirmed', l: 'Confirmed' },
     { k: 'hold', l: 'Hold' },
     { k: 'cancelled', l: 'Cancelled' },
-    { k: 'all', l: 'All' },
   ];
   const [localSearch, setLocalSearch] = useState(search);
   useEffect(() => { setLocalSearch(search); }, [search]);
@@ -411,8 +434,12 @@ export default function ShowsListPage(){
   const all = sel?.events ? sel.events() : [];
   const upcomingN = all.filter((e: any) => !(showPassed && showPassed(e)) && e.status !== 'cancelled').length;
   const tourN = (call('runs') || []).length;
-  const title = isTours ? 'Tours' : 'Shows';
-  const sub = isTours
+  const modeKey = isTours ? 'tours' : 'shows';
+  const { shown: shownMode, fadeClass } = useShowsModeCrossfade(modeKey);
+  const shownTours = shownMode === 'tours';
+  const pageToursLayout = shownTours;
+  const title = shownTours ? 'Tours' : 'Shows';
+  const sub = shownTours
     ? `${tourN} tour${tourN !== 1 ? 's' : ''} · tap to expand`
     : `${upcomingN} upcoming · tap to open`;
 
@@ -430,10 +457,10 @@ export default function ShowsListPage(){
   useEffect(() => () => clearTimeout(searchTimer.current), []);
 
   return (
-    <div className="tab-page" id="shows-mode-page">
+    <div className={`tab-page${pageToursLayout ? ' shows-tours-view' : ''}`} id="shows-mode-page">
       <div className="tab-page-sticky">
         <div className="lg-header">
-          <div>
+          <div className={`shows-mode-crossfade ${fadeClass}`}>
             <div className="lg-title" id="shows-mode-title">{title}</div>
             <div className="lg-sub" id="shows-mode-sub">{sub}</div>
           </div>
@@ -444,20 +471,24 @@ export default function ShowsListPage(){
             </button>
           </div>
         </div>
-        <div id="shows-mode-sticky-tools" className="shows-sticky-tools">
-          {isTours ? null : <SearchAndChips filter={filter} search={search} onSearch={onSearch} />}
-        </div>
       </div>
       <div className="screen-pad tab-page-body" id="shows-mode-panel">
-        <PageIntro
-          id="shows"
-          title="Shows & tours in one place"
-          body={isTours
-            ? 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Open the Tours tab for today’s timeline when you’re on the road.'
-            : 'Every show, and the tours they auto-group into. Switch views with the toggle top-right. Tap a row to open details.'}
-        />
-        <div className="section" style={{ marginTop: 8 }}>
-          {isTours ? <ToursBody /> : <ShowsBody filter={filter} search={search} />}
+        <div className={`shows-mode-crossfade ${fadeClass}`}>
+          <PageIntro
+            id="shows"
+            title="Shows & tours in one place"
+            body={shownTours
+              ? 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Open the Tours tab for today’s timeline when you’re on the road.'
+              : 'Every show, and the tours they auto-group into. Switch views with the toggle top-right. Tap a row to open details.'}
+          />
+          {!shownTours ? (
+            <div id="shows-mode-view-tools" className="shows-view-tools">
+              <SearchAndChips filter={filter} search={search} onSearch={onSearch} />
+            </div>
+          ) : null}
+          <div className="section" style={{ marginTop: 8 }}>
+            {shownTours ? <ToursBody /> : <ShowsBody filter={filter} search={search} />}
+          </div>
         </div>
         <div className="spacer" />
       </div>

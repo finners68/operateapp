@@ -23,7 +23,7 @@ import {
   IdeaShowPickerSheet, IdeaTripPickerSheet, IdeaAttachSheet, IdeaEditSheet,
   NoteAddChoiceSheet, NoteMoveFolderSheet, TripTimelineOptionsSheet,
   TripEditSheet, CalendarAddLogisticSheet,
-  CalendarItemSheet, CalendarUploadSheet, BoardingPassSheet,
+  CalendarItemSheet, CalendarUploadSheet, CalendarMonthPickSheet, BoardingPassSheet,
   EventMenuSheet, TripMenuSheet, InvoicePickShowSheet, InvoiceAddLineSheet,
   InvoiceMetaSheet, BillingDetailsSheet, ContactViewSheet, ContactEditSheet,
 } from './misc/MiscSheets.jsx';
@@ -94,6 +94,7 @@ export const SHEET_KINDS = Object.freeze({
   'calendar.addLogistic': CalendarAddLogisticSheet,
   'calendar.item': CalendarItemSheet,
   'calendar.upload': CalendarUploadSheet,
+  'calendar.monthPick': CalendarMonthPickSheet,
   'boardingPass.details': BoardingPassSheet,
 
   'menu.event': EventMenuSheet,

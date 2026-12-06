@@ -72,8 +72,11 @@ export function NavBar(){
   const desktopNav = useMinWidth(900);
   const tabs = getTabs() || [];
   const active = activeTab();
-  const onSettings = getOverlay()?.type === 'settings';
-  const activeNavId = onSettings ? 'settings' : active;
+  const overlayType = getOverlay()?.type;
+  const activeNavId =
+    overlayType === 'settings' ? 'settings'
+    : overlayType === 'search' ? 'search'
+    : active;
 
   if(desktopNav){
     return (
@@ -85,6 +88,7 @@ export function NavBar(){
         onCollapsedChange={(c) => call('toggleSidebar', c)}
         onNavigate={(id) => {
           if(id === 'settings') call('openView', 'settings');
+          else if(id === 'search') call('openSearch');
           else call('go', id);
         }}
       />
@@ -114,7 +118,7 @@ export function NavBar(){
           type="button"
           className={`nav-item ${active === t.id ? 'active' : ''}`}
           title={t.hint || ''}
-          onClick={() => call('go', t.id)}
+          onPointerDown={(e) => { if(e.button === 0) call('go', t.id); }}
         >
           <span className="ic"><Icon name={t.icon} size={22} /></span>
           <span className="nav-item-label">{t.label}</span>
@@ -122,9 +126,9 @@ export function NavBar(){
       ))}
       <button
         type="button"
-        className={`nav-item nav-item-desktop${onSettings ? ' active' : ''}`}
+        className={`nav-item nav-item-desktop${overlayType === 'settings' ? ' active' : ''}`}
         title="Settings"
-        onClick={() => call('openView', 'settings')}
+        onPointerDown={(e) => { if(e.button === 0) call('openView', 'settings'); }}
       >
         <span className="ic"><Icon name="settings" size={22} /></span>
         <span className="nav-item-label">Settings</span>
