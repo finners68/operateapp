@@ -1,4 +1,4 @@
-/* Magic-link auth gate — app runs local-only until signed in (when Supabase configured) */
+/* Email and password authentication for Supabase sync. */
 let authUser = null;
 Object.defineProperty(window, 'authUser', {
   get(){ return authUser; },
@@ -23,6 +23,7 @@ function showAuthSheet(){
       emailReadOnly: !!allowed,
       msg: '',
       msgKind: '',
+      mode: new URLSearchParams(location.search).has('recover') ? 'update' : 'signin',
     });
     return;
   }
@@ -79,32 +80,44 @@ async function rejectWrongUser(user){
   return true;
 }
 
-async function sendMagicLink(){
-  const email = (document.getElementById('auth-email')?.value || '').trim();
-  if(!email){ setAuthMsg('Enter your email', true); return; }
-  const allowed = getAllowedEmail();
-  if(allowed && email.toLowerCase() !== allowed){
-    setAuthMsg(wrongUserMessage(), true);
-    return;
-  }
+function authRedirectUrl(recovery = false){
+  const url = new URL(location.pathname, location.origin);
+  const invite = new URLSearchParams(location.search).get('invite');
+  if(invite && !recovery) url.searchParams.set('invite', invite);
+  if(recovery) url.searchParams.set('recover', '1');
+  return url.toString();
+}
+
+async function submitAccountAuth(mode, email, password, remember){
   const sb = getSupabase();
-  if(!sb){ setAuthMsg('Supabase not configured', true); return; }
-  const btn = document.getElementById('auth-send');
-  if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
-  setAuthMsg('');
-  try{
-    const { error } = await sb.auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: window.location.origin + window.location.pathname }
-    });
+  if(!sb) throw new Error('Supabase is not configured.');
+  email = String(email || '').trim();
+  const allowed = getAllowedEmail();
+  if(mode !== 'update' && allowed && email.toLowerCase() !== allowed) throw new Error(wrongUserMessage());
+
+  if(mode === 'reset'){
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: authRedirectUrl(true) });
     if(error) throw error;
-    setAuthMsg('Check your email for the sign-in link.', false);
-    toast('Magic link sent', 'check');
-  }catch(e){
-    setAuthMsg(e.message || 'Could not send link', true);
-  }finally{
-    if(btn){ btn.disabled = false; btn.textContent = 'Send magic link'; }
+    return 'If that email has an account, you’ll receive a reset link.';
   }
+  if(mode === 'update'){
+    if(!new URLSearchParams(location.search).has('recover')) throw new Error('Open a password reset link first.');
+    const { error } = await sb.auth.updateUser({ password });
+    if(error) throw error;
+    history.replaceState({}, '', location.pathname);
+    await signOut();
+    return 'Password updated. Sign in with your new password.';
+  }
+  setRememberAuthSession(mode === 'signin' && remember);
+  if(mode === 'signup'){
+    const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: authRedirectUrl() } });
+    if(error) throw error;
+    if(!data.session) return 'Check your email to confirm your account.';
+    return '';
+  }
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if(error) throw error;
+  return '';
 }
 
 async function devHardwireBoot(){
@@ -138,7 +151,6 @@ async function onSignedIn(user){
     return;
   }
   authUser = user;
-  hideAuthSheet();
   try{
     // Accept an invite link (?invite=token) before loading data so the joined
     // org is picked up. Never let this break sign-in.
@@ -156,6 +168,8 @@ async function onSignedIn(user){
       else seed();
     }
     bootApp();
+    hideAuthSheet();
+    if(appLockActive()) requireUnlock('app', () => render());
   }catch(e){
     console.error('bootstrap', e);
     if(e.message === 'not_linked_to_dev_org') toast('Not linked to dev org — run seed SQL','x');
@@ -216,72 +230,68 @@ async function doCreateInvite(){
     <button class="btn secondary" style="margin-top:10px" onclick="copyText('${jsAttr(link)}');toast('Link copied','check')">${ICON.copy(16)} Copy link</button>`;
 }
 
+function clearSignedInView(){
+  const wasSignedIn = !!authUser;
+  authUser = null;
+  syncTeardown();
+  signedUrlCache.clear();
+  try{ localStorage.removeItem(ORG_KEY); }catch(e){}
+  if(wasSignedIn){
+    closeSheet();
+    closeLock();
+    overlay = null;
+    session.appUnlocked = false;
+    session.financeUnlocked = false;
+    store = emptyOperateState();
+    render();
+    if(typeof notifyStore === 'function') notifyStore();
+  }
+  if(isAuthRequired()) showAuthSheet();
+}
+
 async function signOut(){
   const sb = getSupabase();
-  syncTeardown();
-  authUser = null;
-  if(sb) await sb.auth.signOut();
-  try{ localStorage.removeItem(ORG_KEY); }catch(e){}
-  hideAuthSheet();
-  if(isAuthRequired()) showAuthSheet();
+  if(sb){
+    const { error } = await sb.auth.signOut({ scope: 'local' });
+    if(error){ toast('Could not sign out. Try again.', 'x'); return; }
+  }
+  clearSignedInView();
   toast('Signed out', 'check');
-  if(overlay && overlay.type === 'settings') renderView();
 }
 
 async function authBoot(){
   if(authBootDone) return;
   authBootDone = true;
 
-  /* Paint local data before any network sign-in wait — avoids a blank #view on refresh. */
-  bootApp();
-  if(typeof OperateReact !== 'undefined' && OperateReact.mountApp && typeof OperateReact.isAppMounted === 'function' && !OperateReact.isAppMounted()){
-    OperateReact.mountApp();
-  }
-
-  if(!isSupabaseConfigured()){
-    return;
-  }
-
   const sb = getSupabase();
+  if(sb && /^#(?:access_token=|error=)/.test(location.hash)) await sb.auth.getSession();
+  bootApp();
+  if(isAuthRequired()) showAuthSheet();
   if(!sb) return;
-
   if(isDevHardwireMode()){
     await devHardwireBoot();
     return;
   }
 
-  const { data: { session } } = await sb.auth.getSession();
-  if(session?.user){
-    await onSignedIn(session.user);
-    return;
-  }
-
-  if(!isAuthRequired()){
-    if(isSyncEnabled()){
-      sb.auth.onAuthStateChange(async (event, session) => {
-        if(event === 'SIGNED_IN' && session?.user){
-          await onSignedIn(session.user);
-        }
-        if(event === 'SIGNED_OUT'){
-          authUser = null;
-          syncTeardown();
-          if(overlay && overlay.type === 'settings') renderView();
-        }
-      });
-    }
-    return;
-  }
-
-  showAuthSheet();
-
-  sb.auth.onAuthStateChange(async (event, session) => {
-    if(event === 'SIGNED_IN' && session?.user){
-      await onSignedIn(session.user);
-    }
-    if(event === 'SIGNED_OUT'){
-      authUser = null;
-      if(isAuthRequired()) showAuthSheet();
-    }
+  let openingUser = null;
+  sb.auth.onAuthStateChange((event, currentSession) => {
+    // Let Supabase release its session lock before making further auth calls.
+    setTimeout(async () => {
+      if(event === 'SIGNED_OUT'){
+        clearSignedInView();
+        return;
+      }
+      if(event !== 'SIGNED_IN' && event !== 'INITIAL_SESSION' && event !== 'PASSWORD_RECOVERY') return;
+      if(new URLSearchParams(location.search).has('recover')){
+        showAuthSheet();
+        return;
+      }
+      const user = currentSession?.user;
+      if(!user || openingUser === user.id || authUser?.id === user.id) return;
+      openingUser = user.id;
+      try{ await onSignedIn(user); }
+      finally{ openingUser = null; }
+    }, 0);
   });
 }
 

@@ -888,6 +888,23 @@ function travelLegsOfType(e, key){
   const list = showLegs(e.id).filter(x=>travelTypeKey(x)===key);
   return typeof sortJourneysChrono === 'function' ? sortJourneysChrono(list, e.date) : list.sort(legSort);
 }
+function travelLegSupportsTickets(l){
+  const icon = (l && l.icon) || 'train';
+  return l && l.kind === 'travel' && icon !== 'car' && icon !== 'plane';
+}
+function travelLegTicketHtml(l){
+  if(!travelLegSupportsTickets(l)) return '';
+  const passes = l.passes || [];
+  const thumbs = passes.length
+    ? `<div class="thumb-row" style="margin-top:8px">${passes.map(p => passThumb(l.id, p, passEditable() ? `delItemPass('${l.id}','${p.id}')` : null)).join('')}</div>`
+    : '';
+  const chip = `<label class="chip cta-filter-chip fl-pass-chip">${ICON.ticket(15)} Add ticket<input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadItemPass('${l.id}',this)"></label>`;
+  return `<div class="flight-card-tickets">${thumbs}${chip}</div>`;
+}
+window.travelLegTicketHtml = travelLegTicketHtml;
+function flightCardTitleHtml(){
+  return '<b class="flight-journey-code">Flight</b>';
+}
 function travelLegCard(l){
   const icon = l.icon || 'train';
   const type = (typeof logisticTypeLabel==='function' ? logisticTypeLabel(l) : '') || 'Travel';
@@ -896,7 +913,10 @@ function travelLegCard(l){
   const show = (typeof sel !== 'undefined' && sel.event) ? sel.event(l.showId) : null;
   const heading = (icon === 'car' && !code)
     ? ((typeof groundTransferTitle === 'function' ? groundTransferTitle(l) : '') || 'Drive')
-    : (code || type);
+    : (icon === 'plane' ? '' : (code || type));
+  const titleHtml = icon === 'plane'
+    ? flightCardTitleHtml()
+    : `<b class="flight-journey-code">${esc(heading)}</b>`;
   const dateLabel = (l.date && typeof fmtDate==='function') ? fmtDate(l.date) : (l.date || '');
   const dateLine = [dateLabel, hop].filter(Boolean).join(' · ');
   const ic = (ICON[icon] && typeof ICON[icon]==='function') ? ICON[icon] : ICON.train;
@@ -915,33 +935,38 @@ function travelLegCard(l){
     ? parseNoteItems(notesRaw)
     : (String(notesRaw).trim() ? [{id:'legacy',text:String(notesRaw)}] : []);
   const duration = String(l.duration || '').trim() || groundDurationFromTimes(l.start, l.end);
-  const depLabel = icon === 'car' ? 'Departure' : 'Dep';
-  const arrLabel = icon === 'car' ? 'Arrival' : 'Arr';
   const metaHtml = [
-    kvRow(depLabel, l.start || ''),
-    kvRow(arrLabel, l.end || ''),
+    icon === 'plane' ? kvRow('Flight No.', code) : '',
+    kvRow('Departure', l.start || ''),
+    kvRow('Arrival', l.end || ''),
     kvRow('Operator', l.operator || ''),
     kvRow('Platform', l.platform || ''),
     kvRow('Duration', duration),
     kvRow('Booking', l.bookingRef || ''),
     kvRow('Status', l.fstatus || '')
   ].filter(Boolean).join('');
-  if(icon === 'car'){
-    return `<div class="flight-block">
+  const editAction = icon === 'car'
+    ? `openItem('${l.id}')`
+    : `editShowTravelLeg('${l.id}')`;
+  const ticketBlock = travelLegTicketHtml(l);
+  const notesBlock = `<div class="flight-card-notes${notes.length ? '' : ' is-empty'}"><div class="flight-side-notes-k">Notes</div>${notes.map(n=>`<div class="flight-side-notes-v">${esc(n.text)}</div>`).join('')}</div>`;
+  const infoHead = icon === 'plane' ? 'Flight info' : 'Trip info';
+  const showInfoHead = !!(metaHtml || ticketBlock);
+  return `<div class="flight-block">
     <div class="flight-card-body flight-card-flight">
       <div class="flight-card-header">
         <div class="flight-card-header-route">
           <div class="flight-card-title">
             <span class="flight-journey-ic">${ic(17)}</span>
             <div class="flight-journey-heading">
-              <b class="flight-journey-code">${esc(heading)}</b>
+              ${titleHtml}
               ${dateLine?`<span class="flight-journey-date">${esc(dateLine)}</span>`:''}
             </div>
           </div>
         </div>
-        ${metaHtml ? `<div class="flight-card-header-info"><div class="flight-pax-head">Trip info</div></div>` : ''}
+        ${showInfoHead ? `<div class="flight-card-header-info"><div class="flight-pax-head">${infoHead}</div></div>` : ''}
         <div class="flight-card-header-tools">
-          <button type="button" class="flight-card-tool" title="Edit" onclick="event.stopPropagation();openItem('${l.id}')">${ICON.edit(15)}</button>
+          <button type="button" class="flight-card-tool" title="Edit" onclick="event.stopPropagation();${editAction}">${ICON.edit(15)}</button>
           <button type="button" class="flight-card-tool is-danger" title="Remove" onclick="event.stopPropagation();confirmRemoveTravelLeg('${l.id}')">${ICON.trash(15)}</button>
         </div>
       </div>
@@ -949,28 +974,8 @@ function travelLegCard(l){
         ${routeHtml?`<div class="flight-card-route">${routeHtml}</div>`:''}
       </div>
       ${metaHtml ? `<div class="flight-journey-side">${metaHtml}</div>` : ''}
-      <div class="flight-card-notes${notes.length ? '' : ' is-empty'}"><div class="flight-side-notes-k">Notes</div>${notes.map(n=>`<div class="flight-side-notes-v">${esc(n.text)}</div>`).join('')}</div>
-    </div>
-  </div>`;
-  }
-  return `<div class="flight-block">
-    <div class="flight-card-tools">
-      <button type="button" class="flight-card-tool" title="Edit" onclick="event.stopPropagation();openItem('${l.id}')">${ICON.edit(15)}</button>
-      <button type="button" class="flight-card-tool is-danger" title="Remove" onclick="event.stopPropagation();confirmRemoveTravelLeg('${l.id}')">${ICON.trash(15)}</button>
-    </div>
-    <div class="flight-card-body">
-      <div class="flight-journey-main">
-        <div class="flight-card-title">
-          <span class="flight-journey-ic">${ic(17)}</span>
-          <div class="flight-journey-heading">
-            <b class="flight-journey-code">${esc(heading)}</b>
-            ${dateLine?`<span class="flight-journey-date">${esc(dateLine)}</span>`:''}
-          </div>
-        </div>
-        ${routeHtml?`<div class="flight-card-route">${routeHtml}</div>`:''}
-      </div>
-      ${metaHtml ? `<div class="flight-journey-side">${metaHtml}</div>` : ''}
-      <div class="flight-card-notes${notes.length ? '' : ' is-empty'}"><div class="flight-side-notes-k">Notes</div>${notes.map(n=>`<div class="flight-side-notes-v">${esc(n.text)}</div>`).join('')}</div>
+      ${ticketBlock}
+      ${notesBlock}
     </div>
   </div>`;
 }
@@ -982,7 +987,8 @@ function travelTypeSubsection(e, spec){
     spec.title,
     `<button type="button" class="add" onclick="sheetTravelLeg('${e.id}','${spec.mode}')">Add</button>`,
     legs.map(l=>`<div class="card flush flight-card-wrap">${travelLegCard(l)}</div>`).join(''),
-    false
+    false,
+    true
   );
 }
 function travelTypeSubsections(e){
@@ -992,17 +998,54 @@ window.travelTypeKey = travelTypeKey;
 window.travelLegCard = travelLegCard;
 window.driverCard = driverCard;
 window.TRAVEL_TYPE_SECTIONS = TRAVEL_TYPE_SECTIONS;
+function addTravelModeBtn(eid, key, icon, title, sub){
+  return `<button type="button" class="edit-section-btn add-travel-mode-btn" onclick="addTravelMode('${eid}','${key}')"><span class="ic">${(ICON[icon]||ICON.plane)(16)}</span><span><b>${title}</b><small>${sub}</small></span></button>`;
+}
+function closeAddTravelOtherMenu(from){
+  const wrap = from && from.closest && from.closest('.add-travel-other-wrap');
+  if(!wrap) return;
+  wrap.classList.remove('is-open');
+  const btn = wrap.querySelector('.add-travel-other-toggle');
+  if(btn) btn.setAttribute('aria-expanded', 'false');
+}
+function toggleAddTravelOther(btn){
+  const wrap = btn && btn.closest && btn.closest('.add-travel-other-wrap');
+  if(!wrap) return;
+  const open = !wrap.classList.contains('is-open');
+  closeAddTravelOtherMenu(wrap);
+  if(open){
+    wrap.classList.add('is-open');
+    btn.setAttribute('aria-expanded', 'true');
+    const close = (e) => {
+      if(!wrap.contains(e.target)){
+        closeAddTravelOtherMenu(wrap);
+        document.removeEventListener('mousedown', close);
+      }
+    };
+    setTimeout(()=>document.addEventListener('mousedown', close), 0);
+  }
+  if(typeof haptic === 'function') haptic();
+}
+window.toggleAddTravelOther = toggleAddTravelOther;
+window.closeAddTravelOtherMenu = closeAddTravelOtherMenu;
+function addTravelOtherMenuRow(eid, key, icon, title, sub){
+  return `<button type="button" role="menuitem" class="add-travel-other-menu-row" onclick="addTravelMode('${eid}','${key}');closeAddTravelOtherMenu(this)"><span class="add-travel-other-menu-ic">${(ICON[icon]||ICON.plane)(16)}</span><span class="add-travel-other-menu-txt"><b>${title}</b><small>${sub}</small></span></button>`;
+}
 function addTravelPickerHtml(eid){
-  const modes = [
+  const primary = [
     ['flight','plane','Flight','Number, times, passengers and boarding passes'],
+    ['ground','car','Drive','Pre-arranged or arrange at time'],
     ['train','train','Train','Stations, times and service number'],
+  ];
+  const other = [
     ['coach','bus','Coach','Service and times'],
     ['ferry','ferry','Ferry','Ports and times'],
-    ['ground','car','Drive','Pre-arranged or arrange at time'],
     ['walk','walk','Walk','On foot between places'],
-    ['cycle','cycle','Cycle','Bike between places']
+    ['cycle','cycle','Cycle','Bike between places'],
   ];
-  return `<div class="block-title" style="margin:2px 2px 8px">Add travel</div><div class="edit-section-grid" style="margin-bottom:12px">${modes.map(([key,icon,title,sub])=>`<button type="button" class="edit-section-btn" onclick="addTravelMode('${eid}','${key}')"><span class="ic">${(ICON[icon]||ICON.plane)(16)}</span><span><b>${title}</b><small>${sub}</small></span></button>`).join('')}</div>`;
+  const otherMenu = other.map(([key,icon,title,sub])=>addTravelOtherMenuRow(eid,key,icon,title,sub)).join('');
+  const otherToggle = `<button type="button" class="edit-section-btn add-travel-mode-btn add-travel-other-toggle" aria-expanded="false" onclick="toggleAddTravelOther(this)"><span class="ic">${ICON.bag(16)}</span><span><b>Other</b><small>Coach, ferry, walk, cycle</small></span><span class="add-travel-other-chev" aria-hidden="true">${ICON.chevDown(16)}</span></button>`;
+  return `<div class="block-title" style="margin:2px 2px 8px">Add travel</div><div class="add-travel-picker"><div class="edit-section-grid add-travel-mode-grid" style="margin-bottom:12px">${primary.map(([key,icon,title,sub])=>addTravelModeBtn(eid,key,icon,title,sub)).join('')}<div class="add-travel-other-wrap add-travel-other-drop">${otherToggle}<div class="card flush add-travel-other-menu" role="menu" aria-label="Other travel">${otherMenu}</div></div></div></div>`;
 }
 function travelSectionWhen(items, date){
   return typeof earliestJourneyMs === 'function' ? earliestJourneyMs(items, date) : Number.POSITIVE_INFINITY;
@@ -1021,7 +1064,7 @@ function travelGroupBody(e){
   ].filter(b => b.html);
   blocks.sort((a, b) => a.when - b.when);
   return blocks.length
-    ? (blocks.map(b => b.html).join('')+`<button type="button" class="quiet-add quiet-add-text" onclick="sheetAddTravel('${e.id}')">Add travel</button>`)
+    ? (`<div class="show-travel-types">${blocks.map(b => b.html).join('')}</div><div class="show-travel-add-footer"><button type="button" class="quiet-add quiet-add-text" onclick="sheetAddTravel('${e.id}')">Add travel</button></div>`)
     : addTravelPickerHtml(e.id);
 }
 function stayGroupBody(e){ return hotelStayBody(e); }
@@ -1044,7 +1087,7 @@ function contactsBodyInner(e){
     ${ct.phone?`<button class="show-venue-action" onclick="callNumber('${jsAttr(ct.phone)}')">${ICON.phone(15)}</button>`:''}
     ${(ct.whatsapp||ct.phone)?`<button class="show-venue-action" onclick="whatsapp('${jsAttr(ct.whatsapp||ct.phone)}')">${ICON.chat(15)}</button>`:''}
   </div>`).join('');
-  return `<div style="padding:0 2px 8px"><button type="button" class="quiet-add" onclick="sheetKeyContacts('${e.id}')">Edit contacts</button></div><div class="show-venue-stack">${liaisonRow}${otherRows}</div>`;
+  return `<div class="show-venue-stack">${liaisonRow}${otherRows}</div><div style="padding:8px 2px 0"><button type="button" class="quiet-add" onclick="sheetKeyContacts('${e.id}')">Edit contacts</button></div>`;
 }
 function contactsGroupBody(e){ return contactsBodyInner(e); }
 function attachmentsThumbBody(e){
@@ -1383,7 +1426,7 @@ function viewEvent(id){
     ${typeof itineraryFullUploadBanner === 'function' ? itineraryFullUploadBanner(e.id) : ''}
   </div>
   <div class="screen-pad stagger show-detail${titleColor?' show-title-toned':''}" style="--show-color:${c}${titleColor?`;--show-title:${titleColor}`:''}">
-    <div class="dhero show-hero" style="background:linear-gradient(155deg,${c}33,var(--card) 65%)">
+    <div class="dhero show-hero">
       <div class="cat-bar" style="background:${c}"></div>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
         <span class="tag ${e.status}">${e.status}</span>
@@ -1446,6 +1489,7 @@ function flightLine(eid,f){
     : '';
   const notes = typeof parseNoteItems==='function' ? parseNoteItems(f.notes) : (String(f.notes || '').trim() ? [{id:'legacy',text:String(f.notes)}] : []);
   const metaHtml = [
+    kvRow('Flight No.', String(f.code || '').trim()),
     kvRow('Departure', depTime),
     kvRow('Arrival', arrTime),
     kvRow('Operator', f.operator || ''),
@@ -1464,7 +1508,7 @@ function flightLine(eid,f){
           <div class="flight-card-title">
             <span class="flight-journey-ic">${ICON.plane(17)}</span>
             <div class="flight-journey-heading">
-              <b class="flight-journey-code">${esc(f.code||'Flight')}</b>
+              ${flightCardTitleHtml()}
               ${dateLabel?`<span class="flight-journey-date">${esc(dateLabel)}</span>`:''}
             </div>
           </div>
@@ -1592,7 +1636,12 @@ function pickCat(el){
   if(groupId === 'ev-text-cat') applyEventSheetTextColor(el.dataset.cat || '');
 }
 function segPick(el){ el.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('on')); el.classList.add('on'); haptic(); }
-function getSeg(id){ const el=document.querySelector('#'+id+' button.on'); return el?el.dataset.v:''; }
+function getSeg(id){
+  const sync=document.getElementById(id+'-val');
+  if(sync && 'value' in sync) return String(sync.value||'');
+  const el=document.querySelector('#'+id+' button.on');
+  return el?el.dataset.v:'';
+}
 function getCat(id){ const el=document.querySelector('#'+id+' .sw.on'); return el?el.dataset.cat:'purple'; }
 function getTextCat(id){
   const el = document.querySelector('#'+id+' .sw.on');
@@ -1709,6 +1758,62 @@ function travelLegIcon(mode){
   if(mode === 'coach') return 'bus';
   return mode || 'train';
 }
+function travelLegCode(l){
+  return l.trainNo || l.ferryNo || l.coachNo || l.flightNo || '';
+}
+function travelLegModeFromIcon(icon){
+  if(icon === 'bus') return 'coach';
+  return icon || 'train';
+}
+function travelRouteGroupForEdit(legId){
+  const l = (store.events || []).find(x => x.id === legId);
+  if(!l || l.kind !== 'travel') return null;
+  const total = Number(l.routeTotal) || 0;
+  let group = [l];
+  if(total > 1 && l.showId){
+    const peers = showLegs(l.showId).filter(x =>
+      x.kind === 'travel' && x.date === l.date && (x.icon || '') === (l.icon || '') &&
+      Number(x.routeTotal) === total && String(x.bookingRef || '') === String(l.bookingRef || '')
+    ).sort((a, b) => (Number(a.routeIndex) || 0) - (Number(b.routeIndex) || 0));
+    if(peers.length === total) group = peers;
+  }
+  const icon = travelLegIcon(travelLegModeFromIcon(l.icon));
+  return {
+    eid: l.showId,
+    mode: icon,
+    legIds: group.map(x => x.id),
+    date: l.date,
+    bookingRef: l.bookingRef || '',
+    notes: l.info || l.notes || '',
+    legs: group.map(x => ({
+      id: x.id,
+      key: x.id,
+      from: x.from || '',
+      to: x.to || '',
+      start: x.start || '',
+      end: x.end || '',
+      code: travelLegCode(x),
+      platform: x.platform || '',
+      operator: x.operator || ''
+    }))
+  };
+}
+window.travelRouteGroupForEdit = travelRouteGroupForEdit;
+function editShowTravelLeg(id){
+  const l = (store.events || []).find(x => x.id === id);
+  if(!l || l.kind !== 'travel' || !l.showId){
+    if(typeof openItem === 'function') openItem(id);
+    return;
+  }
+  if(l.icon === 'car' || l.icon === 'plane'){
+    if(typeof openItem === 'function') openItem(id);
+    return;
+  }
+  const icon = travelLegIcon(travelLegModeFromIcon(l.icon));
+  const titles = { train:'Edit train', bus:'Edit coach', ferry:'Edit ferry', walk:'Edit walk', cycle:'Edit cycle' };
+  openSheetReact(titles[icon] || 'Edit travel', 'show.travelLeg', { eid: l.showId, mode: icon, legId: id });
+}
+window.editShowTravelLeg = editShowTravelLeg;
 function sheetTravelLeg(eid, mode){
   const e=sel.event(eid); if(!e) return;
   const icon = travelLegIcon(mode);
@@ -1716,15 +1821,10 @@ function sheetTravelLeg(eid, mode){
   openSheetReact(titles[icon] || 'Add travel', 'show.travelLeg', { eid, mode: icon });
 }
 window.sheetTravelLeg = sheetTravelLeg;
-function saveTravelLeg(eid, mode){
-  const e=sel.event(eid); if(!e) return;
-  const icon = travelLegIcon(mode);
-  const date = rawVal('tl-date') || e.date;
-  const operator = val('tl-operator');
-  const bookingRef = val('tl-ref');
-  const notes = val('tl-notes');
+function parseTravelLegFormRows(){
+  const sheetOperator = val('tl-operator');
   const rows = [...document.querySelectorAll('#tl-legs .tl-leg')];
-  const legs = (rows.length ? rows : [document]).map(row => {
+  return (rows.length ? rows : [document]).map(row => {
     const fromEl = row.querySelector ? row.querySelector('.tl-from') : document.getElementById('tl-from');
     const toEl = row.querySelector ? row.querySelector('.tl-to') : document.getElementById('tl-to');
     const from = ((fromEl && fromEl.value) || '').trim();
@@ -1733,43 +1833,90 @@ function saveTravelLeg(eid, mode){
     const endEl = row.querySelector ? row.querySelector('.tl-end') : document.getElementById('tl-end');
     const codeEl = row.querySelector ? row.querySelector('.tl-code') : document.getElementById('tl-code');
     const platEl = row.querySelector ? row.querySelector('.tl-platform') : document.getElementById('tl-platform');
+    const opEl = row.querySelector ? row.querySelector('.tl-operator') : null;
+    const operator = opEl ? String(opEl.value || '').trim() : sheetOperator;
     return {
       from: /^[A-Za-z]{3}$/.test(from) ? from.toUpperCase() : from,
       to: /^[A-Za-z]{3}$/.test(to) ? to.toUpperCase() : to,
       start: ((startEl && startEl.value) || '').trim().slice(0, 5),
       end: ((endEl && endEl.value) || '').trim().slice(0, 5),
       code: ((codeEl && codeEl.value) || '').trim(),
-      platform: ((platEl && platEl.value) || '').trim()
+      platform: ((platEl && platEl.value) || '').trim(),
+      operator
     };
   }).filter(leg => leg.from || leg.to || leg.start);
+}
+function applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, notes, routeIndex, routeTotal){
+  it.date = date;
+  it.from = leg.from;
+  it.to = leg.to;
+  it.start = leg.start;
+  it.end = leg.end;
+  it.operator = leg.operator || sheetOperator;
+  it.bookingRef = bookingRef;
+  it.platform = leg.platform;
+  it.info = notes;
+  if(icon === 'train') it.trainNo = leg.code;
+  else if(icon === 'ferry') it.ferryNo = leg.code;
+  else if(icon === 'bus') it.coachNo = leg.code;
+  else it.flightNo = leg.code || '';
+  if(routeTotal > 1){
+    it.routeIndex = routeIndex;
+    it.routeTotal = routeTotal;
+  } else {
+    delete it.routeIndex;
+    delete it.routeTotal;
+  }
+  it.title = typeof logisticTypeLabel === 'function' ? logisticTypeLabel(it) : (it.title || 'Travel');
+  if(typeof normalizeLogisticItem === 'function') normalizeLogisticItem(it);
+}
+function saveTravelLeg(eid, mode, editLegIds){
+  const e=sel.event(eid); if(!e) return;
+  const icon = travelLegIcon(mode);
+  const date = rawVal('tl-date') || e.date;
+  const sheetOperator = val('tl-operator');
+  const bookingRef = val('tl-ref');
+  const notes = val('tl-notes');
+  const legs = parseTravelLegFormRows();
   if(!legs.length){ toast('Add a route or a time','x'); return; }
+  const editIds = typeof editLegIds === 'string' && editLegIds.trim()
+    ? editLegIds.split(',').filter(Boolean)
+    : null;
+  if(editIds && editIds.length){
+    const routeTotal = legs.length;
+    const touched = [];
+    legs.forEach((leg, i) => {
+      if(i < editIds.length){
+        const it = store.events.find(x => x.id === editIds[i]);
+        if(!it) return;
+        applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, notes, i, routeTotal);
+        persist('journeys', it.id);
+        if(typeof pushLogisticsNow === 'function') pushLogisticsNow(it.kind, it.id);
+        touched.push(it);
+        return;
+      }
+      const it = { id: uid('evt'), kind: 'travel', showId: eid, icon };
+      applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, notes, i, routeTotal);
+      store.events.push(it);
+      persist('journeys', it.id);
+      if(typeof pushLogisticsNow === 'function') pushLogisticsNow(it.kind, it.id);
+      touched.push(it);
+    });
+    editIds.slice(legs.length).forEach(id => {
+      const gone = store.events.find(x => x.id === id);
+      store.events = store.events.filter(x => x.id !== id);
+      if(typeof deleteLogisticsNow === 'function') deleteLogisticsNow(gone && gone.kind, id);
+      persist('journeys', id);
+    });
+    closeSheet();
+    renderView();
+    toast(touched.length > 1 ? 'Journey updated' : ((touched[0] && touched[0].title) || 'Journey') + ' saved', 'check');
+    return;
+  }
   const created = [];
   legs.forEach((leg, i) => {
-    const it: EngineRow = {
-      id: uid('evt'),
-      kind: 'travel',
-      date,
-      showId: eid,
-      icon,
-      from: leg.from,
-      to: leg.to,
-      start: leg.start,
-      end: leg.end,
-      operator,
-      bookingRef,
-      platform: leg.platform,
-      info: notes
-    };
-    if(icon === 'train') it.trainNo = leg.code;
-    else if(icon === 'ferry') it.ferryNo = leg.code;
-    else if(icon === 'bus') it.coachNo = leg.code;
-    else if(leg.code) it.flightNo = leg.code;
-    if(legs.length > 1){
-      it.routeIndex = i;
-      it.routeTotal = legs.length;
-    }
-    it.title = logisticTypeLabel(it);
-    if(typeof normalizeLogisticItem === 'function') normalizeLogisticItem(it);
+    const it: EngineRow = { id: uid('evt'), kind: 'travel', showId: eid, icon };
+    applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, notes, i, legs.length);
     store.events.push(it);
     created.push(it);
   });
@@ -1783,6 +1930,22 @@ function saveTravelLeg(eid, mode){
   toast(label, 'check');
 }
 window.saveTravelLeg = saveTravelLeg;
+function removeShowTravelLegs(legIdsCsv){
+  const ids = typeof legIdsCsv === 'string'
+    ? legIdsCsv.split(',').map(s => s.trim()).filter(Boolean)
+    : [];
+  if(!ids.length) return;
+  ids.forEach(id => {
+    const gone = store.events.find(x => x.id === id);
+    store.events = store.events.filter(x => x.id !== id);
+    if(typeof deleteLogisticsNow === 'function') deleteLogisticsNow(gone && gone.kind, id);
+    persist('journeys', id);
+  });
+  closeSheet();
+  renderView();
+  toast(ids.length > 1 ? 'Journey removed' : 'Removed', 'trash');
+}
+window.removeShowTravelLegs = removeShowTravelLegs;
 function markNoAccommodation(eid){
   const e=sel.event(eid); if(!e) return;
   const apply=()=>{
@@ -1865,7 +2028,7 @@ function flightSheetPaxRow(pax, idx, eid, fid){
     ? `<div class="thumb-row" style="margin-top:8px">${pax.passes.map(p=>passThumb(eid, p, passEditable()?`delFlightPass('${eid}','${fid}','${p.id}','${pid}')`:null, fid)).join('')}</div>`
     : '';
   const upload = fid
-    ? `<label class="btn secondary" style="margin-top:8px;display:inline-flex">${ICON.ticket(15)} Boarding pass<input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadPass('${eid}','${fid}',this,'${pid}')"></label>`
+    ? `<label class="chip cta-filter-chip fl-pass-chip">${ICON.ticket(15)} Boarding pass<input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadPass('${eid}','${fid}',this,'${pid}')"></label>`
     : `<div class="hint" style="padding:6px 2px 0">Save the flight first to attach boarding passes.</div>`;
   return `<div class="fl-pax-row" data-pax-id="${esc(pid)}" style="border:1px solid var(--stroke);border-radius:12px;padding:12px;margin-bottom:8px">
     <div class="row-2">
@@ -1875,7 +2038,7 @@ function flightSheetPaxRow(pax, idx, eid, fid){
     <div class="field" style="margin-top:8px"><label>Booking reference</label><input class="input fl-pax-ref" value="${esc(pax.booking_reference||pax.bookingRef||'')}" placeholder="ABC123"></div>
     ${upload}
     ${passThumbs}
-    <button type="button" class="btn secondary" style="margin-top:8px" onclick="removeFlightPaxFromSheet(this,'${eid}','${fid||''}','${pid}')">${ICON.trash(14)} Remove person</button>
+    <button type="button" class="btn danger" style="margin-top:8px" onclick="removeFlightPaxFromSheet(this,'${eid}','${fid||''}','${pid}')">${ICON.trash(14)} Remove person</button>
   </div>`;
 }
 function addFlightPaxRow(eid, fid){
@@ -1919,7 +2082,7 @@ function refreshFlightSheetPaxPasses(eid, fid, passengerId){
     return;
   }
   if(!html) return;
-  const upload = row.querySelector('label.btn');
+  const upload = row.querySelector('label.fl-pass-chip');
   if(upload) upload.insertAdjacentHTML('afterend', html);
   else row.insertAdjacentHTML('beforeend', html);
 }
@@ -1949,20 +2112,32 @@ function saveFlight(eid, fid){
   const existing = fid ? (e.flights||[]).find(x=>x.id===fid) : null;
   if(existing && typeof ensureFlightPassengers==='function') ensureFlightPassengers(existing);
   const passengers = collectFlightPaxFromSheet(eid, fid, existing && existing.passengers);
-  const rawFrom = (val('fl-from') || '').trim();
-  const rawTo = (val('fl-to') || '').trim();
-  const place = /^[A-Za-z]{3}$/.test(rawFrom) ? rawFrom.toUpperCase() : rawFrom;
-  const dest = /^[A-Za-z]{3}$/.test(rawTo) ? rawTo.toUpperCase() : rawTo;
+  const rawFrom = (val('fl-from') || '').trim().toUpperCase();
+  const rawTo = (val('fl-to') || '').trim().toUpperCase();
+  if(!/^[A-Z]{3}$/.test(rawFrom) || (typeof airportName==='function' && !airportName(rawFrom))){
+    toast('Enter a valid from airport code','x');
+    return;
+  }
+  if(!/^[A-Z]{3}$/.test(rawTo) || (typeof airportName==='function' && !airportName(rawTo))){
+    toast('Enter a valid to airport code','x');
+    return;
+  }
+  const place = rawFrom;
+  const dest = rawTo;
+  const fromCode = /^[A-Za-z]{3}$/.test(place) ? place.toUpperCase() : (existing && existing.fromCode) || '';
+  const toCode = /^[A-Za-z]{3}$/.test(dest) ? dest.toUpperCase() : (existing && existing.toCode) || '';
+  const fromLabel = fromCode && typeof airportName==='function' ? (airportName(fromCode) || fromCode) : place;
+  const toLabel = toCode && typeof airportName==='function' ? (airportName(toCode) || toCode) : dest;
   withButton($('#fl-save'), ()=>{
     const payload = {
       id: existing ? existing.id : uid('fl'),
       code,
-      from: place,
-      to: dest,
-      fromName: place,
-      toName: dest,
-      fromCode: /^[A-Za-z]{3}$/.test(place) ? place.toUpperCase() : (existing && existing.fromCode) || '',
-      toCode: /^[A-Za-z]{3}$/.test(dest) ? dest.toUpperCase() : (existing && existing.toCode) || '',
+      from: fromCode || place,
+      to: toCode || dest,
+      fromName: fromLabel,
+      toName: toLabel,
+      fromCode,
+      toCode,
       operator: val('fl-operator'),
       dep,
       arr: existing ? (existing.arr||'') : '',
@@ -1998,12 +2173,15 @@ function saveFlight(eid, fid){
 function delFlight(eid,fid){
   const e=sel.event(eid); if(!e || !fid) return;
   e.flights=(e.flights||[]).filter(f=>f.id!==fid);
+  if(typeof rememberGone==='function') rememberGone('journeys', fid);
+  if(typeof markDirty==='function') markDirty('journeys', fid);
   if(typeof deleteShowFlightNow==='function') deleteShowFlightNow(fid);
   persist('shows', eid);
   if(typeof pushShowNow==='function') pushShowNow(eid);
   softRender();
   toast('Flight removed','trash');
 }
+window.delFlight = delFlight;
 function confirmRemoveFlight(eid, fid){
   const e=sel.event(eid);
   const f=e && (e.flights||[]).find(x=>x.id===fid);
@@ -2065,24 +2243,30 @@ function confirmRemoveFlightPassenger(eid, fid, paxId){
     true
   );
 }
-/* Remove a passenger row in the open flight sheet. If the flight is already
-   saved, drop them from the show immediately so it sticks even before Save. */
+/* Drop a passenger from a saved flight in store (React sheet updates its own list). */
+function persistFlightPaxRemoval(eid, fid, paxId){
+  if(!fid || !paxId) return false;
+  const e=sel.event(eid);
+  const f=e && (e.flights||[]).find(x=>x.id===fid);
+  if(!f) return false;
+  if(typeof ensureFlightPassengers==='function') ensureFlightPassengers(f);
+  f.passengers=(f.passengers||[]).filter(p=>p.id!==paxId);
+  f.seat='';
+  f.passes=[];
+  persist('shows', eid);
+  if(typeof pushShowNow==='function') pushShowNow(eid);
+  toast('Person removed','trash');
+  return true;
+}
+window.persistFlightPaxRemoval = persistFlightPaxRemoval;
+/* Legacy HTML row remove (do not call from React sheets — it breaks the DOM). */
 function removeFlightPaxFromSheet(btn, eid, fid, paxId){
+  const reactList=document.getElementById('fl-pax-list');
   const row=btn && btn.closest('.fl-pax-row');
-  if(row) row.remove();
+  const reactOwned=reactList && row && reactList.contains(row);
+  if(!reactOwned && row) row.remove();
   if(fid && paxId){
-    const e=sel.event(eid);
-    const f=e && (e.flights||[]).find(x=>x.id===fid);
-    if(f){
-      if(typeof ensureFlightPassengers==='function') ensureFlightPassengers(f);
-      f.passengers=(f.passengers||[]).filter(p=>p.id!==paxId);
-      f.seat='';
-      f.passes=[];
-      persist('shows', eid);
-      if(typeof pushShowNow==='function') pushShowNow(eid);
-      toast('Person removed','trash');
-      return;
-    }
+    if(persistFlightPaxRemoval(eid, fid, paxId)) return;
   }
   haptic();
 }
@@ -2121,6 +2305,11 @@ function contactPromoter(eid){
   const phone=p.phone||''; const wa=p.whatsapp||p.phone||'';
   if(!phone && !wa){ sheetPromoter(eid); return; }
   openSheetReact('Contact artist liaison', 'show.liaison', { eid, liaison: p });
+}
+function sheetContactReach(opts){
+  const o = opts || {};
+  const title = o.subtitle || o.role || 'Contact';
+  openSheetReact(String(o.name || title), 'show.contactReach', o);
 }
 /* Set a reminder notification for a show's set. */
 function sheetReminder(eid){
@@ -2309,12 +2498,25 @@ function saveDriver(eid, idx){
     persist('shows', eid); closeSheet(); softRender();
   }, idx!=null?'Saved':'Added');
 }
+function journeyPresetPlaceKind(label){
+  const t = String(label || '').trim();
+  if(!t) return '';
+  if(typeof canonicalPlaceKind === 'function'){
+    const c = canonicalPlaceKind(t);
+    if(c) return c.toLowerCase();
+  }
+  const low = t.toLowerCase();
+  if(low === 'airport' || low === 'hotel' || low === 'venue') return low;
+  return '';
+}
 function applyDriverJourneyPreset(preset){
   const p = parseDriverJourney(preset);
   const fromEl = document.getElementById('dr-from');
   const toEl = document.getElementById('dr-to');
-  if(fromEl) fromEl.value = p.from || '';
-  if(toEl) toEl.value = p.to || '';
+  const fromKind = journeyPresetPlaceKind(p.from) || String(p.from || '').toLowerCase();
+  const toKind = journeyPresetPlaceKind(p.to) || String(p.to || '').toLowerCase();
+  if(fromEl) fromEl.value = fromKind;
+  if(toEl) toEl.value = toKind;
   if(typeof haptic === 'function') haptic();
 }
 window.applyDriverJourneyPreset = applyDriverJourneyPreset;
@@ -2345,7 +2547,7 @@ function savePromoter(eid){
   withButton($('#pr-save'), ()=>{
     const phone = val('pr-phone');
     const whatsapp = val('pr-wa') || phone;
-    e.promoter = { name, phone, whatsapp };
+    e.promoter = { name, phone, whatsapp, notes: val('pr-notes') };
     persist('shows', eid); closeSheet(); softRender();
   }, 'Promoter saved');
 }
@@ -2361,14 +2563,10 @@ function roTimeFieldHtml(time, id?){
       <input id="${tid}" class="input ro-t" type="time" value="${esc(time||'')}" onclick="event.stopPropagation();openInputPicker('${tid}')">
     </div>`;
 }
-function sheetAdvance(eid){
-  const e=sel.event(eid); const a=e.advance||{};
-  const sched=(a.schedule&&a.schedule.length?a.schedule:[{time:'',label:''}]);
-  const roInputs = sched.map((s,i)=>`<div class="row-2 ro-edit" data-i="${i}" data-id="${esc(s.id||'')}">
-      ${roTimeFieldHtml(s.time, 'ro-t-'+i)}
-      <div class="field"><input class="input ro-l" value="${esc(s.label||s.title||'')}" placeholder="Soundcheck / Set / Curfew"></div>
-    </div>`).join('');
-  openSheetReact('Show-day details', 'show.dayDetails', { eid });
+function sheetAdvance(eid, section?){
+  const focus = section === 'arrival' || section === 'backstage' ? section : 'all';
+  const title = focus === 'arrival' ? 'Arrival & access' : focus === 'backstage' ? 'Backstage' : 'Show-day details';
+  openSheetReact(title, 'show.dayDetails', { eid, section: focus });
 }
 function addRoRow(){
   const wrap=$('#ad-ro'); if(!wrap) return;
@@ -2379,44 +2577,235 @@ function addRoRow(){
   wrap.appendChild(div);
   if(typeof enhanceDateTimeFields === 'function') enhanceDateTimeFields(div);
 }
-function saveAdvance(eid){
-  const e=sel.event(eid);
-  if(!e){ toast('Show not found','x'); return; }
-  const schedule=[...document.querySelectorAll('#ad-ro .ro-edit')].map(r=>{
+function removeRoRow(btn){
+  const row = btn && btn.closest ? btn.closest('.ro-edit') : null;
+  if(row) row.remove();
+}
+function parseAdvanceAccess(access){
+  const s = String(access || '').trim();
+  if(!s) return { time: '', via: '' };
+  const viaMatch = s.match(/^(\d{1,2}:\d{2})\s+via\s+(.+)$/i);
+  if(viaMatch) return { time: viaMatch[1].slice(0, 5), via: viaMatch[2].trim() };
+  const t = s.match(/^(\d{1,2}:\d{2})\b/);
+  if(t) return { time: t[1], via: s.slice((t.index || 0) + t[0].length).replace(/^\s*via\s*/i, '').trim() };
+  return { time: '', via: s };
+}
+function formatAdvanceAccess(time, via){
+  const t = String(time || '').trim().slice(0, 5);
+  const v = String(via || '').trim();
+  if(t && v) return `${t} via ${v}`;
+  return t || v || '';
+}
+function parseAdvanceTime(v){
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{1,2}:\d{2})/);
+  return m ? m[1] : '';
+}
+function parseAdvanceWifi(adv){
+  const a = adv || {};
+  if(a.wifiName != null || a.wifiPassword != null){
+    return { name: String(a.wifiName || ''), pass: String(a.wifiPassword || '') };
+  }
+  const w = String(a.wifi || '').trim();
+  if(!w) return { name: '', pass: '' };
+  for(const sep of [' · ', ' / ', ' | ']){
+    if(w.includes(sep)){
+      const i = w.indexOf(sep);
+      return { name: w.slice(0, i).trim(), pass: w.slice(i + sep.length).trim() };
+    }
+  }
+  return { name: w, pass: '' };
+}
+function formatAdvanceWifi(name, pass){
+  const n = String(name || '').trim();
+  const p = String(pass || '').trim();
+  if(n && p) return `${n} · ${p}`;
+  return n || p || '';
+}
+function formatNavAddress(adv){
+  if(!adv) return '';
+  const cityLine = [adv.navCity, adv.navRegion].filter(Boolean).join(', ');
+  const parts = [adv.navAddr, adv.navAddr2, cityLine, adv.navPostcode, adv.navCountry].filter(Boolean);
+  if(parts.length) return parts.join(', ');
+  return String(adv.navAddr || '').trim();
+}
+function advanceNavMapQuery(adv){
+  return formatNavAddress(adv) || String(adv?.navAddr || '').trim();
+}
+function normalizeAdvancePayload(raw){
+  const a = Object.assign({}, raw || {});
+  a.stage = String(a.stage || '').trim();
+  a.dressingRoom = String(a.dressingRoom || '').trim();
+  a.guestlist = String(a.guestlist || '').trim();
+  a.catering = String(a.catering || '').trim();
+  a.parking = String(a.parking || '').trim();
+  a.remarks = String(a.remarks || '').trim();
+  a.accessTime = String(a.accessTime || '').trim().slice(0, 5);
+  a.accessVia = String(a.accessVia || '').trim();
+  a.access = formatAdvanceAccess(a.accessTime, a.accessVia);
+  a.soundcheck = String(a.soundcheck || '').trim().slice(0, 5);
+  a.curfew = String(a.curfew || '').trim().slice(0, 5);
+  a.wifiName = String(a.wifiName || '').trim();
+  a.wifiPassword = String(a.wifiPassword || '').trim();
+  a.wifi = formatAdvanceWifi(a.wifiName, a.wifiPassword);
+  a.navAddr = String(a.navAddr || '').trim();
+  a.navAddr2 = String(a.navAddr2 || '').trim();
+  a.navCity = String(a.navCity || '').trim();
+  a.navRegion = String(a.navRegion || '').trim();
+  a.navPostcode = String(a.navPostcode || '').trim();
+  a.navCountry = String(a.navCountry || '').trim();
+  const navFull = formatNavAddress(a);
+  if(navFull) a.navAddrDisplay = navFull;
+  const schedule = (a.schedule || []).map((s: EngineRow) => {
+    let id = s.id || '';
+    if(!id || (typeof isUuid === 'function' && !isUuid(id))){
+      id = (typeof newUuid === 'function') ? newUuid() : uid('ro');
+    }
+    return {
+      id,
+      time: String(s.time || '').trim().slice(0, 5),
+      label: String(s.label || s.title || '').trim(),
+    };
+  }).filter((s: EngineRow) => s.time || s.label);
+  a.schedule = schedule;
+  return a;
+}
+function timeFromAdvanceInput(el){
+  if(!el) return '';
+  const raw = el.value != null ? el.value : (el.dataset && el.dataset.dtPicked);
+  return String(raw || '').trim().slice(0, 5);
+}
+function readAdvanceTimeInput(id, fallback){
+  const el = document.getElementById(id);
+  const t = timeFromAdvanceInput(el);
+  if(t) return t;
+  return String(fallback || '').trim().slice(0, 5);
+}
+function readAdvanceScheduleFromDom(payloadSched){
+  const root = document.getElementById('ad-ro');
+  if(!root) return null;
+  const rows = [...root.querySelectorAll('.ro-edit')];
+  const fromPayload = Array.isArray(payloadSched) ? payloadSched : [];
+  const schedule = rows.map((r, i) => {
     let id = r.getAttribute('data-id') || '';
     if(!id || (typeof isUuid === 'function' && !isUuid(id))){
       id = (typeof newUuid === 'function') ? newUuid() : uid('ro');
     }
+    const ps = fromPayload[i] || {};
+    if(ps.id && isUuid && isUuid(ps.id)) id = ps.id;
     const timeEl = r.querySelector('.ro-t');
-    const time = ((timeEl && timeEl.value) || '').toString().trim().slice(0, 5);
-    const label = ((r.querySelector('.ro-l')||{}).value || '').toString().trim();
+    const time = timeEl ? timeFromAdvanceInput(timeEl) : String(ps.time || '').trim().slice(0, 5);
+    const labelEl = r.querySelector('.ro-l');
+    const label = labelEl && labelEl.value != null ? String(labelEl.value).trim() : String(ps.label || ps.title || '').trim();
     return { id, time, label };
-  }).filter(s=>s.time||s.label);
+  }).filter((s: EngineRow) => s.time || s.label);
+  return schedule;
+}
+function mergeAdvancePayloadForSave(e, payload){
+  const prev = e.advance || {};
+  const p = payload || {};
+  const merged = Object.assign({
+    stage: prev.stage || '',
+    schedule: prev.schedule || [],
+    accessTime: parseAdvanceAccess(prev.access).time,
+    accessVia: parseAdvanceAccess(prev.access).via,
+    soundcheck: parseAdvanceTime(prev.soundcheck),
+    curfew: parseAdvanceTime(prev.curfew),
+    dressingRoom: prev.dressingRoom || '',
+    guestlist: prev.guestlist || '',
+    catering: prev.catering || '',
+    parking: prev.parking || '',
+    wifiName: parseAdvanceWifi(prev).name,
+    wifiPassword: parseAdvanceWifi(prev).pass,
+    navAddr: prev.navAddr || '',
+    navAddr2: prev.navAddr2 || '',
+    navCity: prev.navCity || '',
+    navRegion: prev.navRegion || '',
+    navPostcode: prev.navPostcode || '',
+    navCountry: prev.navCountry || '',
+    remarks: prev.remarks || '',
+  }, p);
+  merged.accessTime = readAdvanceTimeInput('ad-access-time', p.accessTime || merged.accessTime);
+  const viaEl = document.getElementById('ad-access-via');
+  if(viaEl && viaEl.value != null){
+    merged.accessVia = String(viaEl.value).trim();
+  } else if(p.accessVia != null){
+    merged.accessVia = String(p.accessVia).trim();
+  }
+  merged.soundcheck = readAdvanceTimeInput('ad-sc', p.soundcheck || merged.soundcheck);
+  merged.curfew = readAdvanceTimeInput('ad-curfew', p.curfew || merged.curfew);
+  const domSched = readAdvanceScheduleFromDom(p.schedule);
+  if(domSched !== null) merged.schedule = domSched;
+  else if(Array.isArray(p.schedule)) merged.schedule = p.schedule;
+  return merged;
+}
+function applyAdvanceSave(e, raw){
+  e.advance = normalizeAdvancePayload(raw);
+  const a = e.advance;
+  const schedule = a.schedule || [];
+  if(store?.v2 && Array.isArray(store.v2.show_advances) && isUuid && isUuid(e.id)){
+    const row = {
+      show_id: e.id,
+      organisation_id: store.organisationId || currentOrgId || null,
+      stage_name: a.stage || null,
+      access_notes: a.access || null,
+      soundcheck_notes: a.soundcheck || null,
+      curfew_notes: a.curfew || null,
+      dressing_room_notes: a.dressingRoom || null,
+      guestlist_notes: a.guestlist || null,
+      catering_notes: a.catering || null,
+      parking_notes: a.parking || null,
+      wifi_notes: a.wifi || null,
+      navigation_address: formatNavAddress(a) || a.navAddr || null,
+      general_remarks: a.remarks || null,
+      running_order: schedule,
+    };
+    const list = store.v2.show_advances;
+    const i = list.findIndex((r: EngineRow) => r && r.show_id === e.id);
+    if(i >= 0) list[i] = Object.assign({}, list[i], row);
+    else list.push(row);
+  }
+}
+function saveAdvanceFromPayload(eid, payload){
+  const e = sel.event(eid);
+  if(!e){ toast('Show not found', 'x'); return; }
+  /* Snapshot while the sheet is still mounted — custom time pickers update the
+     DOM / data-dt-picked, not always React state, and withButton delays 260ms. */
+  const merged = mergeAdvancePayloadForSave(e, payload);
+  withButton($('#ad-save'), () => {
+    applyAdvanceSave(e, merged);
+    persist('shows', eid);
+    closeSheet();
+    if(typeof notifyStore === 'function') notifyStore();
+    softRender();
+  }, 'Details saved');
+}
+function saveAdvance(eid){
+  const e=sel.event(eid);
+  if(!e){ toast('Show not found','x'); return; }
+  const accessParts = parseAdvanceAccess(val('ad-access'));
+  const merged = mergeAdvancePayloadForSave(e, {
+    stage: val('ad-stage'),
+    accessTime: val('ad-access-time') || accessParts.time,
+    accessVia: val('ad-access-via') || accessParts.via,
+    soundcheck: val('ad-sc'),
+    curfew: val('ad-curfew'),
+      dressingRoom: val('ad-dr'),
+      guestlist: val('ad-gl'),
+      catering: val('ad-cat'),
+      parking: val('ad-park'),
+      wifiName: val('ad-wifi-name'),
+      wifiPassword: val('ad-wifi-pass'),
+      navAddr: val('ad-nav-addr') || val('ad-nav'),
+      navAddr2: val('ad-nav-addr2'),
+      navCity: val('ad-nav-city'),
+      navRegion: val('ad-nav-region'),
+      navPostcode: val('ad-nav-postcode'),
+      navCountry: val('ad-nav-country'),
+      remarks: val('ad-rem'),
+  });
   withButton($('#ad-save'), ()=>{
-    e.advance={stage:val('ad-stage'),schedule,access:val('ad-access'),soundcheck:val('ad-sc'),curfew:val('ad-curfew'),dressingRoom:val('ad-dr'),guestlist:val('ad-gl'),catering:val('ad-cat'),parking:val('ad-park'),wifi:val('ad-wifi'),navAddr:val('ad-nav'),remarks:val('ad-rem')};
-    /* Keep v2 mirror in sync so a mid-push reload cannot drop the new order. */
-    if(store?.v2 && Array.isArray(store.v2.show_advances) && isUuid && isUuid(e.id)){
-      const row = {
-        show_id: e.id,
-        organisation_id: store.organisationId || currentOrgId || null,
-        stage_name: e.advance.stage || null,
-        access_notes: e.advance.access || null,
-        soundcheck_notes: e.advance.soundcheck || null,
-        curfew_notes: e.advance.curfew || null,
-        dressing_room_notes: e.advance.dressingRoom || null,
-        guestlist_notes: e.advance.guestlist || null,
-        catering_notes: e.advance.catering || null,
-        parking_notes: e.advance.parking || null,
-        wifi_notes: e.advance.wifi || null,
-        navigation_address: e.advance.navAddr || null,
-        general_remarks: e.advance.remarks || null,
-        running_order: schedule
-      };
-      const list = store.v2.show_advances;
-      const i = list.findIndex(r => r && r.show_id === e.id);
-      if(i >= 0) list[i] = Object.assign({}, list[i], row);
-      else list.push(row);
-    }
+    applyAdvanceSave(e, merged);
     persist('shows', eid); closeSheet(); softRender();
   }, 'Details saved');
 }
@@ -2480,7 +2869,7 @@ function showKeyContactEntries(e){
 }
 function sheetKeyContacts(eid){
   const e=sel.event(eid); if(!e) return;
-  openSheetReact('Key contacts', 'show.contactsList', { eid, contacts: showKeyContactEntries(e) }, { full: true });
+  openSheetReact('Key contacts', 'show.contactsList', { eid, contacts: showKeyContactEntries(e) });
 }
 function openKeyContactFromList(eid, kind, id){
   sheetReturnStack.push({ kind:'showContacts', id:eid });
@@ -2534,7 +2923,7 @@ function saveEventContact(eid,cid){
     toast('Enter a custom role','x'); return;
   }
   if(!e.contacts) e.contacts=[];
-  const data={role:resolveEventContactRole(),name,phone:val('ct-phone'),whatsapp:val('ct-wa')};
+  const data={role:resolveEventContactRole(),name,phone:val('ct-phone'),whatsapp:val('ct-wa'),notes:val('ct-notes')};
   withButton($('#ct-save'), ()=>{
     if(cid){ const c=e.contacts.find(x=>x.id===cid); if(c) Object.assign(c,data); }
     else e.contacts.push({id:uid('ct'),...data});

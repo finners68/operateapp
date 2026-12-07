@@ -25,8 +25,8 @@ function previewRows(show: any, tl: any){
   return rows;
 }
 
-/** Always-visible day plan at the top of a show page. */
-export function DayOverview({ show }: Record<string, any>){
+/** Day plan — standalone header on phone accordion, compact when inside a section panel. */
+export function DayOverview({ show, embedded }: Record<string, any>){
   const tl = call('showDayTimeline', show) || show.timeline || [];
   const rows = tl.length ? previewRows(show, tl) : [];
   const openEdit = () => call('sheetShowTimeline', show.id);
@@ -34,18 +34,21 @@ export function DayOverview({ show }: Record<string, any>){
     ? 'Travel, stay and show schedule'
     : 'Builds from flights, hotel, transport and set time';
   return (
-    <section className="show-day-overview">
-      <div className="show-day-overview-head">
-        <div>
-          <div className="block-title">Show timeline</div>
-          <div className="show-day-overview-sub">{copy}</div>
+    <section className={`show-day-overview${embedded ? ' is-embedded' : ''}`}>
+      {!embedded ? (
+        <div className="show-day-overview-head">
+          <div>
+            <div className="block-title">Show timeline</div>
+            <div className="show-day-overview-sub">{copy}</div>
+          </div>
+          <div className="show-day-overview-actions">
+            <button type="button" className="show-day-overview-edit" onClick={openEdit}>
+              {tl.length ? 'Edit' : 'Add'}
+            </button>
+          </div>
         </div>
-        <div className="show-day-overview-actions">
-          <button type="button" className="show-day-overview-edit" onClick={openEdit}>
-            {tl.length ? 'Edit' : 'Add'}
-          </button>
-        </div>
-      </div>
+      ) : null}
+      {embedded ? <div className="block-title show-day-overview-embedded-title">Show timeline</div> : null}
       {tl.length ? (
         <div className="timeline show-day-timeline tl-preview">
           {rows.map((row: any) => {
@@ -61,6 +64,10 @@ export function DayOverview({ show }: Record<string, any>){
             );
           })}
         </div>
+      ) : embedded ? (
+        <p className="show-day-overview-empty hint" style={{ textAlign: 'left', padding: '4px 2px 0', margin: 0 }}>
+          No schedule yet
+        </p>
       ) : (
         <div className="show-compact-row" onClick={openEdit}>
           <span>No schedule yet</span>

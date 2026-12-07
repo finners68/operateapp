@@ -57,6 +57,19 @@ export const NoteItemsEditor = forwardRef(function NoteItemsEditor({
             className="textarea note-item-text"
             placeholder={placeholder}
             value={item.text}
+            onFocus={(e: any) => {
+              const el = e.currentTarget as HTMLTextAreaElement;
+              const len = el.value.length;
+              if (!len) return;
+              requestAnimationFrame(() => {
+                if (document.activeElement !== el) return;
+                try {
+                  if (el.selectionStart === 0 && el.selectionEnd === 0) {
+                    el.setSelectionRange(len, len);
+                  }
+                } catch (_) { /* ignore */ }
+              });
+            }}
             onChange={(e: any) => {
               const text = e.target.value;
               setItems((cur: any) => cur.map((x: any) => x.id === item.id ? { ...x, text } : x));
@@ -87,7 +100,7 @@ export const NoteItemsEditor = forwardRef(function NoteItemsEditor({
           ) : null}
         </div>
       ))}
-      <button type="button" className="btn secondary note-items-add" onClick={add}>
+      <button type="button" className="chip cta-filter-chip note-items-add" onClick={add}>
         <Icon name="plus" size={15} /> {addLabel}
       </button>
     </div>

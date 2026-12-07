@@ -94,7 +94,7 @@ interface HTMLElement {
 }
 
 interface SupabaseGlobal {
-  createClient: (url: string, key: string) => {
+  createClient: (url: string, key: string, options?: { auth?: { storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">; persistSession?: boolean } }) => {
     auth: {
       getSession: () => Promise<{ data: { session: { access_token?: string } | null } }>;
       signInWithPassword?: (creds: { email: string; password: string }) => Promise<unknown>;

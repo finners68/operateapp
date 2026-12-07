@@ -101,12 +101,34 @@ function isAllowedUser(user) {
         return false;
     return true;
 }
+const AUTH_REMEMBER_KEY = 'operate-remember-session';
+let rememberAuthSession = sessionStorage.getItem(AUTH_REMEMBER_KEY) === 'true';
+const authSessionStorage = {
+    getItem(key) {
+        return sessionStorage.getItem(key) ?? localStorage.getItem(key);
+    },
+    setItem(key, value) {
+        const remember = rememberAuthSession || (sessionStorage.getItem(AUTH_REMEMBER_KEY) == null && localStorage.getItem(key) != null);
+        const target = remember ? localStorage : sessionStorage;
+        const other = remember ? sessionStorage : localStorage;
+        other.removeItem(key);
+        target.setItem(key, value);
+    },
+    removeItem(key) {
+        sessionStorage.removeItem(key);
+        localStorage.removeItem(key);
+    }
+};
+function setRememberAuthSession(remember) {
+    rememberAuthSession = remember === true;
+    sessionStorage.setItem(AUTH_REMEMBER_KEY, String(rememberAuthSession));
+}
 let _supa = null;
 function getSupabase() {
     if (!isSupabaseConfigured())
         return null;
     if (!_supa && window.supabase) {
-        _supa = window.supabase.createClient(OPERATE_CONFIG.SUPABASE_URL, OPERATE_CONFIG.SUPABASE_ANON_KEY);
+        _supa = window.supabase.createClient(OPERATE_CONFIG.SUPABASE_URL, OPERATE_CONFIG.SUPABASE_ANON_KEY, { auth: { storage: authSessionStorage, persistSession: true } });
     }
     return _supa;
 }

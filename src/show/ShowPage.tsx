@@ -1,6 +1,6 @@
-import { Component, useMemo, useSyncExternalStore } from 'react';
-import { call, fmtDate, getCats, getEvent, getSel, getShowDetailSnapshot, getStore, iconHtml, subscribeStore } from '../api/operate.js';
-import { Group, Icon } from './ui.jsx';
+import { Component, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { call, fmtDate, getCats, getEvent, getSel, getShowDetailSnapshot, iconHtml, subscribeStore } from '../api/operate.js';
+import { Group, Icon, ShowSectionNav, isOpen, setFold } from './ui.jsx';
 import { UploadBanner, QuickLinks } from './Banner.jsx';
 import { TravelLegsGroup, StayGroup } from './Travel.jsx';
 import VenueGroup from './Venue.jsx';
@@ -79,6 +79,99 @@ function ShowPage({ showId }: Record<string, any>){
   const attachmentsSummary = safeSummary('attachmentsGroupSummary');
   const dealSummary = safeSummary('dealGroupSummary');
   const prepSummary = safeSummary('prepGroupSummary');
+  const timelineSteps = call('showDayTimeline', show) || show.timeline || [];
+  const timelineSummary = timelineSteps.length
+    ? `${timelineSteps.length} schedule step${timelineSteps.length > 1 ? 's' : ''}`
+    : 'Add your day schedule';
+
+  const sectionDefs = [
+    {
+      id: `sg-${show.id}-timeline`,
+      title: 'Show overview',
+      icon: 'home',
+      iconHtml: iconHtml('home', 20),
+      summary: timelineSummary,
+      className: '',
+      body: <DayOverview show={show} embedded />,
+    },
+    {
+      id: `sg-${show.id}-travel`,
+      title: 'Travel',
+      icon: 'plane',
+      iconHtml: iconHtml('plane', 20),
+      summary: travelSummary,
+      className: '',
+      body: <TravelLegsGroup show={show} />,
+    },
+    {
+      id: `sg-${show.id}-stay`,
+      title: 'Stay',
+      icon: 'bed',
+      iconHtml: iconHtml('bed', 20),
+      summary: staySummary,
+      className: '',
+      body: <StayGroup show={show} />,
+    },
+    {
+      id: `sg-${show.id}-venue`,
+      title: 'Venue & show day',
+      icon: 'pin',
+      iconHtml: iconHtml('pin', 20),
+      summary: venueSummary,
+      className: 'show-venue-panel',
+      body: <VenueGroup show={show} />,
+    },
+    {
+      id: `sg-${show.id}-contacts`,
+      title: 'Contacts',
+      icon: 'users',
+      iconHtml: iconHtml('users', 20),
+      summary: contactsSummary,
+      className: '',
+      body: <ContactsGroup show={show} />,
+    },
+    {
+      id: `sg-${show.id}-prep`,
+      title: 'Day prep',
+      icon: 'checkList',
+      iconHtml: iconHtml('checkList', 20),
+      summary: prepSummary,
+      className: 'is-mid',
+      body: (
+        <>
+          <Checklist show={show} />
+          <ContentBlock show={show} />
+          <Notes show={show} />
+        </>
+      ),
+    },
+    {
+      id: `sg-${show.id}-attachments`,
+      title: 'Attachments',
+      icon: 'file',
+      iconHtml: iconHtml('file', 20),
+      summary: attachmentsSummary,
+      className: '',
+      body: <Attachments show={show} standalone />,
+    },
+    {
+      id: `sg-${show.id}-deal`,
+      title: 'Fee & deal',
+      icon: 'coins',
+      iconHtml: iconHtml('coins', 20),
+      summary: dealSummary,
+      className: 'is-quiet',
+      body: <DealGroup show={show} />,
+    },
+  ];
+
+  const navSections = sectionDefs.map(({ id, title, icon }) => ({ id, title, icon }));
+  const timelineId = `sg-${show.id}-timeline`;
+
+  useEffect(() => {
+    if(!sectionDefs.some((s) => isOpen(s.id, false))) setFold(timelineId, true);
+  }, [show.id, timelineId]);
+
   return (
     <>
       <div className="detail-top">
@@ -103,7 +196,7 @@ function ShowPage({ showId }: Record<string, any>){
       >
         <UploadBanner showId={show.id} />
 
-        <div className="dhero show-hero" style={{ background: `linear-gradient(155deg,${c}33,var(--card) 65%)` }}>
+        <div className="dhero show-hero">
           <div className="cat-bar" style={{ background: c }} />
           <div className="show-hero-top">
             <span className={`tag ${show.status}`}>{show.status}</span>
@@ -124,41 +217,33 @@ function ShowPage({ showId }: Record<string, any>){
           })()}
           <div className="show-hero-facts">
             <span>{fmtDate ? fmtDate(show.date) : show.date}</span>
+            {show.arrival ? <span>Venue arrival {show.arrival}</span> : null}
             {show.setTime ? (
               <span>Set {show.setTime}{show.endTime ? `–${show.endTime}` : ''}</span>
             ) : null}
-            {show.arrival ? <span>Venue arrival {show.arrival}</span> : null}
           </div>
         </div>
 
         <QuickLinks show={show} />
 
-        <DayOverview show={show} />
+        <div className="show-detail-sections">
+          <ShowSectionNav sections={navSections} />
 
-        <div className="show-groups">
-          <Group id={`sg-${show.id}-travel`} title="Travel" icon={iconHtml('plane', 20)} summary={travelSummary}>
-            <TravelLegsGroup show={show} />
-          </Group>
-          <Group id={`sg-${show.id}-stay`} title="Stay" icon={iconHtml('bed', 20)} summary={staySummary}>
-            <StayGroup show={show} />
-          </Group>
-          <Group id={`sg-${show.id}-venue`} className="show-venue-panel" title="Venue & show day" icon={iconHtml('pin', 20)} summary={venueSummary}>
-            <VenueGroup show={show} />
-          </Group>
-          <Group id={`sg-${show.id}-contacts`} title="Contacts" icon={iconHtml('users', 20)} summary={contactsSummary}>
-            <ContactsGroup show={show} />
-          </Group>
-          <Group id={`sg-${show.id}-prep`} className="is-mid" title="Day prep" icon={iconHtml('checkList', 20)} summary={prepSummary}>
-            <Checklist show={show} />
-            <ContentBlock show={show} />
-            <Notes show={show} />
-          </Group>
-          <Group id={`sg-${show.id}-attachments`} title="Attachments" icon={iconHtml('file', 20)} summary={attachmentsSummary}>
-            <Attachments show={show} standalone />
-          </Group>
-          <Group id={`sg-${show.id}-deal`} className="is-quiet" title="Fee & deal" icon={iconHtml('coins', 20)} summary={dealSummary}>
-            <DealGroup show={show} />
-          </Group>
+          <div className="show-groups">
+            {sectionDefs.map((s) => (
+              <Group
+                key={s.id}
+                id={s.id}
+                title={s.title}
+                icon={s.iconHtml}
+                summary={s.summary}
+                className={s.className}
+                defaultOpen={s.id === timelineId}
+              >
+                {s.body}
+              </Group>
+            ))}
+          </div>
         </div>
 
         <div className="show-detail-foot">

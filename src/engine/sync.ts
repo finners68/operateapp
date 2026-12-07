@@ -281,6 +281,7 @@ function startRealtime(orgId){
     'organisation_settings', 'files', 'travel_tickets', 'show_files',
     'hotel_bookings', 'ideas', 'notes', 'contacts', 'venues', 'hotels',
     'show_advances', 'show_contacts', 'hotel_booking_shows', 'pending_show_imports',
+    'itinerary_submissions', 'itinerary_submission_files',
     'journey_flight_details', 'journey_rail_details', 'journey_ground_details',
     'journey_ferry_details', 'journey_coach_details', 'journey_passengers'
   ];

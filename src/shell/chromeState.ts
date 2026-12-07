@@ -31,6 +31,7 @@ export interface LockState {
 export type AuthMsgKind = '' | 'err' | 'ok';
 
 export interface AuthState {
+  mode: 'signin' | 'update';
   open: boolean;
   msg: string;
   msgKind: AuthMsgKind;
@@ -99,6 +100,7 @@ export function setLockState(next: Partial<LockState>): void {
 }
 
 export let authState: AuthState = {
+  mode: 'signin',
   open: false,
   msg: '',
   msgKind: '',

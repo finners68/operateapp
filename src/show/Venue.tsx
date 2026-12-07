@@ -15,6 +15,35 @@ function AdvRow({ icon, label, value, extra }: Record<string, any>){
   );
 }
 
+function WifiAdvRow({ wifi, legacy }: Record<string, any>){
+  const name = wifi?.name || '';
+  const pass = wifi?.pass || '';
+  if(!name && !pass && !legacy) return null;
+  if(!name && !pass && legacy) return <AdvRow icon="globe" label="Wi‑Fi" value={legacy} />;
+  return (
+    <div className="info-line show-venue-row is-block">
+      <div className="ic"><Icon name="globe" size={16} /></div>
+      <div className="tx" style={{ width: '100%' }}>
+        <div className="k">Wi‑Fi</div>
+        <div className="v show-venue-wifi-lines">
+          {name ? (
+            <div className="show-venue-wifi-line">
+              <span className="show-venue-wifi-k">Network</span>
+              <span>{name}</span>
+            </div>
+          ) : null}
+          {pass ? (
+            <div className="show-venue-wifi-line">
+              <span className="show-venue-wifi-k">Password</span>
+              <span>{pass}</span>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Mini({ title, action, children }: Record<string, any>){
   const items: any[] = [].concat(children).filter(Boolean);
   if(!items.length) return null;
@@ -35,9 +64,9 @@ export default function VenueGroup({ show }: Record<string, any>){
     || (show.city ? [show.city, show.country].filter(Boolean).join(', ') : '');
   const mapQ = call('venueMapQuery', show) || '';
   const a = show.advance || {};
+  const wifi = call('parseAdvanceWifi', a) || {};
+  const navMapQ = call('advanceNavMapQuery', a) || a.navAddr || '';
   const sched = (a.schedule || []).filter((s: any) => s.time || s.label || s.title);
-  const hasAdvance = (call('countAdvanceFields', a) || 0) > 0;
-
   const venueGroup = (
     <Mini
       title="Venue"
@@ -56,27 +85,27 @@ export default function VenueGroup({ show }: Record<string, any>){
           ) : null}
         </div>
       ) : null}
-      <AdvRow icon="pin" label="Stage / area" value={a.stage} />
-      <AdvRow
-        icon="pin"
-        label="Navigation / artist entrance"
-        value={a.navAddr}
-        extra={a.navAddr ? (
-          <button type="button" className="show-venue-action" onClick={() => call('openMaps', a.navAddr)}>
-            <Icon name="map" size={16} />
-          </button>
-        ) : null}
-      />
     </Mini>
   );
 
   const arrivalGroup = (
     <Mini
       title="Arrival & access"
-      action={hasAdvance ? (
-        <button type="button" className="add" onClick={() => call('sheetAdvance', show.id)}>Edit</button>
-      ) : null}
+      action={(
+        <button type="button" className="add" onClick={() => call('sheetAdvance', show.id, 'arrival')}>Edit</button>
+      )}
     >
+      <AdvRow icon="pin" label="Stage / area" value={a.stage} />
+      <AdvRow
+        icon="pin"
+        label="Navigation / artist entrance"
+        value={call('formatNavAddress', a) || a.navAddr}
+        extra={navMapQ ? (
+          <button type="button" className="show-venue-action" onClick={() => call('openMaps', navMapQ)}>
+            <Icon name="map" size={16} />
+          </button>
+        ) : null}
+      />
       <AdvRow icon="planeUp" label="Access / arrival" value={a.access} />
       <AdvRow icon="car" label="Parking" value={a.parking} />
       <AdvRow icon="music" label="Sound check" value={a.soundcheck} />
@@ -101,18 +130,23 @@ export default function VenueGroup({ show }: Record<string, any>){
   );
 
   const backstageGroup = (
-    <Mini title="Backstage">
+    <Mini
+      title="Backstage"
+      action={(
+        <button type="button" className="add" onClick={() => call('sheetAdvance', show.id, 'backstage')}>Edit</button>
+      )}
+    >
       <AdvRow icon="face" label="Dressing room" value={a.dressingRoom} />
       <AdvRow icon="users" label="Guest list" value={a.guestlist} />
       <AdvRow icon="bag" label="Catering / rider" value={a.catering} />
-      <AdvRow icon="globe" label="Wi-Fi" value={a.wifi} />
+      <WifiAdvRow wifi={wifi} legacy={a.wifi} />
       <AdvRow icon="note" label="Remarks" value={a.remarks} />
     </Mini>
   );
 
-  const hasVenue = !!(addrDisplay || a.stage || a.navAddr);
-  const hasArrival = !!(a.access || a.parking || a.soundcheck || a.curfew || sched.length);
-  const hasBackstage = !!(a.dressingRoom || a.guestlist || a.catering || a.wifi || a.remarks);
+  const hasVenue = !!addrDisplay;
+  const hasArrival = !!(a.access || a.parking || a.soundcheck || a.curfew || sched.length || a.stage || a.navAddr);
+  const hasBackstage = !!(a.dressingRoom || a.guestlist || a.catering || a.wifi || wifi.name || wifi.pass || a.remarks);
 
   return (
     <>

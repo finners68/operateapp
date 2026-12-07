@@ -244,12 +244,17 @@ function isDriverItem(l){ return l && l.kind==='travel' && ((l.icon||'plane')===
 function itemButtons(l){
   const emb = !!l.embedded; // synthesized from a show's embedded flight/hotel/driver — manage on the show page
   const isFlight = l.kind==='travel' && (l.icon||'plane')==='plane';
+  const isTicketTravel = l.kind==='travel' && (l.icon||'plane')!=='plane' && (l.icon||'plane')!=='car';
   const isDriver = isDriverItem(l);
   const b=[];
   if(isFlight && !emb){ const has=l.passes&&l.passes.length;
     if(has){ b.push(jbtn(ICON.ticket(15),'Boarding pass',`viewItemPass('${l.id}')`,'pass'));
       if(passEditable()) b.push(jbtn(ICON.trash(15),'Remove',`delItemPass('${l.id}')`,'danger')); }
     else b.push(jbtnFile(ICON.ticket(15),'Add boarding pass',l.id,'pass')); }
+  else if(isTicketTravel && !emb){ const has=l.passes&&l.passes.length;
+    if(has){ b.push(jbtn(ICON.ticket(15),'Ticket',`viewItemPass('${l.id}')`,'pass'));
+      if(passEditable()) b.push(jbtn(ICON.trash(15),'Remove',`delItemPass('${l.id}')`,'danger')); }
+    else b.push(jbtnFile(ICON.ticket(15),'Add ticket',l.id,'pass')); }
   if(isDriver){ if(l.noGround){ b.push(jbtn(ICON.car(15),'Uber/taxi',`openExternal('https://m.uber.com/','uber://')`,'call')); } else if(l.phone||l.whatsapp){ const w=l.whatsapp||l.phone; if(l.phone) b.push(jbtn(ICON.phone(15),'Call',`callNumber('${jsAttr(l.phone)}')`,'call')); b.push(jbtn(ICON.chat(15),'Message',`whatsapp('${jsAttr(w)}')`,'call')); } else if(!emb){ b.push(jbtn(ICON.user(15),'Add contact',`openItem('${l.id}')`)); }
     if(l.showId) b.push(jbtn(ICON.users(15),'Key contacts',`openTourContacts('${l.showId}')`)); }
   if(emb){ const sh2=l.showId?sel.event(l.showId):null; if(sh2) b.push(jbtn(ICON.music(15),'Show',`openView('event','${sh2.id}')`)); }
@@ -273,6 +278,7 @@ function journeyRow(l){
   const col = logColor(l);
   const btns = itemButtons(l);
   const isFlight = l.kind==='travel' && (l.icon||'plane')==='plane';
+  const hasTicketPasses = (l.kind==='travel' && (l.icon||'plane')!=='plane' && (l.icon||'plane')!=='car') && l.passes&&l.passes.length;
   return `<div class="jitem">
     <div class="jitem-top" onclick="openItem('${l.id}')">
       <div class="jic" style="background:${col}22;color:${col}">${(ICON[icon]||ICON.plane)(24)}</div>
@@ -281,7 +287,7 @@ function journeyRow(l){
     </div>
     ${btns?`<div class="jitem-actions">${btns}</div>`:''}
     ${isFlight?flightInfoWidget(l):''}
-    ${isFlight&&l.passes&&l.passes.length?`<div class="jitem-passes"><div class="thumb-row">${l.passes.map(p=>passThumb(l.id, p, passEditable()?`delItemPass('${l.id}','${p.id}')`:null)).join('')}</div></div>`:''}
+    ${(isFlight||hasTicketPasses)&&l.passes&&l.passes.length?`<div class="jitem-passes"><div class="thumb-row">${l.passes.map(p=>passThumb(l.id, p, passEditable()?`delItemPass('${l.id}','${p.id}')`:null)).join('')}</div></div>`:''}
   </div>`;
 }
 /* Journey grouped by day, chronological, each day collapsible */
@@ -413,7 +419,9 @@ function saveItem(id){
 function delItem(id){ const gone=store.events.find(x=>x.id===id); store.events=store.events.filter(x=>x.id!==id);
   const logScope = gone && gone.kind === 'stay' ? 'hotel_bookings' : (gone && gone.kind === 'marker' ? 'schedule_items' : 'journeys');
   if(typeof deleteLogisticsNow==='function') deleteLogisticsNow(gone && gone.kind, id);
-  persist(logScope, id); closeSheet(); renderView(); toast('Deleted','trash'); }
+  persist(logScope, id);
+  if(typeof notifyStore==='function') notifyStore();
+  closeSheet(); renderView(); toast('Deleted','trash'); }
 let calSel = null;
 function calMove(d){
   if(!calCursor){ const n=new Date(); calCursor={y:n.getFullYear(),m:n.getMonth()}; }

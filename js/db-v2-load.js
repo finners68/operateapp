@@ -56,22 +56,16 @@ function v2MergeDirtyShow(local, cloud) {
     v2ApplyCloudVenueFields(merged, cloud);
     return merged;
 }
-function mergePendingItineraries(cloud, local) {
-    const list = (cloud || []).slice();
+function mergePendingItineraries(cloud, local, dirtyIds, goneIds = new Set()) {
+    const byId = new Map((cloud || []).filter(it => !goneIds.has(it.id)).map(it => [it.id, it]));
     const activeId = (typeof itineraryReviewActiveId !== 'undefined') ? itineraryReviewActiveId : null;
     (local || []).forEach(it => {
-        if (!it || !it.id)
+        if (!it?.id || goneIds.has(it.id))
             return;
-        const pending = !it.showId && (it.scanFields || (it.imgs && it.imgs.length));
-        if (!pending && it.id !== activeId)
-            return;
-        const idx = list.findIndex(x => x && x.id === it.id);
-        if (idx >= 0)
-            list[idx] = it;
-        else
-            list.unshift(it);
+        if (dirtyIds == null || dirtyIds.has(it.id) || it.id === activeId)
+            byId.set(it.id, it);
     });
-    return list;
+    return [...byId.values()].sort((a, b) => (Number(b.created) || 0) - (Number(a.created) || 0));
 }
 async function loadFromSupabaseV2(orgId, sb) {
     const prevOrgId = store?.organisationId || null;
@@ -84,12 +78,11 @@ async function loadFromSupabaseV2(orgId, sb) {
         if (typeof syncDirty !== 'undefined')
             syncDirty = false;
     }
-    const prevEvents = orgChanged ? [] : (store?.events ? store.events.slice() : []);
+    const prevEvents = orgChanged ? [] : (store?.events || []).slice();
     const prevTab = store?.tab;
     const prevActiveTrip = orgChanged ? null : store?.activeTripId;
     const prevPacking = orgChanged ? [] : (store?.packing || []);
     const prevReminders = orgChanged ? [] : (store?.reminders || []);
-    const prevUsbOff = !orgChanged && store?.settings?.usbReminder === false;
     const prevHeaderData = (!orgChanged && typeof store?.settings?.homeHeader === 'string' && store.settings.homeHeader.startsWith('data:'))
         ? store.settings.homeHeader : null;
     const prevHeaderPos = orgChanged ? null : (store?.settings?.homeHeaderPos || null);
@@ -112,10 +105,18 @@ async function loadFromSupabaseV2(orgId, sb) {
     const prevDirtyMarkers = orgChanged ? new Set() : _dirtyIdSet('schedule_items');
     const prevDirtyTours = orgChanged ? new Set() : _dirtyIdSet('tours');
     const prevTrips = orgChanged ? [] : (store?.trips || []).slice();
-    const prevItineraries = orgChanged ? [] : (store?.itineraries || []).slice();
     const keepDirtySnap = orgChanged ? null : ((typeof cloneDirty === 'function') ? cloneDirty(store?._dirty) : null);
     const v2 = await v2RepoFetchOrg(sb, orgId);
-    /* Edits that landed while we were fetching must still win over cloud. */
+    stripGoneFromV2(v2, orgChanged ? [] : store?._gone);
+    const view = await composeViewFromV2(v2, { prevEvents, goneIds: orgChanged ? new Set() : goneIdSet() });
+    if (typeof applyHomeHeaderDisplay === 'function')
+        await applyHomeHeaderDisplay(view.settings);
+    if (prevHeaderData && !view.settings._homeHeaderPath) {
+        view.settings.homeHeader = prevHeaderData;
+        if (prevHeaderPos)
+            view.settings.homeHeaderPos = prevHeaderPos;
+    }
+    /* Edits that landed while we fetched and composed the snapshot must still win over cloud. */
     const midDirtyShows = orgChanged ? new Set() : _dirtyIdSet('shows');
     const midDirtyJourneys = orgChanged ? new Set() : _dirtyIdSet('journeys');
     const midDirtyHotels = orgChanged ? new Set() : _dirtyIdSet('hotel_bookings');
@@ -125,29 +126,40 @@ async function loadFromSupabaseV2(orgId, sb) {
     const midDirtyNoteFolders = orgChanged ? new Set() : _dirtyIdSet('note_folders');
     const midDirtyIdeas = orgChanged ? new Set() : _dirtyIdSet('ideas');
     const midDirtyContacts = orgChanged ? new Set() : _dirtyIdSet('contacts');
-    const midDirtySnap = orgChanged ? null : ((typeof cloneDirty === 'function') ? cloneDirty(store?._dirty) : null);
-    const view = await composeViewFromV2(v2, { prevEvents });
-    if (typeof applyHomeHeaderDisplay === 'function')
-        await applyHomeHeaderDisplay(view.settings);
-    if (prevHeaderData && !view.settings._homeHeaderPath) {
-        view.settings.homeHeader = prevHeaderData;
-        if (prevHeaderPos)
-            view.settings.homeHeaderPos = prevHeaderPos;
+    const localEvents = orgChanged ? [] : (store?.events || []).slice();
+    const goneStill = orgChanged ? [] : copyGoneList(store?._gone);
+    const goneIds = new Set(goneStill.map(g => g.id));
+    stripGoneFromV2(v2, goneStill);
+    const midDirtySnap = orgChanged ? null : cloneDirty(store?._dirty);
+    const dirtyItineraries = dirtyIds(midDirtySnap, 'itinerary_submissions');
+    const localItineraries = orgChanged ? [] : (store?.itineraries || []);
+    const localSettings = orgChanged ? null : store?.settings;
+    const lastSeq = store?._seq || 0;
+    // Previous builds marked every itinerary edit as a preference edit.
+    if (dirtyItineraries && isTableDirty(midDirtySnap, 'user_preferences')) {
+        const cloudIds = new Set(view.itineraries.map(it => it.id));
+        localItineraries.forEach(it => { if (it?.id && !cloudIds.has(it.id))
+            dirtyItineraries.add(it.id); });
     }
     store = emptyOperateState();
     store.organisationId = orgId;
     store._forceFullSync = false;
     store.v2 = v2;
-    store._seq = v2.organisation_settings?.store_sequence || 1;
+    store._seq = Math.max(lastSeq, v2.organisation_settings?.store_sequence || 1);
     store.activeTripId = prevActiveTrip || null;
     store.activeShowId = null;
-    store.tab = prevTab || v2.user_preferences?.last_open_tab || 'home';
+    store.tab = prevTab || 'home';
     /* Prefer the tab the user navigated to while this fetch was in flight. */
     if (typeof applySavedNavToStore === 'function')
         applySavedNavToStore();
     store.settings = view.settings;
-    if (prevUsbOff && store.settings.usbReminder !== false)
-        store.settings.usbReminder = false;
+    if (localSettings && isTableDirty(midDirtySnap, 'user_preferences')) {
+        for (const key of ['appearance', 'artistName', 'homeHeader', '_homeHeaderPath', 'homeHeaderPos',
+            'homeWidgets', 'packingTemplate', 'security', 'usbReminder']) {
+            if (Object.prototype.hasOwnProperty.call(localSettings, key))
+                store.settings[key] = localSettings[key];
+        }
+    }
     if (prevHomeWidgets) {
         const prefsDirty = keepDirtySnap
             && (isTableDirty(keepDirtySnap, 'user_preferences') || isTableDirty(keepDirtySnap, 'settings'));
@@ -163,7 +175,8 @@ async function loadFromSupabaseV2(orgId, sb) {
     store.noteFolders = view.noteFolders || [];
     store.contacts = view.contacts;
     store.invoices = view.invoices;
-    store.itineraries = mergePendingItineraries(view.itineraries, prevItineraries);
+    store.itineraries = mergePendingItineraries(view.itineraries, localItineraries, dirtyItineraries, goneIds);
+    store._gone = goneStill;
     store.packing = prevPacking;
     store.reminders = prevReminders;
     const unionDirty = (a, b) => {
@@ -241,7 +254,15 @@ async function loadFromSupabaseV2(orgId, sb) {
                 return { full: dirtyMarkers == null, set: dirtyMarkers || new Set() };
             return { full: dirtyShows == null, set: dirtyShows || new Set() };
         };
-        prevEvents.forEach(local => {
+        localEvents.forEach(local => {
+            if (!local || goneIds.has(local.id)) {
+                if (local && local.id)
+                    byId.delete(local.id);
+                return;
+            }
+            if (goneIds.size && Array.isArray(local.flights)) {
+                local.flights = local.flights.filter(f => f && !goneIds.has(f.id));
+            }
             const { full, set } = dirtySetFor(local);
             const cloud = byId.get(local.id);
             if (full) {
@@ -253,11 +274,12 @@ async function loadFromSupabaseV2(orgId, sb) {
                 return;
             byId.set(local.id, v2MergeDirtyShow(local, cloud));
         });
-        store.events = [...byId.values()];
+        store.events = [...byId.values()].filter((e) => e && !goneIds.has(e.id));
     }
+    store.events = (store.events || []).filter(e => e && !goneIds.has(e.id));
     /* A fetch that started before a flight save can come back without that
        journey. Keep locally added flights on the show so they do not vanish. */
-    v2KeepLocalShowFlights(prevEvents, store.events);
+    v2KeepLocalShowFlights(localEvents, store.events, goneIds, dirtyShows, dirtyJourneys);
     const knownIds = [];
     store.events.forEach(e => {
         knownIds.push(e.id);
@@ -299,6 +321,12 @@ async function loadFromSupabaseV2(orgId, sb) {
             store._dirty = restore;
         }
     }
+    if (dirtyItineraries) {
+        dirtyItineraries.forEach(id => markDirty('itinerary_submissions', id));
+    }
+    if (goneStill.length && typeof markDirty === 'function') {
+        goneStill.forEach(g => markDirty(g.table, g.id));
+    }
     if (typeof migrate === 'function')
         migrate();
     if (typeof normalizeNotesFolderIds === 'function')
@@ -308,24 +336,41 @@ async function loadFromSupabaseV2(orgId, sb) {
     db.write(store);
     if (typeof retryPendingHomeHeader === 'function')
         retryPendingHomeHeader();
+    if (typeof notifyStore === 'function')
+        notifyStore();
+}
+/* Hide pending local deletes even when a cloud read started before them. */
+function stripGoneFromV2(v2, goneList) {
+    for (const { table, id } of copyGoneList(goneList)) {
+        // Composition hides itinerary tombstones. Keep rows to resolve legacy submission IDs.
+        if (table === 'itinerary_submissions' || !Array.isArray(v2?.[table]))
+            continue;
+        v2[table] = v2[table].filter(row => row && row.id !== id);
+    }
 }
 /* Keep show flights the user just added if a stale compose missed them. */
-function v2KeepLocalShowFlights(prevEvents, events) {
+function v2KeepLocalShowFlights(prevEvents, events, goneIds, dirtyShows, dirtyJourneys) {
     if (!Array.isArray(prevEvents) || !Array.isArray(events))
         return events;
+    const gone = goneIds;
     const prevById = new Map();
     prevEvents.forEach(e => { if (e && e.id)
         prevById.set(e.id, e); });
     events.forEach(cloud => {
         if (!cloud || (cloud.kind && cloud.kind !== 'show'))
             return;
+        if (Array.isArray(cloud.flights) && gone.size) {
+            cloud.flights = cloud.flights.filter(f => f && !gone.has(f.id));
+        }
         const local = prevById.get(cloud.id);
         if (!local || !Array.isArray(local.flights) || !local.flights.length)
             return;
         const cloudFlights = Array.isArray(cloud.flights) ? cloud.flights.slice() : [];
         const seen = new Set(cloudFlights.map(f => f && f.id).filter(Boolean));
         local.flights.forEach(f => {
-            if (!f || !f.id || seen.has(f.id))
+            if (!f || !f.id || seen.has(f.id) || gone.has(f.id))
+                return;
+            if (dirtyShows != null && !dirtyShows.has(cloud.id) && dirtyJourneys != null && !dirtyJourneys.has(f.id))
                 return;
             if (typeof flightHasDetails === 'function' && !flightHasDetails(f))
                 return;
@@ -346,7 +391,6 @@ async function rebuildViewFromLocalV2() {
     const localHeader = store.settings?.homeHeader;
     const keepLocalPhoto = typeof localHeader === 'string' && localHeader.startsWith('data:');
     store.settings = Object.assign({}, store.settings, view.settings, {
-        security: store.settings?.security || view.settings.security,
         homeHeader: keepLocalPhoto ? localHeader : (view.settings.homeHeader || localHeader || null),
         homeHeaderPos: view.settings.homeHeaderPos || store.settings?.homeHeaderPos || null,
         _homeHeaderPath: keepLocalPhoto ? (store.settings?._homeHeaderPath || null) : (view.settings._homeHeaderPath || store.settings?._homeHeaderPath || null),
@@ -355,15 +399,15 @@ async function rebuildViewFromLocalV2() {
     if (!keepLocalPhoto && typeof applyHomeHeaderDisplay === 'function')
         await applyHomeHeaderDisplay(store.settings);
     store.artists = view.artists;
-    store.events = view.events;
-    v2KeepLocalShowFlights(prevEvents, store.events);
+    store.events = (view.events || []).filter(e => e && !goneIdSet().has(e.id));
+    v2KeepLocalShowFlights(prevEvents, store.events, goneIdSet(), _dirtyIdSet('shows'), _dirtyIdSet('journeys'));
     store.trips = view.trips;
     store.ideas = view.ideas;
     store.notes = view.notes;
     store.noteFolders = view.noteFolders || [];
     store.contacts = view.contacts;
     store.invoices = view.invoices;
-    store.itineraries = mergePendingItineraries(view.itineraries, prevItineraries);
+    store.itineraries = mergePendingItineraries(view.itineraries, prevItineraries, _dirtyIdSet('itinerary_submissions'), goneIdSet());
     if (typeof normalizeNotesFolderIds === 'function')
         normalizeNotesFolderIds();
     if (typeof adoptAppearanceFromCloud === 'function')

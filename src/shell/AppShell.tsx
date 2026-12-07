@@ -1,11 +1,11 @@
 import { useSyncExternalStore, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { activeNavTab, call, enhanceDateTimeFields, getOverlay, getStore, getTabs, subscribeStore } from '../api/operate.js';
+import { AccountAuthForm } from './AccountAuthForm.jsx';
 import { Icon } from '../show/ui.jsx';
 import {
   subscribeChrome, getChromeSeq,
   sheetState, toastState, lockState, authState, viewerState,
-  setAuthState,
 } from './chromeState.js';
 import { resolveSheetBody } from '../sheets/registry.jsx';
 import { OperateSidebarNav } from './OperateSidebarNav.jsx';
@@ -301,55 +301,26 @@ export function LockHost(){
 export function AuthHost(){
   useChromeTick();
   const A = authState;
-  const [email, setEmail] = useState(A.email || '');
-
-  useEffect(() => {
-    if(A.email) setEmail(A.email);
-  }, [A.email]);
 
   useEffect(() => {
     const el = document.getElementById('authSheet');
     const app = document.getElementById('app');
-    if(el) el.classList.toggle('on', !!A.open);
-    if(app) app.classList.toggle('auth-locked', !!A.open);
+    if(el) el.classList.toggle('on', A.open);
+    if(app){
+      app.classList.toggle('auth-locked', A.open);
+      app.inert = A.open;
+    }
   }, [A.open]);
 
-  const onSend = async () => {
-    setAuthState({ sending: true, email });
-    const input = document.getElementById('auth-email') as HTMLInputElement | null;
-    if(input) input.value = email;
-    try{
-      await call('sendMagicLink');
-    } finally {
-      setAuthState({ sending: false });
-    }
-  };
-
+  if(!A.open) return null;
   return (
-    <div className="auth-card">
-      <div className="auth-logo">Operate</div>
-      <p className="auth-lead">Sign in with a magic link to sync your tour across devices.</p>
-      <div className="field">
-        <label>Email</label>
-        <input
-          id="auth-email"
-          type="email"
-          className="input"
-          placeholder="you@example.com"
-          autoComplete="email"
-          value={email}
-          readOnly={!!A.emailReadOnly}
-          onChange={(e: any) => setEmail(e.target.value)}
-        />
+    <main className="auth-page" aria-label="Operate account">
+      <div className="auth-page-content">
+        <div className="auth-logo">Operate</div>
+        {A.msg && <p role={A.msgKind === 'err' ? 'alert' : 'status'} className={`auth-msg ${A.msgKind}`}>{A.msg}</p>}
+        <AccountAuthForm key={A.mode} allowedEmail={A.email} initialMode={A.mode} page />
       </div>
-      <p id="auth-msg" className={`auth-msg${A.msgKind === 'err' ? ' err' : A.msgKind === 'ok' ? ' ok' : ''}`}>
-        {A.msg || ''}
-      </p>
-      <button type="button" className="btn" id="auth-send" disabled={!!A.sending} onClick={onSend}>
-        {A.sending ? 'Sending…' : 'Send magic link'}
-      </button>
-      <p className="auth-hint">Without signing in, data stays on this device only.</p>
-    </div>
+    </main>
   );
 }
 

@@ -32,8 +32,8 @@
 <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css?v=497">
-<link rel="stylesheet" href="js/react-show.css?v=22">
+<link rel="stylesheet" href="styles.css?v=640">
+<link rel="stylesheet" href="js/react-show.css?v=23">
 </head>
 <body>
 <div id="authSheet" class="auth-sheet"></div>
@@ -46,40 +46,68 @@
   <div id="lock"></div>
   <div id="toast"></div>
 </div>
+<button type="button" id="theme-test-toggle" class="theme-test-toggle" aria-label="Switch to light mode">Dark</button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js"></script>
-<script src="js/theme.js?v=3"></script>
-<script src="js/supabase.js?v=3"></script>
+<script src="js/theme.js?v=4"></script>
+<script>
+(function(){
+  var btn = document.getElementById('theme-test-toggle');
+  if(!btn) return;
+  function mode(){
+    return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  }
+  function paint(){
+    var now = mode();
+    btn.textContent = now === 'light' ? 'Light' : 'Dark';
+    btn.setAttribute('aria-label', now === 'light' ? 'Switch to dark mode' : 'Switch to light mode');
+  }
+  btn.addEventListener('click', function(e){
+    e.preventDefault();
+    e.stopPropagation();
+    var next = mode() === 'light' ? 'dark' : 'light';
+    if(typeof setOperateThemePreference === 'function') setOperateThemePreference(next);
+    else document.documentElement.setAttribute('data-theme', next);
+    paint();
+  });
+  new MutationObserver(paint).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+  paint();
+})();
+</script>
+<script src="js/supabase.js?v=4"></script>
 <script src="js/tour-logistics-catalog.js"></script>
 <script src="js/geo.js"></script>
-<script src="js/db-v2-state.js"></script>
-<script src="js/state.js?v=335"></script>
+<script src="js/db-v2-state.js?v=2"></script>
+<script src="js/state.js?v=337"></script>
 <script src="js/currency.js?v=3"></script>
 <script src="js/db-v2-maps.js"></script>
 <script src="js/db-v2-journeys.js"></script>
 <script src="js/db-v2-repo.js"></script>
-<script src="js/db-v2-compose.js?v=3"></script>
-<script src="js/db-v2-load.js?v=2"></script>
-<script src="js/db-v2-push.js?v=2"></script>
-<script src="js/db.js?v=329"></script>
-<script src="js/sync.js?v=2"></script>
-<script src="js/auth.js?v=2"></script>
-<script src="js/shows.js?v=344"></script>
+<script src="js/db-v2-compose.js?v=7"></script>
+<script src="js/db-v2-load.js?v=5"></script>
+<script src="js/db-v2-push.js?v=6"></script>
+<script src="js/db.js?v=331"></script>
+<script src="js/sync.js?v=3"></script>
+<script src="js/auth.js?v=4"></script>
+<script src="js/shows.js?v=356"></script>
 <script src="js/trip.js?v=342"></script>
-<script src="js/calendar.js?v=10"></script>
+<script src="js/calendar.js?v=12"></script>
 <script src="js/ideas.js"></script>
 <script src="js/notes.js"></script>
 <script src="js/search.js?v=6"></script>
 <script src="js/home-widgets.js?v=12"></script>
-<script src="js/app.js?v=343"></script>
+<script src="js/app.js?v=352"></script>
 <script src="js/wrapped.js"></script>
-<script src="js/react-show.js?v=490"></script>
+<script src="js/react-show.js?v=560"></script>
 <script src="js/pwa.js?v=3"></script>
 <script>
   (function startOperate(){
     try{
-      if(typeof authBoot === 'function') authBoot();
+      if(typeof authBoot === 'function') authBoot().catch(showStartupFailure);
     }catch(e){
+      showStartupFailure(e);
+    }
+    function showStartupFailure(e){
       console.error('[Operate] start failed', e);
       var v=document.getElementById('view');
       if(v) v.innerHTML='<div class="card" style="margin:24px;padding:16px"><b>Could not start</b><p class="hint">Try a hard refresh (clear cache). If it keeps happening, run <code>operateErrors()</code> in the browser console.</p></div>';

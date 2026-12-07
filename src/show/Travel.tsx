@@ -1,17 +1,169 @@
-import { Fragment } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { call, earliestJourneyMs, flightHasDetails, fmtDate, sortJourneysChrono } from '../api/operate.js';
-import { Subsection, CompactAddRow, LegacyHtml, Icon } from './ui.jsx';
+import { Subsection, CompactAddRow, LegacyHtml, Icon, useStoreRevision } from './ui.jsx';
 import { NoteItemsRead } from './NoteItems.jsx';
 
-const TRAVEL_MODES = [
+type TravelModePick = { key: string; icon: string; title: string; sub: string };
+
+const TRAVEL_MODES_PRIMARY: TravelModePick[] = [
   { key: 'flight', icon: 'plane', title: 'Flight', sub: 'Number, times, passengers and boarding passes' },
+  { key: 'ground', icon: 'car', title: 'Drive', sub: 'Pre-arranged or arrange at time' },
   { key: 'train', icon: 'train', title: 'Train', sub: 'Stations, times and service number' },
+];
+
+const TRAVEL_MODES_OTHER: TravelModePick[] = [
   { key: 'coach', icon: 'bus', title: 'Coach', sub: 'Service and times' },
   { key: 'ferry', icon: 'ferry', title: 'Ferry', sub: 'Ports and times' },
-  { key: 'ground', icon: 'car', title: 'Drive', sub: 'Pre-arranged or arrange at time' },
   { key: 'walk', icon: 'walk', title: 'Walk', sub: 'On foot between places' },
-  { key: 'cycle', icon: 'cycle', title: 'Cycle', sub: 'Bike between places' }
+  { key: 'cycle', icon: 'cycle', title: 'Cycle', sub: 'Bike between places' },
 ];
+
+function TravelModeButton({ show, mode }: { show: any; mode: TravelModePick }) {
+  return (
+    <button
+      type="button"
+      className="edit-section-btn add-travel-mode-btn"
+      onClick={() => call('addTravelMode', show.id, mode.key)}
+    >
+      <Icon name={mode.icon} size={16} />
+      <span>
+        <b>{mode.title}</b>
+        <small>{mode.sub}</small>
+      </span>
+    </button>
+  );
+}
+
+type MenuAnchor = { top: number; left: number; width: number };
+
+function AddTravelOtherDrop({ show }: { show: any }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const syncAnchor = useCallback(() => {
+    const btn = toggleRef.current;
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const gap = 6;
+    const menuH = menuRef.current?.offsetHeight || 280;
+    const below = r.bottom + gap;
+    const roomBelow = window.innerHeight - below;
+    const top = roomBelow >= Math.min(menuH, 200) || below <= r.top
+      ? below
+      : Math.max(8, r.top - gap - menuH);
+    setAnchor({ left: r.left, top, width: r.width });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setAnchor(null);
+      return;
+    }
+    syncAnchor();
+    const onMove = () => syncAnchor();
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);
+    const sheetBody = wrapRef.current?.closest('.sheet-body');
+    sheetBody?.addEventListener('scroll', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+      sheetBody?.removeEventListener('scroll', onMove);
+    };
+  }, [open, syncAnchor]);
+
+  useEffect(() => {
+    if (open) syncAnchor();
+  }, [open, syncAnchor]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (wrapRef.current?.contains(t)) return;
+      if (menuRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const pick = (key: string) => {
+    setOpen(false);
+    call('addTravelMode', show.id, key);
+    call('haptic');
+  };
+
+  const menu = open && anchor ? (
+    <div
+      ref={menuRef}
+      className="card flush add-travel-other-menu add-travel-other-menu--portal"
+      role="menu"
+      aria-label="Other travel"
+      style={{
+        position: 'fixed',
+        top: anchor.top,
+        left: anchor.left,
+        width: anchor.width,
+      }}
+    >
+      {TRAVEL_MODES_OTHER.map((m) => (
+        <button
+          type="button"
+          key={m.key}
+          role="menuitem"
+          className="add-travel-other-menu-row"
+          onClick={() => pick(m.key)}
+        >
+          <span className="add-travel-other-menu-ic" aria-hidden="true">
+            <Icon name={m.icon} size={16} />
+          </span>
+          <span className="add-travel-other-menu-txt">
+            <b>{m.title}</b>
+            <small>{m.sub}</small>
+          </span>
+        </button>
+      ))}
+    </div>
+  ) : null;
+
+  return (
+    <div ref={wrapRef} className={`add-travel-other-wrap add-travel-other-drop${open ? ' is-open' : ''}`}>
+      <button
+        ref={toggleRef}
+        type="button"
+        className="edit-section-btn add-travel-mode-btn add-travel-other-toggle"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => {
+          setOpen((v) => !v);
+          call('haptic');
+        }}
+      >
+        <Icon name="bag" size={16} />
+        <span>
+          <b>Other</b>
+          <small>Coach, ferry, walk, cycle</small>
+        </span>
+        <span className="add-travel-other-chev" aria-hidden="true">
+          <Icon name="chevDown" size={16} />
+        </span>
+      </button>
+      {typeof document !== 'undefined' && menu ? createPortal(menu, document.body) : null}
+    </div>
+  );
+}
 
 function legsOf(showId: any){
   return call('showLegs', showId) || [];
@@ -99,48 +251,65 @@ function JourneyCards({ legs }: Record<string, any>){
 
 export function AddTravelPicker({ show, inSheet }: Record<string, any>){
   return (
-    <div className="edit-section-grid" style={inSheet ? undefined : { marginBottom: 12 }}>
-      {TRAVEL_MODES.map((m: any) => (
-        <button
-          type="button"
-          key={m.key}
-          className="edit-section-btn"
-          onClick={() => call('addTravelMode', show.id, m.key)}
-        >
-          <Icon name={m.icon} size={16} />
-          <span>
-            <b>{m.title}</b>
-            <small>{m.sub}</small>
-          </span>
-        </button>
-      ))}
+    <div className="add-travel-picker">
+      <div
+        className="edit-section-grid add-travel-mode-grid"
+        style={inSheet ? undefined : { marginBottom: 0 }}
+      >
+        {TRAVEL_MODES_PRIMARY.map((m) => (
+          <TravelModeButton key={m.key} show={show} mode={m} />
+        ))}
+        <AddTravelOtherDrop show={show} />
+      </div>
     </div>
   );
 }
 
-function Flights({ show }: Record<string, any>){
+function flightCards(show: any){
   const legs = flightLegs(show);
   const manual = manualFlights(show);
-  const cards = chrono([
+  return chrono([
     ...legs.map((l: any) => ({ id: 'leg-' + l.id, _kind: 'leg', date: l.date, start: l.start, time: l.time, dep: l.dep, trueDate: l.trueDate, data: l })),
     ...manual.map((f: any) => ({ id: 'flt-' + f.id, _kind: 'flight', date: show.date, dep: f.dep, data: f }))
   ], show.date);
+}
+
+function travelCardHtml(show: any, card: any){
+  if(card._kind === 'flight') return call('flightLine', show.id, card.data);
+  if(card._kind === 'driver') return call('driverCard', show.id, card.data.d, card.data.idx);
+  return call('travelLegCard', card.data);
+}
+
+function buildAllTravelCards(show: any, typeSpecs: any[]){
+  const items: any[] = [
+    ...flightCards(show),
+    ...groundCards(show)
+  ];
+  typeSpecs.forEach((spec: any) => {
+    legsOfType(show, spec.key).forEach((l: any) => {
+      items.push({
+        id: 'leg-' + l.id,
+        _kind: 'leg',
+        date: l.date,
+        start: l.start,
+        time: l.time,
+        dep: l.dep,
+        trueDate: l.trueDate,
+        data: l
+      });
+    });
+  });
+  return chrono(items, show.date);
+}
+
+function FlightsContent({ show }: Record<string, any>){
+  const cards = flightCards(show);
   if(!cards.length) return null;
-  return (
-    <Subsection
-      id={`ss-${show.id}-flights`}
-      title="Flights"
-      addLabel="Add"
-      button4
-      onAdd={() => call('sheetFlight', show.id, '__new__')}
-    >
-      {cards.map((card: any) => (
-        <div className="card flush flight-card-wrap" key={card.id}>
-          <LegacyHtml html={card._kind === 'leg' ? call('travelLegCard', card.data) : call('flightLine', show.id, card.data)} />
-        </div>
-      ))}
-    </Subsection>
-  );
+  return cards.map((card: any) => (
+    <div className="card flush flight-card-wrap" key={card.id}>
+      <LegacyHtml html={card._kind === 'leg' ? call('travelLegCard', card.data) : call('flightLine', show.id, card.data)} />
+    </div>
+  ));
 }
 
 function Accommodation({ show, embedded }: Record<string, any>){
@@ -211,57 +380,52 @@ function Accommodation({ show, embedded }: Record<string, any>){
   );
 }
 
-function Transport({ show }: Record<string, any>){
+function groundCards(show: any){
   const legs = driverLegs(show);
   const drivers = call('showDrivers', show) || [];
   const ordered = call('orderedDrivers', show) || drivers.map((d: any, idx: any) => ({ d, idx }));
-  const cards = chrono([
+  return chrono([
     ...legs.map((l: any) => ({ id: 'leg-' + l.id, _kind: 'leg', date: l.date, start: l.start, time: l.time, dep: l.dep, trueDate: l.trueDate, data: l })),
     ...ordered.map((o: any) => ({ id: 'drv-' + (o.d.id || o.idx), _kind: 'driver', date: o.d.date, time: o.d.time, start: o.d.start, dep: o.d.dep, data: o }))
   ], show.date);
-  if(!cards.length) return null;
-
-  return (
-    <Subsection
-      id={`ss-${show.id}-driver`}
-      title="Ground transport"
-      addLabel="Add"
-      button4
-      onAdd={() => call('sheetDriver', show.id)}
-    >
-      {cards.map((card: any) => (
-        <div className="card flush flight-card-wrap" key={card.id}>
-          <LegacyHtml html={
-            card._kind === 'leg'
-              ? call('travelLegCard', card.data)
-              : call('driverCard', show.id, card.data.d, card.data.idx)
-          } />
-        </div>
-      ))}
-    </Subsection>
-  );
 }
 
-function TravelTypeSection({ show, spec }: Record<string, any>){
+function TransportContent({ show }: Record<string, any>){
+  const cards = groundCards(show);
+  if(!cards.length) return null;
+  return cards.map((card: any) => (
+    <div className="card flush flight-card-wrap" key={card.id}>
+      <LegacyHtml html={
+        card._kind === 'leg'
+          ? call('travelLegCard', card.data)
+          : call('driverCard', show.id, card.data.d, card.data.idx)
+      } />
+    </div>
+  ));
+}
+
+function TravelTypeContent({ show, spec }: Record<string, any>){
   const legs = legsOfType(show, spec.key);
   if(!legs.length) return null;
-  return (
-    <Subsection
-      id={`ss-${show.id}-${spec.key}`}
-      title={spec.title}
-      addLabel="Add"
-      onAdd={() => call('sheetTravelLeg', show.id, spec.mode)}
-    >
-      {legs.map((l: any) => (
-        <div className="card flush flight-card-wrap" key={l.id}>
-          <LegacyHtml html={call('travelLegCard', l)} />
-        </div>
-      ))}
-    </Subsection>
-  );
+  return legs.map((l: any) => (
+    <div className="card flush flight-card-wrap" key={l.id}>
+      <LegacyHtml html={call('travelLegCard', l)} />
+    </div>
+  ));
 }
 
+const TRAVEL_TAB_LABELS: Record<string, string> = {
+  flights: 'Flights',
+  ground: 'Ground',
+  train: 'Trains',
+  coach: 'Coach',
+  ferry: 'Ferry',
+  walk: 'Walk',
+  cycle: 'Cycle'
+};
+
 export function TravelLegsGroup({ show }: Record<string, any>){
+  const storeRev = useStoreRevision();
   const hasTravel = hasAnyTravel(show);
   const typeSpecs = (typeof window !== 'undefined' && window.TRAVEL_TYPE_SECTIONS) || [
     { key: 'train', title: 'Trains', mode: 'train' },
@@ -272,45 +436,104 @@ export function TravelLegsGroup({ show }: Record<string, any>){
   ];
   if(!hasTravel){
     return (
-      <>
+      <div className="show-travel-empty">
         <div className="block-title" style={{ margin: '2px 2px 8px' }}>Add travel</div>
         <AddTravelPicker show={show} />
-      </>
+      </div>
     );
   }
-  const drivers = call('showDrivers', show) || [];
   const when = (items: any) => {
     const ms = earliestJourneyMs(items, show.date);
     return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
   };
-  const sections = [
-    {
-      key: 'flights',
-      when: when([...flightLegs(show), ...manualFlights(show)]),
-      node: <Flights show={show} />
-    },
-    ...typeSpecs.map((spec: any) => ({
-      key: spec.key,
-      when: when(legsOfType(show, spec.key)),
-      node: <TravelTypeSection show={show} spec={spec} />
-    })),
-    {
-      key: 'ground',
-      when: when([...driverLegs(show), ...drivers]),
-      node: <Transport show={show} />
+  const tabs = useMemo(() => {
+    const drivers = call('showDrivers', show) || [];
+    const list: { key: string; label: string; when: number; content: any }[] = [];
+    if(flightCards(show).length){
+      list.push({
+        key: 'flights',
+        label: TRAVEL_TAB_LABELS.flights,
+        when: when([...flightLegs(show), ...manualFlights(show)]),
+        content: <FlightsContent show={show} />
+      });
     }
-  ].sort((a, b) => a.when - b.when);
+    typeSpecs.forEach((spec: any) => {
+      if(!legsOfType(show, spec.key).length) return;
+      list.push({
+        key: spec.key,
+        label: TRAVEL_TAB_LABELS[spec.key] || spec.title,
+        when: when(legsOfType(show, spec.key)),
+        content: <TravelTypeContent show={show} spec={spec} />
+      });
+    });
+    if(groundCards(show).length){
+      list.push({
+        key: 'ground',
+        label: TRAVEL_TAB_LABELS.ground,
+        when: when([...driverLegs(show), ...drivers]),
+        content: <TransportContent show={show} />
+      });
+    }
+    list.sort((a, b) => a.when - b.when);
+    return list;
+  }, [show, typeSpecs, storeRev]);
+
+  const [activeKey, setActiveKey] = useState('all');
+  useEffect(() => {
+    if(activeKey === 'all') return;
+    if(!tabs.some((t) => t.key === activeKey)) setActiveKey('all');
+  }, [tabs, activeKey]);
+
+  const allCards = useMemo(() => buildAllTravelCards(show, typeSpecs), [show, typeSpecs, storeRev]);
+
+  const active = activeKey === 'all' ? null : tabs.find((t) => t.key === activeKey);
+  if(!tabs.length) return null;
+
+  const panelContent = activeKey === 'all'
+    ? allCards.map((card: any) => (
+      <div className="card flush flight-card-wrap" key={card.id}>
+        <LegacyHtml html={travelCardHtml(show, card)} />
+      </div>
+    ))
+    : active?.content;
+
   return (
-    <>
-      {sections.map((s) => <Fragment key={s.key}>{s.node}</Fragment>)}
-      <button
-        type="button"
-        className="quiet-add quiet-add-text"
-        onClick={() => call('sheetAddTravel', show.id)}
-      >
-        Add travel
-      </button>
-    </>
+    <div className="show-travel-types">
+      <div className="show-travel-type-chips chips shows-filter-chips" role="tablist" aria-label="Travel type">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeKey === 'all'}
+          className={`chip cta-filter-chip${activeKey === 'all' ? ' on' : ''}`}
+          onClick={() => { setActiveKey('all'); call('haptic'); }}
+        >
+          All
+        </button>
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={activeKey === t.key}
+            className={`chip cta-filter-chip${activeKey === t.key ? ' on' : ''}`}
+            onClick={() => { setActiveKey(t.key); call('haptic'); }}
+          >
+            {t.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="chip cta-filter-chip show-travel-add-chip"
+          aria-label="Add travel"
+          onClick={() => { call('sheetAddTravel', show.id); call('haptic'); }}
+        >
+          <Icon name="plus" size={18} />
+        </button>
+      </div>
+      <div className="show-travel-type-panel show-subsection-body" role="tabpanel">
+        {panelContent}
+      </div>
+    </div>
   );
 }
 

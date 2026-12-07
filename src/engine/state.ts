@@ -263,6 +263,7 @@ const db = {
       const raw = localStorage.getItem(DB_KEY);
       if(!raw) return null;
       const state = JSON.parse(raw);
+      if(isAuthRequired() && (!authUser || state?._cacheUserId !== authUser.id)) return null;
       if(state){
         /* Never revive a stuck full-sync flag from disk — that made every
            later add rewrite the whole tour and mint duplicate rows. */
@@ -275,6 +276,10 @@ const db = {
     return null;
   },
   write(state){
+    if(isAuthRequired()){
+      if(!authUser || !state || state !== store) return;
+      state._cacheUserId = authUser.id;
+    }
     // Move image/PDF bytes to IndexedDB, and never write base64 data: URLs into
     // localStorage — a single photo can exceed the quota and abort the whole save.
     try{ if(typeof stashBlobs==='function') stashBlobs(state); }catch(e){}
@@ -909,15 +914,20 @@ function showGroup(id, title, iconHTML, summary, bodyHTML, defOpen?, extraClass?
     <div class="fold-body show-group-fold"><div class="show-group-body">${bodyHTML}</div></div>
   </section>`;
 }
-function showSubsection(id, title, addBtnHTML, bodyHTML, defOpen?, button4?){
+function showSubsection(id, title, addBtnHTML, bodyHTML, defOpen?, travelHead?){
   /* Subsections with content default open; empty ones stay closed until tapped. */
   const open = isOpen(id, defOpen === true);
   const chev = ICON.chevDown ? ICON.chevDown(16) : ICON.chevR(16);
-  return `<div class="show-subsection${button4?' is-btn4-head':''} ${open?'open':''}" id="fold-${id}">
-    <div class="show-subsection-head${button4?' btn secondary is-btn4':''}" onclick="toggleFold('${id}')" role="button" aria-expanded="${open?'true':'false'}">
-      <span>${esc(title)}</span>
+  const headClass = travelHead ? 'show-subsection-head show-subsection-head--travel' : 'show-subsection-head';
+  const titleClass = travelHead ? 'show-subsection-title' : '';
+  const addHtml = addBtnHTML && travelHead
+    ? addBtnHTML.replace(/class="add"/g, 'class="chip cta-filter-chip cal-view-whole-month-btn show-subsection-add-chip"')
+    : (addBtnHTML || '');
+  return `<div class="show-subsection ${open?'open':''}" id="fold-${id}">
+    <div class="${headClass}" onclick="toggleFold('${id}')" role="button" aria-expanded="${open?'true':'false'}">
+      <span${titleClass ? ` class="${titleClass}"` : ''}>${esc(title)}</span>
       <div class="show-subsection-actions" onclick="event.stopPropagation()">
-        ${addBtnHTML||''}
+        ${addHtml}
         <span class="fold-chev show-subsection-chev" onclick="event.stopPropagation();toggleFold('${id}')">${chev}</span>
       </div>
     </div>

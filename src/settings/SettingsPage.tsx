@@ -64,7 +64,6 @@ export default function SettingsPage(){
     || (devMode ? (call('getHardcodedOrgName', store?.organisationId) || '') : '')
     || '';
   const showOrg = devMode || (signedIn && !!(orgName || store?.organisationId));
-  const showSignOut = signedIn;
   const syncLabel = call('syncStatusLabel') || '';
   const themePref = call('getOperateThemePreference') || 'dark';
   const themeSub = call('operateThemeLabel', themePref) || 'Dark';
@@ -154,15 +153,13 @@ export default function SettingsPage(){
               onClick={() => call('sheetAccount')}
             />
           ) : null}
-          {showSignOut ? (
-            <SetRow
-              icon="x" iconBg="var(--card-2)" iconColor="var(--text-2)"
-              title="Sign out"
-              sub={authUser?.email || 'End this sign-in on this device'}
-              trail=""
-              onClick={() => call('signOut')}
-            />
-          ) : null}
+          {signedIn && (
+            <div className="set-row">
+              <button type="button" className="btn secondary" onClick={() => call('signOut')}>
+                Log out
+              </button>
+            </div>
+          )}
         </Section>
 
         <Section title="Appearance">

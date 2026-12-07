@@ -110,8 +110,8 @@ function showRowDetail(show: Record<string, any>){
 
 function ShowListDate({ date, col }: { date: string; col: string }){
   const MON = getMon() || [];
-  const d = parseDT ? parseDT(date) : null;
-  const label = fmtDate && date ? fmtDate(date) : date;
+  const d = parseDT(date);
+  const label = date ? fmtDate(date) : date;
   if(!d){
     return (
       <div className="ic show-date-ic" style={{ background: `${col}22`, color: col }}>—</div>

@@ -1,5 +1,5 @@
 /* Operate service worker — app-shell offline cache */
-const VERSION = 'operate-v323';
+const VERSION = 'operate-v326';
 const SHELL = [
   './',
   './index.html',

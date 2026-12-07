@@ -33,9 +33,9 @@ export function UploadBanner({ showId }: Record<string, any>){
   return null;
 }
 
-function ActTile({ icon, color, label, onClick }: Record<string, any>){
+function ActTile({ icon, color, label, onClick, className }: Record<string, any>){
   return (
-    <button type="button" className="show-qa-chip" onClick={onClick}>
+    <button type="button" className={`show-qa-chip${className ? ` ${className}` : ''}`} onClick={onClick}>
       <div className="ic" style={{ background: `${color}22`, color }}><Icon name={icon} size={16} /></div>
       <span>{label}</span>
     </button>
@@ -57,13 +57,12 @@ function ActFileTile({ icon, color, label, itemId }: Record<string, any>){
   );
 }
 
-export function QuickLinks({ show }: Record<string, any>){
+function showQuickContext(show: any){
   const store = getStore();
   const items = (store?.events || []).filter((x: any) => x.showId === show.id);
   const flights = items.filter((x: any) => x.kind === 'travel' && (x.icon || 'plane') === 'plane');
   const hotelItem = items.find((x: any) => x.kind === 'stay');
-  const drivers = items.filter((x: any) => x.kind === 'travel' && call('isDriverItem', x));
-
+  const driverLegItems = items.filter((x: any) => x.kind === 'travel' && call('isDriverItem', x));
   const safe = (name: any, ...args: any[]) => {
     try { return call(name, ...args); }
     catch(err){ console.error(name, err); return ''; }
@@ -71,14 +70,14 @@ export function QuickLinks({ show }: Record<string, any>){
   const venueQ = safe('venueMapQuery', show)
     || safe('formatVenueAddress', show)
     || [show.city, show.country].filter(Boolean).join(', ');
+  return { flights, hotelItem, driverLegItems, safe, venueQ };
+}
+
+export function QuickLinks({ show }: Record<string, any>){
+  const { flights, hotelItem, driverLegItems, safe, venueQ } = showQuickContext(show);
+  void venueQ;
 
   const tiles: any[] = [];
-  tiles.push(
-    <ActTile key="venue" icon="map" color="var(--blue)" label="Venue" onClick={() => call('openMaps', venueQ)} />
-  );
-  tiles.push(
-    <ActTile key="contacts" icon="users" color="var(--show-color, var(--accent-2))" label="Key contacts" onClick={() => call('sheetKeyContacts', show.id)} />
-  );
 
   if(flights.length){
     const withPass = flights.find((f: any) => f.passes && f.passes.length);
@@ -99,17 +98,6 @@ export function QuickLinks({ show }: Record<string, any>){
       : `${String(hotelItem?.place || hotelItem?.title || '').replace(/^hotel\s*[-–:]?\s*/i, '').trim()} ${show.city || ''}`.trim();
     tiles.push(
       <ActTile key="hotel" icon="bed" color="var(--orange)" label="Hotel" onClick={() => call('openMaps', q)} />
-    );
-  }
-
-  const drvPhone = show.driver && show.driver.phone;
-  if(drvPhone){
-    tiles.push(
-      <ActTile key="drv" icon="car" color="var(--green)" label="Driver" onClick={() => call('contactDriver', show.id)} />
-    );
-  } else if(drivers.length){
-    tiles.push(
-      <ActTile key="drv" icon="car" color="var(--green)" label="Driver" onClick={() => call('sheetDriver', show.id)} />
     );
   }
 

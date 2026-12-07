@@ -336,8 +336,9 @@ function stepPills(s) {
     }
     if (s.kind === 'travel') {
         const isFlight = (s.icon || 'plane') === 'plane';
+        const it = s.ref;
+        const ticketTravel = it && it.kind === 'travel' && (it.icon || 'plane') !== 'plane' && (it.icon || 'plane') !== 'car';
         if (isFlight) {
-            const it = s.ref;
             const has = it && it.passes && it.passes.length;
             if (mq)
                 pills.push(mapPill('Maps', 'Open in Maps'));
@@ -345,6 +346,15 @@ function stepPills(s) {
                 pills.push(`<div class="pill" onclick="event.stopPropagation();viewItemPass('${it.id}')"><div class="ic">${ICON.ticket(16)}</div><div class="tx"><b>Boarding pass</b><span>View</span></div></div>`);
             else
                 pills.push(`<label class="pill"><div class="ic">${ICON.ticket(16)}</div><div class="tx"><b>Boarding pass</b><span>Upload</span></div><input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadItemPass('${it.id}',this)"></label>`);
+        }
+        else if (ticketTravel) {
+            const has = it.passes && it.passes.length;
+            if (mq)
+                pills.push(mapPill('Maps', 'Open in Maps'));
+            if (has)
+                pills.push(`<div class="pill" onclick="event.stopPropagation();viewItemPass('${it.id}')"><div class="ic">${ICON.ticket(16)}</div><div class="tx"><b>Ticket</b><span>View</span></div></div>`);
+            else
+                pills.push(`<label class="pill"><div class="ic">${ICON.ticket(16)}</div><div class="tx"><b>Ticket</b><span>Upload</span></div><input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadItemPass('${it.id}',this)"></label>`);
         }
         else {
             const it = s.ref;
@@ -399,9 +409,17 @@ function tlActions(s) {
         btns.push(`<button class="tl-btn" onclick="event.stopPropagation();openMaps('${jsAttr(mq)}')">${ICON.map(15)}</button>`);
     const sh = stepShow(s);
     const isFlight = s.kind === 'travel' && (s.icon || 'plane') === 'plane';
+    const it = s.ref;
+    const ticketTravel = it && it.kind === 'travel' && (it.icon || 'plane') !== 'plane' && (it.icon || 'plane') !== 'car';
     if (isFlight) {
-        const it = s.ref;
         const has = it && it.passes && it.passes.length;
+        if (has)
+            btns.push(`<button class="tl-btn" onclick="event.stopPropagation();viewItemPass('${it.id}')">${ICON.ticket(15)}</button>`);
+        else
+            btns.push(`<label class="tl-btn">${ICON.ticket(15)}<input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadItemPass('${it.id}',this)"></label>`);
+    }
+    else if (ticketTravel) {
+        const has = it.passes && it.passes.length;
         if (has)
             btns.push(`<button class="tl-btn" onclick="event.stopPropagation();viewItemPass('${it.id}')">${ICON.ticket(15)}</button>`);
         else
@@ -455,13 +473,15 @@ function viewItemPass(itemId, passId) {
     toast('No pass', 'x');
 }
 function uploadItemPass(itemId, input) {
-    toast('Uploading pass…', 'ticket');
+    const it = store.events.find(x => x.id === itemId);
+    const ticketTravel = it && it.kind === 'travel' && (it.icon || 'plane') !== 'plane' && (it.icon || 'plane') !== 'car';
+    toast(ticketTravel ? 'Uploading ticket…' : 'Uploading pass…', 'ticket');
     readFile(input, att => {
         attachPassToLogisticsItem(itemId, att).then(ok => {
             if (ok)
-                toast('Boarding pass added', 'check');
+                toast(ticketTravel ? 'Ticket added' : 'Boarding pass added', 'check');
             else
-                toast('Could not attach pass', 'x');
+                toast(ticketTravel ? 'Could not attach ticket' : 'Could not attach pass', 'x');
         });
     });
 }

@@ -938,7 +938,7 @@ function loadDirtyHelpers() {
   vm.createContext(sandbox);
   vm.runInContext(readFileSync(join(root, 'js', 'db-v2-state.js'), 'utf8'), sandbox, { filename: 'db-v2-state.js' });
   vm.runInContext(readFileSync(join(root, 'js', 'db-v2-load.js'), 'utf8'), sandbox, { filename: 'db-v2-load.js' });
-  vm.runInContext('this.__x = { mergeDirty, mergePendingItineraries, v2MergeDirtyShow, v2ApplyCloudVenueFields };', sandbox);
+  vm.runInContext('this.__x = { mergeDirty, mergePendingItineraries, v2MergeDirtyShow, v2ApplyCloudVenueFields, v2KeepLocalShowFlights };', sandbox);
   return sandbox.__x;
 }
 
@@ -967,9 +967,74 @@ test('a cloud refresh keeps venue fields from the cloud and an in-progress itine
   assert.equal(merged.venue, 'New Room');
   assert.equal(merged.venueAddr, '1 High St');
   const pending = { id: 'it-1', scanFields: { venue: 'Shelter' }, imgs: [{ id: 'f' }] };
-  const kept = D.mergePendingItineraries([{ id: 'it-2', showId: 's1' }], [pending, { id: 'it-3', showId: 's9' }]);
-  assert.equal(kept[0].id, 'it-1');
-  assert.equal(kept.some((row) => row.id === 'it-3'), false);
+  const kept = D.mergePendingItineraries(
+    [{ id: 'it-2', showId: 's1' }, { id: 'it-4' }],
+    [pending, { id: 'it-2', showId: 'stale' }, { id: 'it-3', showId: 's9' }, { id: 'it-4' }],
+    new Set(['it-1', 'it-4']),
+    new Set(['it-4'])
+  );
+  assert.equal(kept.find((row) => row.id === 'it-1'), pending);
+  assert.equal(kept.find((row) => row.id === 'it-2').showId, 's1');
+  assert.equal(kept.some((row) => row.id === 'it-3' || row.id === 'it-4'), false);
+});
+
+test('a cloud refresh retains pending flight additions and honors local and remote deletes', () => {
+  const D = loadDirtyHelpers();
+  const local = [{ id: 'show', flights: [{ id: 'added' }, { id: 'removed-remotely' }, { id: 'removed-locally' }] }];
+  const cloud = [{ id: 'show', flights: [{ id: 'removed-locally' }] }];
+  D.v2KeepLocalShowFlights(local, cloud, new Set(['removed-locally']), new Set(), new Set(['added']));
+  assert.deepEqual(Array.from(cloud[0].flights, flight => flight.id), ['added']);
+});
+
+test('itinerary sync uploads and links attachments, retries errors, and removes stale links', async () => {
+  const orgId = 'org';
+  const id = '00000000-0000-0000-0000-000000000001';
+  const fileId = '00000000-0000-0000-0000-000000000002';
+  const staleId = '00000000-0000-0000-0000-000000000003';
+  let uploadFails = true;
+  const operations = [];
+  const sandbox = {
+    console, store: { v2: {} }, getAuthUser: async () => ({ id: 'user' }),
+    uploadFileDataUrl: async () => {
+      operations.push('upload');
+      if (uploadFails) throw new Error('offline');
+      return { path: 'org/original.pdf', mime: 'application/pdf' };
+    },
+  };
+  vm.createContext(sandbox);
+  for (const file of ['db-v2-state.js', 'db-v2-push.js']) {
+    vm.runInContext(readFileSync(join(root, 'js', file), 'utf8'), sandbox, { filename: file });
+  }
+  sandbox.v2UpsertFile = async (_sb, _org, attachment) => {
+    operations.push('file');
+    return attachment.id;
+  };
+  const sb = {
+    from(table) {
+      return {
+        upsert(row) {
+          operations.push([table, row]);
+          return { select: () => ({ single: async () => ({ data: row }) }) };
+        },
+        select() {
+          return { eq: () => ({ eq: async () => ({ data: [{ file_id: fileId }, { file_id: staleId }] }) }) };
+        },
+        delete() {
+          return { eq: () => ({ eq: () => ({ in: async (_key, ids) => { operations.push(['unlink', ids]); return {}; } }) }) };
+        },
+      };
+    },
+  };
+  const entries = [{ id, imgs: [{ id: fileId, name: 'original.pdf', data: 'data:application/pdf;base64,QQ==' }] }];
+  await assert.rejects(sandbox.pushItinerarySubmissions(sb, orgId, entries, []), /offline/);
+  assert.deepEqual(operations, ['upload']);
+  uploadFails = false;
+  await sandbox.pushItinerarySubmissions(sb, orgId, entries, []);
+  const submission = operations.find(item => item[0] === 'itinerary_submissions')[1];
+  assert.equal(submission.raw_scan_response.imgs[0]._storagePath, 'org/original.pdf');
+  assert.equal(submission.raw_scan_response.imgs[0].data, undefined);
+  assert.equal(operations.find(item => item[0] === 'itinerary_submission_files')[1][0].file_id, fileId);
+  assert.deepEqual(operations.find(item => item[0] === 'unlink')[1], [staleId]);
 });
 
 function fakeKey(role) {
@@ -986,3 +1051,49 @@ test('the browser config rejects a secret database key', () => {
 });
 
 
+
+test('password auth only persists a session when remember me is selected', () => {
+  const makeStorage = () => {
+    const data = new Map();
+    return {
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => data.set(key, value),
+      removeItem: key => data.delete(key),
+    };
+  };
+  const sandbox = { localStorage: makeStorage(), sessionStorage: makeStorage() };
+  vm.createContext(sandbox);
+  vm.runInContext(readFileSync(join(root, 'js', 'supabase.js'), 'utf8'), sandbox);
+  vm.runInContext(`
+    setRememberAuthSession(false);
+    authSessionStorage.setItem('test-session', 'temporary');
+  `, sandbox);
+  assert.equal(sandbox.localStorage.getItem('test-session'), null);
+  assert.equal(sandbox.sessionStorage.getItem('test-session'), 'temporary');
+  vm.runInContext(`
+    setRememberAuthSession(true);
+    authSessionStorage.setItem('test-session', 'remembered');
+  `, sandbox);
+  assert.equal(sandbox.localStorage.getItem('test-session'), 'remembered');
+  assert.equal(sandbox.sessionStorage.getItem('test-session'), null);
+  vm.runInContext("authSessionStorage.removeItem('test-session')", sandbox);
+  assert.equal(sandbox.localStorage.getItem('test-session'), null);
+});
+
+test('account signup preserves the workspace invite in email confirmation', async () => {
+  let signup;
+  const sandbox = {
+    window: {}, URL, URLSearchParams,
+    location: { origin: 'https://operate.test', pathname: '/', search: '?invite=example-invite' },
+    getAllowedEmail: () => '',
+    setRememberAuthSession: () => {},
+    getSupabase: () => ({
+      auth: { signUp: async options => { signup = options; return { data: { session: null } }; } }
+    }),
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(readFileSync(join(root, 'js', 'auth.js'), 'utf8'), sandbox);
+  const status = await sandbox.submitAccountAuth('signup', 'user@example.test', 'example-password', false);
+  assert.equal(signup.options.emailRedirectTo, 'https://operate.test/?invite=example-invite');
+  assert.match(status, /confirm your account/);
+});

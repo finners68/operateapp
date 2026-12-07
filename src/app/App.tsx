@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { HashRouter, Routes, Route, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { StoreProvider } from '../api/StoreProvider.jsx';
@@ -40,13 +40,42 @@ function LocationSync(){
   return null;
 }
 
+function readSavedScrollForPath(pathname: string){
+  try{
+    const ns = JSON.parse(localStorage.getItem('operate_nav') || 'null');
+    if(!ns || !ns.scrollY) return null;
+    const saved = String(ns.hash || '').replace(/^#/, '').trim();
+    const savedPath = saved ? (saved.startsWith('/') ? saved : '/' + saved) : '/';
+    const cur = pathname || '/';
+    return savedPath === cur ? ns.scrollY : null;
+  }catch(_){
+    return null;
+  }
+}
+
 function ViewOutlet(){
   const location = useLocation();
+  const prevPath = useRef<string | null>(null);
   useEffect(() => {
     const view = document.getElementById('view');
     if(view) view.classList.add('quiet-paint');
     const screen = document.getElementById('screen');
-    if(screen) screen.scrollTop = 0;
+    if(!screen) return;
+    const path = location.pathname || '/';
+    const firstPaint = prevPath.current === null;
+    const pathChanged = prevPath.current !== null && prevPath.current !== path;
+    prevPath.current = path;
+    if(pathChanged){
+      screen.scrollTop = 0;
+      return;
+    }
+    if(firstPaint){
+      const y = readSavedScrollForPath(path);
+      if(y != null){
+        screen.scrollTop = y;
+        requestAnimationFrame(() => { screen.scrollTop = y; });
+      }
+    }
   }, [location.pathname]);
   return <Outlet />;
 }

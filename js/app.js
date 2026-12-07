@@ -45,6 +45,9 @@ function boot() {
     else {
         seed();
     }
+    if (typeof window !== 'undefined' && typeof window.bootstrapHashFromNav === 'function') {
+        window.bootstrapHashFromNav();
+    }
     restoreNavState();
     if (store.tab === 'notes') {
         store.tab = 'ideas';
@@ -77,6 +80,7 @@ function boot() {
     initGestures();
     initKeyboard();
     initSidebar();
+    initScrollbarFade();
     // Refresh the home countdown only while it's actually on screen — never when
     // on another tab, in an overlay/sheet, or when the app is backgrounded.
     const canTick = () => store.tab === 'home' && !overlay && !sheetEl && !document.hidden;
@@ -95,6 +99,7 @@ function boot() {
     });
     window.addEventListener('pageshow', restoreForegroundSheets);
     window.addEventListener('pagehide', saveNavState);
+    window.addEventListener('beforeunload', saveNavState);
     if (typeof checkDueReminders === 'function') {
         checkDueReminders();
         setInterval(checkDueReminders, 60000);
@@ -579,6 +584,48 @@ function desktopSidebarOpen() {
         && matchMedia('(min-width:900px)').matches
         && !isSidebarHidden();
 }
+const SCROLLBAR_FADE_MS = 900;
+function scrollAreaOverflows(el) {
+    return el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+}
+function bindScrollbarFade(el) {
+    if (el.dataset.scrollbarFade)
+        return;
+    el.dataset.scrollbarFade = '1';
+    el.classList.add('scrollbars-auto');
+    let hideT;
+    const reveal = () => {
+        if (!scrollAreaOverflows(el))
+            return;
+        el.classList.add('is-scrollbar-visible');
+        if (hideT)
+            clearTimeout(hideT);
+        hideT = setTimeout(() => {
+            el.classList.remove('is-scrollbar-visible');
+            hideT = undefined;
+        }, SCROLLBAR_FADE_MS);
+    };
+    el.addEventListener('scroll', reveal, { passive: true });
+    el.addEventListener('wheel', reveal, { passive: true });
+    el.addEventListener('pointerenter', reveal);
+}
+function refreshScrollbarFadeBindings() {
+    if (typeof matchMedia !== 'function' || !matchMedia('(min-width:900px)').matches)
+        return;
+    const screen = document.getElementById('screen');
+    const nav = document.getElementById('nav');
+    if (screen)
+        bindScrollbarFade(screen);
+    if (nav)
+        bindScrollbarFade(nav);
+    document.querySelectorAll('.desktop-cal-agenda-col').forEach((node) => {
+        if (node instanceof HTMLElement)
+            bindScrollbarFade(node);
+    });
+}
+function initScrollbarFade() {
+    refreshScrollbarFadeBindings();
+}
 function initSidebar() {
     applySidebar();
     if (typeof document !== 'undefined' && !document.documentElement.dataset.sidebarDismissInit) {
@@ -752,7 +799,6 @@ function go(tab) {
         return;
     }
     haptic();
-    persist('user_preferences');
     saveNavState();
     render({ resetScroll: true, quiet: true });
     maybeCloseSidebarAfterNav();
@@ -861,6 +907,7 @@ function syncScreenChrome() {
     /* Any tab/detail sticky header that owns the top safe area: collapse the outer spacer. */
     const ownsTop = !!document.querySelector('#view .tab-page-sticky, #view .detail-top');
     screen.classList.toggle('flush-sticky-header', ownsTop);
+    refreshScrollbarFadeBindings();
 }
 /* Compare generated HTML to the live DOM without false mismatches from
    browser &amp; encoding, entrance-only classes, or ticking countdown text. */
@@ -1212,6 +1259,44 @@ function mountDateTimePicker(html) {
     requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('on')));
     return wrap;
 }
+function caretToEndIfAtStart(el) {
+    if (!el || el.readOnly || el.disabled)
+        return;
+    const len = String(el.value || '').length;
+    if (!len)
+        return;
+    requestAnimationFrame(() => {
+        if (document.activeElement !== el)
+            return;
+        try {
+            if (el.selectionStart === 0 && el.selectionEnd === 0) {
+                el.setSelectionRange(len, len);
+            }
+        }
+        catch (_) { }
+    });
+}
+function enhanceTextFieldCaret(root) {
+    if (!root)
+        return;
+    root.querySelectorAll('input.input:not(.dt-field):not([type=date]):not([type=time]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea.textarea, textarea.note-item-text').forEach(inp => {
+        if (inp.dataset.caretReady)
+            return;
+        inp.dataset.caretReady = '1';
+        inp.addEventListener('focus', () => caretToEndIfAtStart(inp));
+        const field = inp.closest('.field');
+        const lab = field && field.querySelector('label[for="' + inp.id + '"]');
+        if (lab && inp.id) {
+            lab.addEventListener('mousedown', (e) => {
+                if (e.button !== 0)
+                    return;
+                e.preventDefault();
+                inp.focus();
+                caretToEndIfAtStart(inp);
+            });
+        }
+    });
+}
 function enhanceDateTimeFields(root) {
     if (!root)
         return;
@@ -1243,6 +1328,7 @@ function enhanceDateTimeFields(root) {
             openInputPicker(inp.id);
         });
     });
+    enhanceTextFieldCaret(root);
 }
 function openDatePicker(inputId) {
     const input = document.getElementById(inputId);
@@ -1306,10 +1392,10 @@ function renderDatePickerBody() {
       <div class="dt-cal-grid">${cells}</div>
     </div>
     <div class="dt-quick">
-      <button type="button" class="chip ${selected === todayStr ? 'on' : ''}" onclick="dtPickDay('${todayStr}')">Today</button>
-      <button type="button" class="chip" onclick="dtJumpToday()">This month</button>
+      <button type="button" class="chip cta-filter-chip ${selected === todayStr ? 'on' : ''}" onclick="dtPickDay('${todayStr}')">Today</button>
+      <button type="button" class="chip cta-filter-chip" onclick="dtJumpToday()">This month</button>
     </div>
-    <button type="button" class="btn" style="margin-top:14px" onclick="dtConfirmDate()">Use date</button>
+    <button type="button" class="cta-solid dt-picker-use" onclick="dtConfirmDate()">Use date</button>
   `;
     if (dtPickerEl) {
         const panel = dtPickerEl.querySelector('.dt-picker-panel');
@@ -1359,15 +1445,32 @@ function dtPickDay(ds) {
     haptic();
     renderDatePickerBody();
 }
+/* React controlled inputs ignore plain .value= — use the native setter, then bubble input. */
+function dtSyncInputValue(input, value) {
+    if (!input)
+        return;
+    const v = value == null ? '' : String(value);
+    if (v)
+        input.dataset.dtPicked = v;
+    else
+        delete input.dataset.dtPicked;
+    const proto = input instanceof HTMLTextAreaElement
+        ? window.HTMLTextAreaElement.prototype
+        : window.HTMLInputElement.prototype;
+    const set = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (set)
+        set.call(input, v);
+    else
+        input.value = v;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}
 function dtConfirmDate() {
     if (!dtPickerState || dtPickerState.mode !== 'date')
         return;
     const input = document.getElementById(dtPickerState.inputId);
-    if (input && dtPickerState.selected) {
-        input.value = dtPickerState.selected;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    if (input && dtPickerState.selected)
+        dtSyncInputValue(input, dtPickerState.selected);
     haptic();
     closeDateTimePicker();
 }
@@ -1376,8 +1479,8 @@ function openTimePicker(inputId) {
     if (!input)
         return;
     haptic();
-    const raw = (input.value || '').trim();
-    let hh = 23, mm = 0;
+    const raw = (input.value || input.dataset.dtPicked || '').trim();
+    let hh = 12, mm = 0;
     if (/^\d{1,2}:\d{2}/.test(raw)) {
         const parts = raw.split(':');
         hh = Math.min(23, Math.max(0, parseInt(parts[0], 10) || 0));
@@ -1422,10 +1525,7 @@ function renderTimePickerBody() {
         <div class="dt-wheel-pad"></div>
       </div>
     </div>
-    <div class="dt-quick dt-quick-compact">
-      ${[['21:00', 21, 0], ['22:00', 22, 0], ['23:00', 23, 0], ['00:00', 0, 0]].map(([l, h, m]) => `<button type="button" class="dt-chip ${hh === h && mm === m ? 'on' : ''}" onclick="dtSetTime(${h},${m})">${l}</button>`).join('')}
-      ${allowClear ? `<button type="button" class="dt-chip muted" onclick="dtClearTime()">Clear</button>` : ''}
-    </div>
+    ${allowClear ? `<div class="dt-quick dt-quick-compact"><button type="button" class="dt-chip muted" onclick="dtClearTime()">Clear</button></div>` : ''}
   `;
     if (dtPickerEl) {
         const panel = dtPickerEl.querySelector('.dt-picker-panel');
@@ -1513,11 +1613,8 @@ function dtClearTime() {
     if (!dtPickerState || dtPickerState.mode !== 'time')
         return;
     const input = document.getElementById(dtPickerState.inputId);
-    if (input) {
-        input.value = '';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    if (input)
+        dtSyncInputValue(input, '');
     haptic();
     closeDateTimePicker();
 }
@@ -1525,11 +1622,8 @@ function dtConfirmTime() {
     if (!dtPickerState || dtPickerState.mode !== 'time')
         return;
     const input = document.getElementById(dtPickerState.inputId);
-    if (input) {
-        input.value = `${pad(dtPickerState.hh)}:${pad(dtPickerState.mm)}`;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    if (input)
+        dtSyncInputValue(input, `${pad(dtPickerState.hh)}:${pad(dtPickerState.mm)}`);
     haptic();
     closeDateTimePicker();
 }
@@ -1599,6 +1693,18 @@ function callNumber(num) { if (!num) {
     toast('No number saved', 'x');
     return;
 } window.location.href = 'tel:' + num.replace(/\s/g, ''); }
+function textNumber(num) {
+    if (!num) {
+        toast('No number saved', 'x');
+        return;
+    }
+    const n = String(num).replace(/[^\d+]/g, '');
+    if (!n) {
+        toast('No number saved', 'x');
+        return;
+    }
+    window.location.href = 'sms:' + n;
+}
 function whatsapp(num) { if (!num) {
     toast('No WhatsApp saved', 'x');
     return;
@@ -2173,8 +2279,7 @@ function submitItinerary(input, mode) {
         };
         store.itineraries = store.itineraries || [];
         store.itineraries.unshift(entry);
-        persist('user_preferences');
-        imgs.forEach(im => hostImg(im, 'itinerary', 'itinerary'));
+        persist('itinerary_submissions', entry.id);
         itineraryUploadMode = null;
         renderView();
         if (uploadMode === 'new') {
@@ -2402,9 +2507,18 @@ function makeItineraryFieldsFromResponse(text) {
 /* POST the uploaded file straight to Make. Basics + full use different webhooks. */
 async function postItineraryFileToMake(it, opts = {}) {
     const file = (it.imgs || []).find(im => im.kind === 'image') || (it.imgs || [])[0];
-    if (!file || !file.data)
+    if (!file || (!file.data && !file._storagePath))
         return { error: 'no_file' };
-    const blob = dataUrlToBlob(file.data);
+    let blob = dataUrlToBlob(file.data);
+    if (!blob && file._storagePath) {
+        try {
+            const url = await signedUrlForPath(file._storagePath);
+            const response = await fetch(url);
+            if (response.ok)
+                blob = await response.blob();
+        }
+        catch (_) { } /* The caller handles an unavailable file. */
+    }
     if (!blob)
         return { error: 'bad_file' };
     const orgId = resolveOperateOrgId();
@@ -2502,7 +2616,7 @@ async function sendItineraryToMake(id) {
         const scannedDate = normalizeScanDate(it.scanFields.date);
         if (scannedDate)
             it.date = scannedDate;
-        persist('user_preferences');
+        persist('itinerary_submissions', it.id);
         sheetItineraryReview(id);
         const keys = Object.keys(it.scanFields || {});
         toast(keys.length ? 'Check the show basics, then save' : 'File sent — fill basics and save', 'check');
@@ -2554,7 +2668,7 @@ async function sendExistingItineraryUpload(id) {
             it.date = scannedDate;
         it.fullUploadDone = false;
         it.decisionNotified = null;
-        persist('user_preferences');
+        persist('itinerary_submissions', it.id);
         sheetExistingItineraryReview(id);
         toast('Check these details look right', 'check');
     }
@@ -2697,7 +2811,8 @@ function notifyItineraryDecision(it, status, extra = {}) {
     if (extra.cloud_synced != null)
         form.append('cloud_synced', extra.cloud_synced ? 'true' : 'false');
     it.decisionNotified = status;
-    persist('user_preferences');
+    if (status !== 'cancelled')
+        persist('itinerary_submissions', it.id);
     const decisionUrl = existing ? MAKE_ITINERARY_EXISTING_DECISION_WEBHOOK_URL : MAKE_ITINERARY_DECISION_WEBHOOK_URL;
     fetch(decisionUrl, { method: 'POST', body: form, keepalive: true })
         .then(res => {
@@ -2753,8 +2868,9 @@ function discardItineraryReview(id) {
                 if (it)
                     notifyItineraryDecision(it, 'cancelled', { reason: 'discarded', show_id: it.showId || '' });
                 clearItineraryReviewGuards();
+                rememberGone('itinerary_submissions', id);
                 store.itineraries = (store.itineraries || []).filter(x => x.id !== id);
-                persist('user_preferences');
+                persist('itinerary_submissions', id);
                 closeSheet(true, { noReturn: true });
                 renderView();
                 toast('Upload discarded', 'trash');
@@ -2807,6 +2923,15 @@ async function openShowAttachment(showId, attId) {
         toast('That file is not on this show', 'x');
         return;
     }
+    return openSavedAttachment(att);
+}
+function openItineraryAttachment(id, fileId) {
+    const it = (store.itineraries || []).find(item => item.id === id);
+    const file = it?.imgs?.find(item => item.id === fileId);
+    if (file)
+        return openSavedAttachment(file);
+}
+async function openSavedAttachment(att) {
     try {
         if (typeof resolveAttachment === 'function')
             await resolveAttachment(att);
@@ -2894,7 +3019,7 @@ async function saveItineraryReview(id) {
     it.date = date;
     clearItineraryReviewGuards();
     persist('shows', showId);
-    persist('user_preferences');
+    persist('itinerary_submissions', it.id);
     closeSheet(true, { noReturn: true });
     renderView();
     openView('event', showId);
@@ -2964,7 +3089,7 @@ async function confirmExistingItineraryReview(id) {
             persist('shows', showId);
         notifyItineraryDecision(it, 'confirmed', { show_id: showId });
         it.fullUploadDone = true;
-        persist('user_preferences');
+        persist('itinerary_submissions', it.id);
         if (typeof currentOrgId !== 'undefined' && currentOrgId && typeof loadFromSupabase === 'function') {
             try {
                 await loadFromSupabase(currentOrgId);
@@ -3100,7 +3225,7 @@ async function markItineraryUploadComplete(showId, itineraryId, message) {
     const it = (store.itineraries || []).find(x => x.id === itineraryId || x.showId === showId);
     if (it) {
         it.fullUploadDone = true;
-        persist('user_preferences');
+        persist('itinerary_submissions', it.id);
     }
     if (typeof currentOrgId !== 'undefined' && currentOrgId && typeof loadFromSupabase === 'function') {
         try {
@@ -3355,7 +3480,7 @@ function saveItinerary(id) {
     it.time = rawVal('itn-time');
     it.showId = rawVal('itn-show');
     it.note = val('itn-note');
-    persist('user_preferences');
+    persist('itinerary_submissions', it.id);
     closeSheet();
     renderView();
     toast('Itinerary saved', 'check');
@@ -3366,8 +3491,7 @@ function addItineraryShots(id, input) {
         return;
     readFiles(input, imgs => { if (imgs.length) {
         it.imgs = (it.imgs || []).concat(imgs);
-        persist('user_preferences');
-        imgs.forEach(im => hostImg(im, 'itinerary', 'itinerary'));
+        persist('itinerary_submissions', it.id);
         openItineraryEntry(id);
     } });
 }
@@ -3506,7 +3630,7 @@ async function scanItinerary(id) {
         }
         const f = result.fields || {};
         it.scanFields = f;
-        persist('user_preferences');
+        persist('itinerary_submissions', it.id);
         if (!Object.keys(f).length) {
             toast('Nothing readable found', 'x');
             scanBtnReset();
@@ -3533,10 +3657,10 @@ async function scanItinerary(id) {
 }
 function delItinShot(id, imid) {
     const it = (store.itineraries || []).find(x => x.id === id);
-    if (it) {
-        it.imgs = (it.imgs || []).filter(im => im.id !== imid);
-    }
-    persist('user_preferences');
+    if (!it)
+        return;
+    it.imgs = (it.imgs || []).filter(im => im.id !== imid);
+    persist('itinerary_submissions', id);
     openItineraryEntry(id);
 }
 function delItinerary(id) {
@@ -3546,8 +3670,10 @@ function delItinerary(id) {
             notifyItineraryDecision(it, 'cancelled', { reason: 'deleted', show_id: it.showId || '' });
         if (itineraryReviewActiveId === id)
             itineraryReviewActiveId = null;
+        if (typeof rememberGone === 'function')
+            rememberGone('itinerary_submissions', id);
         store.itineraries = (store.itineraries || []).filter(x => x.id !== id);
-        persist('user_preferences');
+        persist('itinerary_submissions', id);
         closeSheet(true, { noReturn: true });
         renderView();
         toast('Deleted', 'trash');
@@ -3592,9 +3718,19 @@ function delItemPass(itemId, passId) {
         it.passes = it.passes.filter(p => p.id !== passId);
     else
         it.passes = [];
-    persist('shows', itemId);
+    if (it.kind === 'travel' || it.kind === 'stay' || it.kind === 'marker') {
+        const logScope = it.kind === 'stay' ? 'hotel_bookings' : (it.kind === 'marker' ? 'schedule_items' : 'journeys');
+        persist(logScope, it.id);
+        if (typeof pushLogisticsNow === 'function')
+            pushLogisticsNow(it.kind, it.id);
+    }
+    else {
+        persist('shows', itemId);
+    }
+    if (typeof notifyStore === 'function')
+        notifyStore();
     softRender();
-    toast('Boarding pass removed', 'trash');
+    toast('Removed', 'trash');
 }
 function removeHotel(eid) { const e = sel.event(eid); if (e) {
     e.hotel = null;
@@ -3677,7 +3813,7 @@ function viewSettings() {
       ${s.homeHeader ? `<div class="set-row tap" onclick="removeHomeHeader()"><div class="ic" style="background:var(--red-soft);color:var(--red)">${ICON.trash(17)}</div><div class="body"><b style="color:var(--red)">Remove header photo</b><span>Back to the plain header</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
       ${devMode ? '' : `<div class="set-row tap" onclick="sheetAccount()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.user(17)}</div><div class="body"><b>Account details</b><span>${accountSub}</span></div><div class="trail">${ICON.chevR(15)}</div></div>`}
       ${showOrg ? `<div class="set-row tap" onclick="sheetAccount()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.globe(17)}</div><div class="body"><b>Organisation</b><span>${esc(orgName || 'Current organisation')}</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
-      ${signedIn ? `<div class="set-row tap" onclick="signOut()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.x(17)}</div><div class="body"><b>Sign out</b><span>${esc(authUser.email || 'End this sign-in on this device')}</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
+      ${signedIn ? `<div class="set-row tap" onclick="signOut()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.x(17)}</div><div class="body"><b>Log out</b><span>${esc(authUser.email || 'End this sign-in on this device')}</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
     </div>
 
     <div class="set-title">Notifications</div>

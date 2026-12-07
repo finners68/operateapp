@@ -115,7 +115,12 @@
     cursor:pointer;
   }
   .operate-asn:not([data-rail]) .nav-brand-mark{cursor:default;}
-  .operate-asn-brand .nav-brand-mark img{width:100%;height:100%;object-fit:cover;}
+  .operate-asn-brand .nav-brand-mark img{
+    width:100%;
+    height:100%;
+    object-fit:contain;
+    padding:3px;
+  }
   .operate-asn-brand-collapse{
     width:var(--sidebar-rail-arrow, 20px);
     height:var(--sidebar-rail-arrow, 20px);
@@ -303,6 +308,17 @@
   }
 
   /* Closed: the words stay put and are uncovered by the moving edge. */
+  .operate-asn[data-rail] .operate-asn-brand{
+    justify-content:center;
+  }
+  .operate-asn[data-rail] .operate-asn-brand-slot{
+    flex:0;
+    width:0;
+    min-width:0;
+    overflow:hidden;
+    opacity:0;
+    pointer-events:none;
+  }
   .operate-asn[data-rail] .fd-asn-label,
   .operate-asn[data-rail] .fd-asn-meta,
   .operate-asn[data-rail] .fd-asn-chev,

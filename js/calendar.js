@@ -285,6 +285,7 @@ function isDriverItem(l) { return l && l.kind === 'travel' && ((l.icon || 'plane
 function itemButtons(l) {
     const emb = !!l.embedded; // synthesized from a show's embedded flight/hotel/driver — manage on the show page
     const isFlight = l.kind === 'travel' && (l.icon || 'plane') === 'plane';
+    const isTicketTravel = l.kind === 'travel' && (l.icon || 'plane') !== 'plane' && (l.icon || 'plane') !== 'car';
     const isDriver = isDriverItem(l);
     const b = [];
     if (isFlight && !emb) {
@@ -296,6 +297,16 @@ function itemButtons(l) {
         }
         else
             b.push(jbtnFile(ICON.ticket(15), 'Add boarding pass', l.id, 'pass'));
+    }
+    else if (isTicketTravel && !emb) {
+        const has = l.passes && l.passes.length;
+        if (has) {
+            b.push(jbtn(ICON.ticket(15), 'Ticket', `viewItemPass('${l.id}')`, 'pass'));
+            if (passEditable())
+                b.push(jbtn(ICON.trash(15), 'Remove', `delItemPass('${l.id}')`, 'danger'));
+        }
+        else
+            b.push(jbtnFile(ICON.ticket(15), 'Add ticket', l.id, 'pass'));
     }
     if (isDriver) {
         if (l.noGround) {
@@ -357,6 +368,7 @@ function journeyRow(l) {
     const col = logColor(l);
     const btns = itemButtons(l);
     const isFlight = l.kind === 'travel' && (l.icon || 'plane') === 'plane';
+    const hasTicketPasses = (l.kind === 'travel' && (l.icon || 'plane') !== 'plane' && (l.icon || 'plane') !== 'car') && l.passes && l.passes.length;
     return `<div class="jitem">
     <div class="jitem-top" onclick="openItem('${l.id}')">
       <div class="jic" style="background:${col}22;color:${col}">${(ICON[icon] || ICON.plane)(24)}</div>
@@ -365,7 +377,7 @@ function journeyRow(l) {
     </div>
     ${btns ? `<div class="jitem-actions">${btns}</div>` : ''}
     ${isFlight ? flightInfoWidget(l) : ''}
-    ${isFlight && l.passes && l.passes.length ? `<div class="jitem-passes"><div class="thumb-row">${l.passes.map(p => passThumb(l.id, p, passEditable() ? `delItemPass('${l.id}','${p.id}')` : null)).join('')}</div></div>` : ''}
+    ${(isFlight || hasTicketPasses) && l.passes && l.passes.length ? `<div class="jitem-passes"><div class="thumb-row">${l.passes.map(p => passThumb(l.id, p, passEditable() ? `delItemPass('${l.id}','${p.id}')` : null)).join('')}</div></div>` : ''}
   </div>`;
 }
 /* Journey grouped by day, chronological, each day collapsible */
@@ -542,6 +554,8 @@ function delItem(id) {
     if (typeof deleteLogisticsNow === 'function')
         deleteLogisticsNow(gone && gone.kind, id);
     persist(logScope, id);
+    if (typeof notifyStore === 'function')
+        notifyStore();
     closeSheet();
     renderView();
     toast('Deleted', 'trash');

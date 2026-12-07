@@ -37,7 +37,7 @@ function v2HomeHeaderPath(settingsSnap) {
     }
     return null;
 }
-function v2UserPreferenceColumns(settingsSnap, packingTemplateSnap, itinerariesSnap) {
+function v2UserPreferenceColumns(settingsSnap, packingTemplateSnap) {
     const sec = (settingsSnap && settingsSnap.security) || {};
     const pos = settingsSnap && settingsSnap.homeHeaderPos;
     const widgets = settingsSnap && settingsSnap.homeWidgets;
@@ -52,7 +52,6 @@ function v2UserPreferenceColumns(settingsSnap, packingTemplateSnap, itinerariesS
         home_header_pos_y: pos && Number.isFinite(Number(pos.y)) ? Number(pos.y) : null,
         artist_name: settingsSnap && settingsSnap.artistName ? String(settingsSnap.artistName) : null,
         packing_template: Array.isArray(packingTemplateSnap) ? packingTemplateSnap.map(item => String(item)) : [],
-        itinerary_inbox: Array.isArray(itinerariesSnap) ? itinerariesSnap : [],
         /* Dedicated columns above are the source of truth. Leave the old blob empty. */
         ui_preferences: {}
     };
@@ -427,13 +426,15 @@ async function v2UpsertFile(sb, orgId, att, storagePath, mime) {
         mime_type: mime || mimeFromPassKind(att.kind),
         uploaded_by_user_id: (await getAuthUser())?.id || null
     };
-    const { data: byPath } = await sb.from('files')
+    const { data: byPath, error: lookupError } = await sb.from('files')
         .select('id').eq('organisation_id', orgId).eq('storage_path', storagePath).maybeSingle();
+    v2Throw(lookupError, 'files lookup');
     if (byPath) {
         row.id = byPath.id;
         att.id = byPath.id;
-        const { data, error } = await sb.from('files').update(row).eq('id', byPath.id).select('id').single();
+        const { data, error } = await sb.from('files').update(row).eq('id', byPath.id).select('*').single();
         v2Throw(error, 'files update');
+        v2RepoPatchLocal('files', data);
         return data.id;
     }
     const upserted = await v2UpsertOneByLegacy(sb, 'files', orgId, row);
@@ -566,6 +567,144 @@ async function v2UpsertPk(sb, table, row, onConflict) {
     }
     return data;
 }
+function itineraryPayloadForDb(it) {
+    const copy = Object.assign({}, it || {});
+    copy.imgs = (it && it.imgs || []).map(im => ({
+        id: im && im.id || null,
+        name: im && im.name || '',
+        kind: im && im.kind || '',
+        mime: im && im.mime || null,
+        _storagePath: im && im._storagePath || null
+    }));
+    return copy;
+}
+async function deleteDirtyMissing(sb, orgId, dirty, table, localIds) {
+    const ids = dirtyIds(dirty, table);
+    const gone = goneEntries().filter(g => g.table === table && (!ids || ids.has(g.id))
+        && isUuid(g.id) && !localIds.has(g.id)).map(g => g.id);
+    if (!gone.length)
+        return;
+    const { error } = await sb.from(table).delete().eq('organisation_id', orgId).in('id', gone);
+    v2Throw(error, table + ' targeted delete');
+    if (store?.v2 && Array.isArray(store.v2[table])) {
+        const drop = new Set(gone);
+        store.v2[table] = store.v2[table].filter(r => r && !drop.has(r.id));
+    }
+    gone.forEach(id => { if (typeof forgetGone === 'function')
+        forgetGone(table, id); });
+}
+/* Legacy inbox IDs can predate UUIDs. A stable mapping keeps retries idempotent. */
+async function itinerarySubmissionId(orgId, id) {
+    if (isUuid(id))
+        return id;
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(orgId + ':itinerary:' + id));
+    const bytes = Array.from(new Uint8Array(hash).slice(0, 16), n => n.toString(16).padStart(2, '0')).join('');
+    return bytes.slice(0, 8) + '-' + bytes.slice(8, 12) + '-8' + bytes.slice(13, 16)
+        + '-8' + bytes.slice(17, 20) + '-' + bytes.slice(20);
+}
+async function removeSyncedLegacyItineraries(sb, orgId, ids) {
+    const prefs = store?.v2?.user_preferences;
+    const inbox = prefs?.itinerary_inbox;
+    if (!Array.isArray(inbox) || !inbox.some(it => it && ids.has(it.id)))
+        return;
+    const remaining = inbox.filter(it => !it || !ids.has(it.id));
+    const { data, error } = await sb.from('user_preferences').update({ itinerary_inbox: remaining })
+        .eq('organisation_id', orgId).eq('user_id', prefs.user_id)
+        .eq('itinerary_inbox', JSON.stringify(inbox)).select('itinerary_inbox').maybeSingle();
+    v2Throw(error, 'legacy itinerary inbox');
+    if (!data) {
+        const latest = await sb.from('user_preferences').select('itinerary_inbox')
+            .eq('organisation_id', orgId).eq('user_id', prefs.user_id).maybeSingle();
+        v2Throw(latest.error, 'legacy itinerary inbox');
+        prefs.itinerary_inbox = latest.data?.itinerary_inbox || null;
+        if (prefs.itinerary_inbox?.some(it => it && ids.has(it.id))) {
+            throw new Error('Itinerary inbox changed during sync; retrying');
+        }
+        return;
+    }
+    prefs.itinerary_inbox = data.itinerary_inbox;
+}
+async function pushItinerarySubmissions(sb, orgId, itineraries, deletedIds) {
+    const userId = (await getAuthUser())?.id || null;
+    const cache = store?.v2;
+    const syncedIds = new Set();
+    for (const it of itineraries) {
+        const existing = cache?.itinerary_submissions?.find(sub => (sub.raw_scan_response?.id || sub.id) === it.id);
+        const id = existing?.id || await itinerarySubmissionId(orgId, it.id);
+        const linked = [];
+        for (const im of (it.imgs || [])) {
+            if (!im)
+                continue;
+            if (!im._storagePath && typeof im.data === 'string' && !/^(data:|https?:|blob:)/.test(im.data)) {
+                im._storagePath = im.data;
+            }
+            if (!im._storagePath) {
+                if (!im.id || !isUuid(im.id))
+                    im.id = newUuid();
+                const data = im.data?.startsWith('data:') ? im.data : (im._idb ? await idbGet(im.id) : null);
+                if (!data)
+                    throw new Error('Itinerary attachment is unavailable: ' + (im.name || im.id));
+                const uploaded = await uploadFileDataUrl(data, 'itineraries', 'itinerary', im.id);
+                im._storagePath = uploaded.path;
+                im.mime = uploaded.mime;
+            }
+            const fileId = await v2UpsertFile(sb, orgId, im, im._storagePath, im.mime || null);
+            linked.push(fileId);
+        }
+        const row = {
+            id,
+            organisation_id: orgId,
+            submission_status: it.fullUploadDone ? 'processed' : (existing?.submission_status || 'pending'),
+            source_filename: it.imgs?.[0]?.name || it.source || null,
+            raw_scan_response: itineraryPayloadForDb(it)
+        };
+        if (!existing)
+            row.submitted_by_user_id = userId;
+        const { data: saved, error } = await sb.from('itinerary_submissions').upsert(row, { onConflict: 'id' }).select('*').single();
+        v2Throw(error, 'itinerary_submissions');
+        const links = [...new Set(linked)].map(fileId => ({
+            organisation_id: orgId,
+            itinerary_submission_id: id,
+            file_id: fileId
+        }));
+        if (links.length) {
+            const { error } = await sb.from('itinerary_submission_files').upsert(links, { onConflict: 'itinerary_submission_id,file_id' });
+            v2Throw(error, 'itinerary_submission_files');
+        }
+        const { data: priorLinks, error: linkReadError } = await sb.from('itinerary_submission_files').select('file_id')
+            .eq('organisation_id', orgId).eq('itinerary_submission_id', id);
+        v2Throw(linkReadError, 'itinerary_submission_files');
+        const stale = (priorLinks || []).map(link => link.file_id).filter(fileId => !linked.includes(fileId));
+        if (stale.length) {
+            const { error } = await sb.from('itinerary_submission_files').delete()
+                .eq('organisation_id', orgId).eq('itinerary_submission_id', id).in('file_id', stale);
+            v2Throw(error, 'itinerary_submission_files delete');
+        }
+        if (cache) {
+            cache.itinerary_submissions = (cache.itinerary_submissions || []).filter(sub => sub.id !== id).concat(saved);
+            cache.itinerary_submission_files = (cache.itinerary_submission_files || [])
+                .filter(link => link.itinerary_submission_id !== id).concat(links);
+        }
+        syncedIds.add(it.id);
+    }
+    if (deletedIds.length) {
+        const dropIds = await Promise.all(deletedIds.map(id => {
+            const existing = cache?.itinerary_submissions?.find(sub => sub.raw_scan_response?.id === id);
+            return existing?.id || itinerarySubmissionId(orgId, id);
+        }));
+        const { error } = await sb.from('itinerary_submissions').delete().eq('organisation_id', orgId).in('id', dropIds);
+        v2Throw(error, 'itinerary_submissions delete');
+        if (cache) {
+            cache.itinerary_submissions = (cache.itinerary_submissions || []).filter(sub => !dropIds.includes(sub.id));
+            cache.itinerary_submission_files = (cache.itinerary_submission_files || [])
+                .filter(link => !dropIds.includes(link.itinerary_submission_id));
+        }
+        deletedIds.forEach(id => syncedIds.add(id));
+    }
+    if (syncedIds.size)
+        await removeSyncedLegacyItineraries(sb, orgId, syncedIds);
+    deletedIds.forEach(id => forgetGone('itinerary_submissions', id));
+}
 async function pushToSupabaseV2(orgId, dirtyIn) {
     const sb = getSupabase();
     if (!sb || !orgId || !store)
@@ -604,8 +743,13 @@ async function pushToSupabaseV2(orgId, dirtyIn) {
     const settingsSnap = store.settings ? Object.assign({}, store.settings) : {};
     const packingTemplateSnap = (settingsSnap.packingTemplate || []).slice();
     const knownSnap = new Set(store._known || []);
-    const tabSnap = store.tab || 'home';
-    const itinerariesSnap = (store.itineraries || []).slice();
+    const itineraryDirty = dirtyIds(dirty, 'itinerary_submissions');
+    const itinerariesSnap = (store.itineraries || []).filter(it => it?.id)
+        .map(it => ({ ...it, imgs: (it.imgs || []).slice() }));
+    const itineraryDeletes = goneEntries().filter(g => g.table === 'itinerary_submissions').map(g => g.id);
+    const itineraryWrites = itinerariesSnap.filter(it => itineraryDirty?.has(it.id)
+        || (itineraryDirty == null && !store.v2?.itinerary_submissions?.some(sub => (sub.raw_scan_response?.id || sub.id) === it.id)
+            && !store.v2?.user_preferences?.itinerary_inbox?.some(legacy => legacy?.id === it.id)));
     const memberRole = (needInvoices || needShowNested || full) ? await v2GetMemberRole(sb, orgId) : 'owner';
     const canFinance = v2CanManageFinance(memberRole);
     const contactCache = new Map();
@@ -745,13 +889,14 @@ async function pushToSupabaseV2(orgId, dirtyIn) {
     if (needPrefs) {
         const prefsUserId = await resolvePrefsUserId(sb, orgId);
         if (prefsUserId) {
-            const { error } = await sb.from('user_preferences').upsert(Object.assign({
+            const { data, error } = await sb.from('user_preferences').upsert(Object.assign({
                 organisation_id: orgId,
                 user_id: prefsUserId,
-                last_open_tab: tabSnap,
                 appearance_mode: v2AppearanceMode(settingsSnap)
-            }, v2UserPreferenceColumns(settingsSnap, packingTemplateSnap, itinerariesSnap)), { onConflict: 'organisation_id,user_id' });
+            }, v2UserPreferenceColumns(settingsSnap, packingTemplateSnap)), { onConflict: 'organisation_id,user_id' }).select('*').single();
             v2Throw(error, 'user_preferences');
+            if (store?.v2)
+                store.v2.user_preferences = data;
         }
         else {
             delete dirty.user_preferences;
@@ -1606,8 +1751,6 @@ async function pushToSupabaseV2(orgId, dirtyIn) {
             }
         }
     }
-    // Itineraries live in user_preferences.itinerary_inbox (already written above).
-    // Avoid re-inserting itinerary_submissions on every push (duplicate rows).
     /* Targeted deletes for dirty show/tour ids removed locally. */
     if (needShows) {
         const showDirty = dirtyIds(dirty, 'shows');
@@ -1621,6 +1764,18 @@ async function pushToSupabaseV2(orgId, dirtyIn) {
             }
         }
     }
+    if (needLogistics) {
+        const localJourneyIds = new Set(logisticsAll.filter(l => l.kind === 'travel').map(l => l.id));
+        const localHotelIds = new Set(logisticsAll.filter(l => l.kind === 'stay').map(l => l.id));
+        const localMarkerIds = new Set(logisticsAll.filter(l => l.kind === 'marker').map(l => l.id));
+        showsAll.forEach(s => {
+            (s.flights || []).forEach(f => { if (f && f.id)
+                localJourneyIds.add(f.id); });
+        });
+        await deleteDirtyMissing(sb, orgId, dirty, 'journeys', localJourneyIds);
+        await deleteDirtyMissing(sb, orgId, dirty, 'hotel_bookings', localHotelIds);
+        await deleteDirtyMissing(sb, orgId, dirty, 'schedule_items', localMarkerIds);
+    }
     if (needTours) {
         const tourDirty = dirtyIds(dirty, 'tours');
         if (tourDirty) {
@@ -1633,6 +1788,9 @@ async function pushToSupabaseV2(orgId, dirtyIn) {
             }
         }
     }
+    if (itineraryWrites.length || itineraryDeletes.length) {
+        await pushItinerarySubmissions(sb, orgId, itineraryWrites, itineraryDeletes);
+    }
     if (full) {
         const localShowIds = new Set(showsAll.map(s => s.id));
         const localLogIds = new Set(logisticsAll.map(l => l.id));
@@ -1640,7 +1798,7 @@ async function pushToSupabaseV2(orgId, dirtyIn) {
         const localIdeaIds = new Set(ideasSnap.map(x => x.id));
         const localNoteFolderIds = new Set(noteFoldersSnap.map(x => x.id));
         const localNoteIds = new Set(notesSnap.map(x => x.id));
-        const localFileIds = new Set();
+        const localFileIds = new Set((store.v2?.itinerary_submission_files || []).map(link => link.file_id));
         showsAll.forEach(s => {
             (s.attachments || []).forEach(a => { if (a.id)
                 localFileIds.add(a.id); });

@@ -503,8 +503,6 @@ export function placeGridWidgetAtPointer(
   return unchanged ? items : next;
 }
 
-export function displayGridItem(item: HomeWidgetGridItem, cols: number): HomeWidgetGridItem;
-export function displayGridItem(item: HomeWidgetGridItem | null | undefined, cols: number): HomeWidgetGridItem | null | undefined;
 /** Snap stored grid items to canonical w/h/size for the widget’s preset (12-col storage). */
 export function reconcileGridItem(item: HomeWidgetGridItem): HomeWidgetGridItem {
   const size = normalizeWidgetSize(item.id, item.size, item.w, item.h);
@@ -533,6 +531,8 @@ export function displayGridLayout(
   );
 }
 
+export function displayGridItem(item: HomeWidgetGridItem, cols: number): HomeWidgetGridItem;
+export function displayGridItem(item: HomeWidgetGridItem | null | undefined, cols: number): HomeWidgetGridItem | null | undefined;
 export function displayGridItem(item: HomeWidgetGridItem | null | undefined, cols: number): HomeWidgetGridItem | null | undefined {
   if (!item) return item;
   const base = reconcileGridItem(item);

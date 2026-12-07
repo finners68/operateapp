@@ -12,7 +12,7 @@ Use these **names in chat and UI copy reviews** so we mean the same control ever
 | **Button 2** | Chip outline | `cta-outline` or `home-action` | Purple **ring**, clear inside; **fills solid purple on hover**. Home uploads, widgets. |
 | **Button 2 muted** | Chip outline muted | `cta-outline secondary` (+ `home-action` for Home sizing) | Purple ring; body-colour label; no fill on hover. |
 | **Button 3** | Filter chip | `chip cta-filter-chip` | Grey idle; purple border on hover; `.on` = purple ring + white label (dark), **black** label (light). |
-| **Button 4** | Sheet secondary bar | `btn secondary` or `.show-subsection-head.is-btn4` | `var(--card-2)` fill, `1px` `var(--stroke)` border, **body text** colour, no purple glow. Full-width bar in sheets (e.g. **+ Add flight**). On show pages, **Flights** / **Ground transport** subsection headers use `.show-subsection-head.is-btn4` (same look, with Add + chevron inside). Slight brighten on hover. Not the purple **Save** footer (`btn`). |
+| **Button 4** | Sheet secondary bar | `btn secondary` | `var(--card-2)` fill, `1px` `var(--stroke)` border, **body text** colour, no purple glow. Full-width in sheets (e.g. **+ Add flight**, Add person). Slight brighten on hover. Not the purple **Save** footer (`btn`). |
 | — | Sheet primary | `btn` | **Legacy** full-width purple bar at bottom of sheets (“Save”). Plain fill + brightness hover — not Button 1. |
 | — | CTA gradient | `btn cta` | Purple gradient into card. Page headers. |
 | — | CTA secondary | `btn cta-secondary` | Softer gradient wash. |
@@ -26,13 +26,20 @@ Use these **names in chat and UI copy reviews** so we mean the same control ever
 - **Home Create:** `home-action cta-solid` (**Button 1**) inside `.home-create`.
 - **Home uploads:** `home-action cta-outline` (**Button 2**).
 - **Sheet add row:** `btn secondary` (**Button 4**) with a leading `+` icon — e.g. flight list **Add flight**.
-- **Travel subsection header:** `show-subsection-head is-btn4` (**Button 4**) — **Flights**, **Ground transport**.
+- **Show travel types:** horizontal **Button 3** chips — **All**, then one chip per type with journeys, then a **+** chip (opens add-travel picker); active filter chip `.on`.
 - Do not stack `cta-outline` and `cta-solid` on one control.
 
 ### Tokens (buttons)
 
 - Purple fill / ring: `var(--accent)`, Button 1 hover: `color-mix(in srgb, var(--accent) 78%, #fff)`.
 - CTA gradient: `--cta-gradient-bg`, hover `--cta-gradient-bg-hover` (see `:root` in `styles.css`).
+- Travel subsection headers (Flights, Ground transport, Trains, …): flat chip surface like `.show-qa-chip` (hover matches too). All journey cards (flight, ground, train, coach, …) use the purple CTA header bar (`.flight-card-flight`).
+
+## Show detail (desktop ≥900px)
+
+- **Show hero** (`.show-hero`): event title and facts. Boarding / hotel stay in `.show-qa-strip` below when present.
+- Below hero and quick links: **section nav** (`.show-section-nav`, ~46px tall): flat tabs, `border-bottom` divider; active tab = `var(--accent)` icon + label + **sliding 1px** `.show-section-nav-ind` underline (no pill fill). First tab **Show overview** → `DayOverview` + **Show timeline** heading. **Phone** keeps accordion (nav hidden).
+- Only the **open** section panel is shown on desktop (accordion heads hidden).
 
 ## Typography & colour
 

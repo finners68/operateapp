@@ -207,18 +207,35 @@ export function getShowsListRenderSnapshot(){
   return value;
 }
 
+function showTravelFingerprint(showId: string){
+  const st = getStore();
+  if(!st || !Array.isArray((st as any).events)) return '';
+  const events = (st as any).events as any[];
+  const show = events.find(e => e && String(e.id) === showId);
+  const flightIds = show && Array.isArray(show.flights)
+    ? show.flights.map((f: any) => f && f.id).filter(Boolean).join(',')
+    : '';
+  const driverN = show && Array.isArray(show.drivers) ? show.drivers.length : 0;
+  const legIds = events
+    .filter(e => e && String(e.showId) === showId && (e.kind === 'travel' || e.kind === 'stay'))
+    .map(e => e.id)
+    .join(',');
+  return flightIds + '|' + driverN + '|' + legIds;
+}
+
 export function getShowDetailSnapshot(showId: any){
   /* Do not walk or copy the show here. Photos, passes and odd field types
-     were blowing up the page the moment a show opened from Home. */
+     were blowing up the page the moment a show opened from Home.
+     The travel fingerprint is only ids, so a deleted journey refreshes the page. */
   if(typeof window === 'undefined') return '';
   const id = String(showId || '');
   const seq = storeSeq();
-  const st = getStore();
   const active = (typeof call === 'function' && call('currentRun')?.key) || '';
+  const travel = showTravelFingerprint(id);
   const hit = showDetailSnaps.get(id);
-  if(hit && hit.seq === seq && hit.active === active) return hit.value;
-  const value = id + '\0' + seq + '\0' + active;
-  showDetailSnaps.set(id, { seq, active, value });
+  if(hit && hit.seq === seq && hit.active === active && hit.travel === travel) return hit.value;
+  const value = id + '\0' + seq + '\0' + active + '\0' + travel;
+  showDetailSnaps.set(id, { seq, active, travel, value });
   return value;
 }
 

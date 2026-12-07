@@ -197,6 +197,30 @@ function dirtyIds(dirty, table) {
         return d;
     return new Set();
 }
+/* Ids the user deleted. A cloud reload must not put these rows back on screen. */
+function rememberGone(table, id) {
+    if (!store || !table || !id)
+        return;
+    if (!Array.isArray(store._gone))
+        store._gone = [];
+    if (store._gone.some(g => g && g.table === table && g.id === id))
+        return;
+    store._gone.push({ table, id });
+}
+function goneEntries() {
+    return (store && Array.isArray(store._gone)) ? store._gone.filter(g => g && g.id && g.table) : [];
+}
+function goneIdSet() {
+    return new Set(goneEntries().map(g => g.id));
+}
+function forgetGone(table, id) {
+    if (!store || !Array.isArray(store._gone))
+        return;
+    store._gone = store._gone.filter(g => !(g && g.table === table && g.id === id));
+}
+function copyGoneList(list) {
+    return (Array.isArray(list) ? list : []).filter(g => g && g.id && g.table).map(g => ({ table: g.table, id: g.id }));
+}
 function cloneDirty(dirty) {
     const out = Object.create(null);
     if (!dirty)

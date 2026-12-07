@@ -7,6 +7,10 @@ import {
 import { notifyStore, call } from '../api/operate.js';
 import * as navApi from '../app/nav.js';
 
+if(typeof window !== 'undefined'){
+  window.bootstrapHashFromNav = navApi.bootstrapHashFromNav;
+}
+
 function paint(root: any, node: any){
   flushSync(() => { root.render(node); });
 }

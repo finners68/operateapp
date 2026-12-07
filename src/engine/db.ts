@@ -63,11 +63,16 @@ function storeSnapshot(){
     add(e.id); add(e.date); add(e.start); add(e.end); add(e.setTime); add(e.endTime);
     add(e.title); add(e.venue); add(e.venueAddr); add(e.venueAddr2); add(e.venueRegion); add(e.venuePostcode); add(e.city); add(e.info); add(e.from); add(e.to);
     add(e.setDone?1:0); add(e.done?1:0); add(e.notes);
+    (e.advance?.schedule || []).forEach(row => { add(row.id); add(row.time); add(row.label); });
     if(e.promoter){ add(e.promoter.name); add(e.promoter.phone); add(e.promoter.whatsapp); }
     (e.contacts||[]).forEach(c=>{ add(c.id); add(c.name); add(c.role); add(c.phone); add(c.whatsapp); });
     (e.drivers||[]).forEach(d=>{ add(d.journey); add(d.time); add(d.phone); add(d.name); add(d.noGround?1:0); });
     (e.flights||[]).forEach(f=>{ add(f.id); add(f.from); add(f.to); add(f.dep); add(f.code); });
     if(e.hotel){ add(e.hotel.name); add(e.hotel.postcode); add(e.hotel.address); }
+  });
+  (store.itineraries || []).forEach(it => {
+    add(it.id); add(it.date); add(it.time); add(it.showId); add(it.note); add(it.fullUploadDone);
+    (it.imgs || []).forEach(file => { add(file.id); add(file.name); add(file._storagePath); });
   });
   (store.ideas||[]).forEach(x=>{ add(x.id); add(x.title); add(x.done?1:0); });
   (store.notes||[]).forEach(x=>{ add(x.id); add(x.updated); add(x.body); });
@@ -282,6 +287,7 @@ async function attachPassToLogisticsItem(itemId, att){
   } else {
     persist('shows', scopeId);
   }
+  if(typeof notifyStore === 'function') notifyStore();
   renderView();
   return true;
 }
@@ -980,24 +986,14 @@ async function pushInvoiceNow(invoiceId){
   db.write(store);
   return flushDirtyNow();
 }
-async function deleteLogisticsNow(kind, id){
+function deleteLogisticsNow(kind, id){
   if(!id || !store) return;
   const table = kind === 'stay' ? 'hotel_bookings'
     : kind === 'marker' ? 'schedule_items'
     : 'journeys';
-  if(store.v2 && Array.isArray(store.v2[table])){
-    store.v2[table] = store.v2[table].filter(r => r && r.id !== id);
-  }
-  if(typeof syncActive !== 'function' || !syncActive()) return;
-  const sb = typeof getSupabase === 'function' ? getSupabase() : null;
-  const orgId = typeof currentOrgId !== 'undefined' ? currentOrgId : null;
-  if(!sb || !orgId) return;
-  if(typeof isUuid === 'function' && !isUuid(id)) return;
-  try{
-    const { error } = await sb.from(table).delete().eq('organisation_id', orgId).eq('id', id);
-    if(error) console.warn('delete logistics', table, error);
-  }catch(err){
-    console.warn('delete logistics', err);
+  rememberGone(table, id);
+  if(Array.isArray(store.v2?.[table])){
+    store.v2[table] = store.v2[table].filter(row => row && row.id !== id);
   }
 }
 async function pushLogisticsNow(kind, id){
@@ -1076,7 +1072,8 @@ async function pushToSupabase(orgId){
       || code === '23503' || code === '23505' || code === 409 || code === '409';
     /* Poisoned dirty (cross-org IDs / bad FKs) retries forever. Drop it and
        reload this org from cloud so sync can recover. */
-    if(poisoned && typeof clearDirty === 'function'){
+    const hasItineraryChanges = isTableDirty(store?._dirty, 'itinerary_submissions');
+    if(poisoned && !hasItineraryChanges && !goneEntries().length && typeof clearDirty === 'function'){
       clearDirty();
       if(typeof syncDirty !== 'undefined') syncDirty = false;
       try{
@@ -1172,6 +1169,10 @@ async function bootstrapRemoteData(){
     markMigrated(orgId);
     if(isDevHardwireMode()) toast('Uploaded local tour to cloud', 'check');
   } else {
+    if(isAuthRequired() && localMatchesOrg){
+      store = local;
+      await rehydrateBlobs(store);
+    }
     await loadFromSupabase(orgId);
     markMigrated(orgId);
   }

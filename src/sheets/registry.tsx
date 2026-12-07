@@ -3,7 +3,7 @@ import { ConfirmSheetBody, HoldConfirmSheetBody, PromptSheetBody } from './commo
 import {
   ShowEventSheet, ShowAddTravelSheet, ShowTravelLegSheet, ShowHotelSheet, ShowFlightsListSheet, ShowContactsListSheet, ShowFlightSheet,
   ShowFlightPassengersSheet,
-  ShowContactDriverSheet, ShowTransportListSheet, ShowContactLiaisonSheet,
+  ShowContactDriverSheet, ShowTransportListSheet, ShowContactLiaisonSheet, ShowContactReachSheet,
   ShowReminderSheet, ShowFlightInfoSheet, ShowTransportSheet, ShowVenueSheet,
   ShowArtistLiaisonSheet, ShowDayDetailsSheet, ShowContactSheet,
   ShowChecklistSheet, ShowTimelineSheet, ShowTimelineStepSheet,
@@ -48,6 +48,7 @@ export const SHEET_KINDS = Object.freeze({
   'show.transportList': ShowTransportListSheet,
   'show.transport': ShowTransportSheet,
   'show.liaison': ShowContactLiaisonSheet,
+  'show.contactReach': ShowContactReachSheet,
   'show.reminder': ShowReminderSheet,
   'show.flightInfo': ShowFlightInfoSheet,
   'show.venue': ShowVenueSheet,

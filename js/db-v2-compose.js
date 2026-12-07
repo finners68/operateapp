@@ -69,30 +69,25 @@ function v2ContactView(c) {
         company: ''
     };
 }
-function homeHeaderPosFromPrefs(prefs, ui) {
+function homeHeaderPosFromPrefs(prefs) {
     const x = prefs && prefs.home_header_pos_x;
     const y = prefs && prefs.home_header_pos_y;
     if (x != null && y != null && Number.isFinite(Number(x)) && Number.isFinite(Number(y))) {
         return { x: Number(x), y: Number(y) };
     }
-    const p = ui && ui.homeHeaderPos;
-    if (p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))) {
-        return { x: Number(p.x), y: Number(p.y) };
-    }
     return null;
 }
-function homeWidgetsFromPrefs(prefs, ui) {
+function homeWidgetsFromPrefs(prefs) {
     const hasCols = prefs && prefs.home_widget_cols != null;
     const hasLayout = prefs && Array.isArray(prefs.home_widget_layout);
     const hasGrid = prefs && Array.isArray(prefs.home_widget_grid);
-    if (hasCols || hasLayout || hasGrid) {
-        return {
-            cols: Number(prefs.home_widget_cols) > 0 ? Number(prefs.home_widget_cols) : 12,
-            layout: hasLayout ? prefs.home_widget_layout.map(String) : [],
-            grid: hasGrid ? prefs.home_widget_grid : []
-        };
-    }
-    return ui && ui.homeWidgets;
+    if (!(hasCols || hasLayout || hasGrid))
+        return null;
+    return {
+        cols: Number(prefs.home_widget_cols) > 0 ? Number(prefs.home_widget_cols) : 12,
+        layout: hasLayout ? prefs.home_widget_layout.map(String) : [],
+        grid: hasGrid ? prefs.home_widget_grid : []
+    };
 }
 function homeHeaderPosFromFile(file) {
     if (!file || !file.file_description)
@@ -737,16 +732,14 @@ async function composeViewFromV2(v2, opts) {
     const fx = {};
     (v2.organisation_exchange_rates || []).forEach(r => { fx[r.currency_code] = Number(r.rate_to_base); });
     const prefsRow = v2.user_preferences || {};
-    const uiPrefs = prefsRow.ui_preferences || {};
     const headerFile = orgSettings?.home_header_file_id
         ? (v2.files || []).find(f => f && f.id === orgSettings.home_header_file_id && !f.deleted_at)
         : null;
-    const headerPos = homeHeaderPosFromFile(headerFile) || homeHeaderPosFromPrefs(prefsRow, uiPrefs);
-    const headerPath = prefsRow.home_header_path || uiPrefs.homeHeaderPath || null;
+    const headerPos = homeHeaderPosFromFile(headerFile) || homeHeaderPosFromPrefs(prefsRow);
+    const headerPath = prefsRow.home_header_path || null;
     const billing = v2.organisation_billing_profiles;
-    const secJson = uiPrefs.security || {};
     const settings = {
-        artistName: (v2.artists || []).find(a => a.is_default)?.display_name || prefsRow.artist_name || uiPrefs.artistName || 'You',
+        artistName: (v2.artists || []).find(a => a.is_default)?.display_name || prefsRow.artist_name || 'You',
         baseCurrency: orgSettings?.base_currency_code || 'GBP',
         homeAirport: orgSettings?.home_airport_iata || 'AMS',
         accountType: V2_ACCT_TO_STORE[orgSettings?.account_type] || orgSettings?.account_type || 'dj',
@@ -774,10 +767,10 @@ async function composeViewFromV2(v2, opts) {
         } : {},
         packingTemplate: [],
         security: {
-            enabled: prefsRow.security_enabled != null ? !!prefsRow.security_enabled : !!secJson.enabled,
-            pin: prefsRow.security_pin != null ? prefsRow.security_pin : (secJson.pin || ''),
-            scope: prefsRow.security_scope || secJson.scope || 'finance',
-            biometric: prefsRow.security_biometric != null ? !!prefsRow.security_biometric : !!secJson.biometric
+            enabled: !!prefsRow.security_enabled,
+            pin: prefsRow.security_pin || '',
+            scope: prefsRow.security_scope || 'finance',
+            biometric: !!prefsRow.security_biometric
         },
         homeHeader: headerFile?.storage_path || headerPath,
         _homeHeaderPath: headerFile?.storage_path || headerPath,
@@ -792,10 +785,7 @@ async function composeViewFromV2(v2, opts) {
     if (prefsRow.usb_reminder_enabled === false || prefsRow.usb_reminder_enabled === true) {
         settings.usbReminder = prefsRow.usb_reminder_enabled !== false;
     }
-    else if (uiPrefs.usbReminder === false || uiPrefs.usbReminder === true) {
-        settings.usbReminder = uiPrefs.usbReminder !== false;
-    }
-    const hw = homeWidgetsFromPrefs(prefsRow, uiPrefs);
+    const hw = homeWidgetsFromPrefs(prefsRow);
     if (hw && typeof hw === 'object') {
         let next = {
             cols: Number(hw.cols) > 0 ? Number(hw.cols) : 12,
@@ -815,9 +805,6 @@ async function composeViewFromV2(v2, opts) {
     }
     else if (Array.isArray(prefsRow.packing_template)) {
         settings.packingTemplate = prefsRow.packing_template;
-    }
-    else if (uiPrefs.packingTemplate) {
-        settings.packingTemplate = uiPrefs.packingTemplate;
     }
     const orgContacts = (v2.contacts || []).map(c => Object.assign(v2ContactView(c), { role: 'Promoter' }));
     const linesByInv = {};
@@ -846,23 +833,11 @@ async function composeViewFromV2(v2, opts) {
         (subFilesBySub[sf.itinerary_submission_id] = subFilesBySub[sf.itinerary_submission_id] || []).push(sf);
     });
     const storeItineraries = [];
-    const itineraryInbox = Array.isArray(prefsRow.itinerary_inbox)
-        ? prefsRow.itinerary_inbox
-        : (Array.isArray(uiPrefs.itineraries) ? uiPrefs.itineraries : []);
-    if (itineraryInbox.length) {
-        for (const it of itineraryInbox) {
-            const imgs = [];
-            for (const im of (it.imgs || [])) {
-                const copy = Object.assign({}, im);
-                if (typeof resolveAttachment === 'function')
-                    await resolveAttachment(copy);
-                imgs.push(copy);
-            }
-            storeItineraries.push(Object.assign({}, it, { imgs }));
-        }
-    }
+    const goneItineraryIds = opts?.goneIds || (typeof goneIdSet === 'function' ? goneIdSet() : new Set());
     for (const sub of (v2.itinerary_submissions || [])) {
-        const payload = sub.raw_scan_response || {};
+        const payload = (sub.raw_scan_response && typeof sub.raw_scan_response === 'object') ? sub.raw_scan_response : {};
+        if (goneItineraryIds.has(sub.id) || (payload.id && goneItineraryIds.has(payload.id)))
+            continue;
         const imgs = [];
         for (const sf of (subFilesBySub[sub.id] || [])) {
             const f = fileById[sf.file_id];
@@ -872,6 +847,7 @@ async function composeViewFromV2(v2, opts) {
                 id: f.id,
                 name: f.file_title || f.original_filename || '',
                 kind: mimeToKind(f.mime_type),
+                mime: f.mime_type,
                 _storagePath: f.storage_path,
                 data: f.storage_path
             };
@@ -879,16 +855,45 @@ async function composeViewFromV2(v2, opts) {
                 await resolveAttachment(im);
             imgs.push(im);
         }
-        const entry = {
+        const fromPayload = Array.isArray(payload.imgs) ? payload.imgs : [];
+        const mergedImgs = [];
+        for (const descriptor of fromPayload) {
+            if (!descriptor)
+                continue;
+            const linked = imgs.find(im => im.id === descriptor.id);
+            const im = linked || { ...descriptor };
+            if (!linked && typeof resolveAttachment === 'function')
+                await resolveAttachment(im);
+            mergedImgs.push(im);
+        }
+        for (const im of imgs) {
+            if (!mergedImgs.some(existing => existing.id === im.id))
+                mergedImgs.push(im);
+        }
+        const entry = Object.assign({}, payload, {
             id: payload.id || sub.id,
             date: payload.date || '',
             showId: payload.showId || payload.show_id || null,
             note: payload.note || '',
             created: payload.created || (sub.created_at ? new Date(sub.created_at).getTime() : null),
-            imgs: typeof mergePassesById === 'function' ? mergePassesById(imgs, []) : imgs
-        };
+            imgs: typeof mergePassesById === 'function' ? mergePassesById(mergedImgs, []) : mergedImgs
+        });
         if (!storeItineraries.some(x => x.id === entry.id))
             storeItineraries.push(entry);
+    }
+    /* Legacy scans remain readable until edited or migrated. */
+    const itineraryInbox = Array.isArray(prefsRow.itinerary_inbox) ? prefsRow.itinerary_inbox : [];
+    for (const it of itineraryInbox) {
+        if (!it || storeItineraries.some(x => x.id === it.id) || goneItineraryIds.has(it.id))
+            continue;
+        const imgs = [];
+        for (const im of (it.imgs || [])) {
+            const copy = Object.assign({}, im);
+            if (typeof resolveAttachment === 'function')
+                await resolveAttachment(copy);
+            imgs.push(copy);
+        }
+        storeItineraries.push(Object.assign({}, it, { imgs }));
     }
     const trips = (v2.tours || []).map(t => ({
         id: t.id,

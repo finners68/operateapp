@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AccountAuthForm } from '../../shell/AccountAuthForm.jsx';
 import { Icon } from '../../show/ui.jsx';
 import { call, getAccountTypes, getCursym, getStore, fmtMoney } from '../../api/operate.js';
 
@@ -448,7 +449,7 @@ export function AuthAccountSheet({mode,email,statusLabel,message,singleAccount=f
       <Spacer/>
     </>;
   }
-  if(mode==='signin') return <><div className="hint" style={{textAlign:'left',padding:'2px 2px 14px',lineHeight:1.5}}>{message||'Sign in to load and save tour data.'}</div><Field label="Email" id="auth-email" type="email" value={allowedEmail} placeholder="you@example.com" autoComplete="email" readOnly={!!allowedEmail}/><p id="auth-msg" className="auth-msg"/><button className="btn" id="auth-send" onClick={()=>call('sendMagicLink')}>Send magic link</button><Spacer/></>;
+  if(mode==='signin') return <>{message && <p className="auth-hint">{message}</p>}<AccountAuthForm allowedEmail={allowedEmail}/><Spacer/></>;
   return <>
     <div className="card" style={{padding:15,marginBottom:6,textAlign:'center'}}>
       <div style={{fontSize:12,color:'var(--text)',fontWeight:700,textTransform:'uppercase',letterSpacing:'.08em'}}>Signed in as</div>

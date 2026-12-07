@@ -37,6 +37,7 @@ declare global {
     prepareShowsList?: () => void;
     persist?: (table?: string) => void;
     saveNavState?: () => void;
+    bootstrapHashFromNav?: () => void;
     haptic?: () => void;
     setFab?: () => void;
     syncScreenChrome?: () => void;

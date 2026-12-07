@@ -231,16 +231,22 @@ export function hashPathFromLegacy(tab: any, overlay: any){
 
 export function bootstrapHashFromNav(){
   if(typeof window === 'undefined') return;
-  const raw = window.location.hash.replace(/^#/, '');
+  const raw = window.location.hash.replace(/^#/, '').trim();
   if(raw && raw !== '/') return;
   try{
     const ns = JSON.parse(localStorage.getItem('operate_nav') || 'null');
     if(!ns) return;
-    let overlay = ns.overlay || null;
-    if(overlay && overlay.type === 'finance' && typeof window.financeLockActive === 'function' && window.financeLockActive()){
-      overlay = null;
+    let path = '';
+    const saved = String(ns.hash || '').replace(/^#/, '').trim();
+    if(saved && saved !== '/'){
+      path = saved.startsWith('/') ? saved : '/' + saved;
+    }else{
+      let overlay = ns.overlay || null;
+      if(overlay && overlay.type === 'finance' && typeof window.financeLockActive === 'function' && window.financeLockActive()){
+        overlay = null;
+      }
+      path = hashPathFromLegacy(ns.tab || 'home', overlay);
     }
-    const path = hashPathFromLegacy(ns.tab || 'home', overlay);
     if(path && path !== '/'){
       window.location.replace('#' + path);
     }

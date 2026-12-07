@@ -1,0 +1,10 @@
+---
+description: Named UI checkpoints (e.g. return to checkpoint 1)
+alwaysApply: true
+---
+
+# UI checkpoints
+
+Before changing show-detail **section group** layout (Travel / Stay / Venue stack), read `CHECKPOINTS.md` in the project root.
+
+When the user says **return to checkpoint 1**, **go back to checkpoint one**, or similar, restore **Checkpoint 1** exactly as defined in `CHECKPOINTS.md` (vertical section list on all breakpoints; remove desktop horizontal tile grid if present).
