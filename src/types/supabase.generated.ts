@@ -2972,8 +2972,21 @@ export type Database = {
           created_at: string
           id: string
           appearance_mode: string | null
+          artist_name: string | null
+          home_header_path: string | null
+          home_header_pos_x: number | null
+          home_header_pos_y: number | null
+          home_widget_cols: number | null
+          home_widget_grid: Json | null
+          home_widget_layout: string[] | null
+          itinerary_inbox: Json | null
           last_open_tab: string | null
           organisation_id: string
+          packing_template: string[] | null
+          security_biometric: boolean | null
+          security_enabled: boolean | null
+          security_pin: string | null
+          security_scope: string | null
           ui_preferences: Json
           updated_at: string
           usb_reminder_enabled: boolean
@@ -2981,10 +2994,23 @@ export type Database = {
         }
         Insert: {
           appearance_mode?: string | null
+          artist_name?: string | null
           created_at?: string
+          home_header_path?: string | null
+          home_header_pos_x?: number | null
+          home_header_pos_y?: number | null
+          home_widget_cols?: number | null
+          home_widget_grid?: Json | null
+          home_widget_layout?: string[] | null
           id?: string
+          itinerary_inbox?: Json | null
           last_open_tab?: string | null
           organisation_id: string
+          packing_template?: string[] | null
+          security_biometric?: boolean | null
+          security_enabled?: boolean | null
+          security_pin?: string | null
+          security_scope?: string | null
           ui_preferences?: Json
           updated_at?: string
           usb_reminder_enabled?: boolean
@@ -2992,10 +3018,23 @@ export type Database = {
         }
         Update: {
           appearance_mode?: string | null
+          artist_name?: string | null
           created_at?: string
+          home_header_path?: string | null
+          home_header_pos_x?: number | null
+          home_header_pos_y?: number | null
+          home_widget_cols?: number | null
+          home_widget_grid?: Json | null
+          home_widget_layout?: string[] | null
           id?: string
+          itinerary_inbox?: Json | null
           last_open_tab?: string | null
           organisation_id?: string
+          packing_template?: string[] | null
+          security_biometric?: boolean | null
+          security_enabled?: boolean | null
+          security_pin?: string | null
+          security_scope?: string | null
           ui_preferences?: Json
           updated_at?: string
           usb_reminder_enabled?: boolean

@@ -22,6 +22,48 @@ function v2CountryCode(v){
   if(typeof countryISO === 'function') return countryISO(v);
   return null;
 }
+function v2SecurityScope(scope){
+  return scope === 'app' || scope === 'off' || scope === 'finance' ? scope : 'finance';
+}
+function v2HomeHeaderPath(settingsSnap){
+  if(!settingsSnap) return null;
+  if(settingsSnap._homeHeaderPath) return settingsSnap._homeHeaderPath;
+  const header = settingsSnap.homeHeader;
+  if(typeof header === 'string' && header && !header.startsWith('http') && !header.startsWith('data:') && !header.startsWith('blob:')){
+    return header;
+  }
+  return null;
+}
+function v2UserPreferenceColumns(settingsSnap, packingTemplateSnap, itinerariesSnap){
+  const sec = (settingsSnap && settingsSnap.security) || {};
+  const pos = settingsSnap && settingsSnap.homeHeaderPos;
+  const widgets = settingsSnap && settingsSnap.homeWidgets;
+  const row: EngineRow = {
+    security_enabled: !!sec.enabled,
+    security_pin: sec.pin ? String(sec.pin) : null,
+    security_scope: v2SecurityScope(sec.scope),
+    security_biometric: !!sec.biometric,
+    usb_reminder_enabled: !settingsSnap || settingsSnap.usbReminder !== false,
+    home_header_path: v2HomeHeaderPath(settingsSnap),
+    home_header_pos_x: pos && Number.isFinite(Number(pos.x)) ? Number(pos.x) : null,
+    home_header_pos_y: pos && Number.isFinite(Number(pos.y)) ? Number(pos.y) : null,
+    artist_name: settingsSnap && settingsSnap.artistName ? String(settingsSnap.artistName) : null,
+    packing_template: Array.isArray(packingTemplateSnap) ? packingTemplateSnap.map(item => String(item)) : [],
+    itinerary_inbox: Array.isArray(itinerariesSnap) ? itinerariesSnap : [],
+    /* Dedicated columns above are the source of truth. Leave the old blob empty. */
+    ui_preferences: {}
+  };
+  if(widgets && typeof widgets === 'object'){
+    row.home_widget_cols = Number(widgets.cols) > 0 ? Number(widgets.cols) : 12;
+    row.home_widget_layout = Array.isArray(widgets.layout) ? widgets.layout.map(String) : [];
+    row.home_widget_grid = Array.isArray(widgets.grid)
+      ? widgets.grid.map((g: EngineRow) => ({
+        id: g.id, x: g.x, y: g.y, w: g.w, h: g.h, size: g.size
+      }))
+      : [];
+  }
+  return row;
+}
 function v2AppearanceMode(settingsSnap){
   const candidates = [
     settingsSnap && settingsSnap.appearance,
@@ -603,34 +645,6 @@ async function pushToSupabaseV2(orgId, dirtyIn){
   }
   const invoicesPush = needInvoices ? filterByDirtyIds(invoicesSnap, dirty, 'invoices') : [];
 
-  const uiPrefs: EngineRow = {
-    security: settingsSnap.security || {},
-    packingTemplate: packingTemplateSnap,
-    homeHeaderPath: settingsSnap._homeHeaderPath
-      || (typeof settingsSnap.homeHeader === 'string' && !settingsSnap.homeHeader.startsWith('http') && !settingsSnap.homeHeader.startsWith('data:')
-        ? settingsSnap.homeHeader : null),
-    homeHeaderPos: settingsSnap.homeHeaderPos || null,
-    artistName: settingsSnap.artistName,
-    itineraries: itinerariesSnap,
-    usbReminder: settingsSnap.usbReminder !== false
-  };
-  if(settingsSnap.homeWidgets && typeof settingsSnap.homeWidgets === 'object'){
-    uiPrefs.homeWidgets = {
-      cols: Number(settingsSnap.homeWidgets.cols) > 0 ? Number(settingsSnap.homeWidgets.cols) : 12,
-      layout: Array.isArray(settingsSnap.homeWidgets.layout) ? settingsSnap.homeWidgets.layout.slice() : [],
-      grid: Array.isArray(settingsSnap.homeWidgets.grid)
-        ? settingsSnap.homeWidgets.grid.map((g: EngineRow) => ({
-          id: g.id,
-          x: g.x,
-          y: g.y,
-          w: g.w,
-          h: g.h,
-          size: g.size,
-        }))
-        : [],
-    };
-  }
-
   if(needSettings){
     const settingsRow = {
       organisation_id: orgId,
@@ -689,13 +703,12 @@ async function pushToSupabaseV2(orgId, dirtyIn){
   if(needPrefs){
     const prefsUserId = await resolvePrefsUserId(sb, orgId);
     if(prefsUserId){
-      const { error } = await sb.from('user_preferences').upsert({
+      const { error } = await sb.from('user_preferences').upsert(Object.assign({
         organisation_id: orgId,
         user_id: prefsUserId,
         last_open_tab: tabSnap,
-        appearance_mode: v2AppearanceMode(settingsSnap),
-        ui_preferences: uiPrefs
-      }, { onConflict: 'organisation_id,user_id' });
+        appearance_mode: v2AppearanceMode(settingsSnap)
+      }, v2UserPreferenceColumns(settingsSnap, packingTemplateSnap, itinerariesSnap)), { onConflict: 'organisation_id,user_id' });
       v2Throw(error, 'user_preferences');
     } else {
       delete dirty.user_preferences;
@@ -1544,7 +1557,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
     }
   }
 
-  // Itineraries live in user_preferences.ui_preferences (already written above).
+  // Itineraries live in user_preferences.itinerary_inbox (already written above).
   // Avoid re-inserting itinerary_submissions on every push (duplicate rows).
 
   /* Targeted deletes for dirty show/tour ids removed locally. */

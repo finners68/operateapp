@@ -290,6 +290,23 @@ CREATE TABLE public.user_preferences (
             appearance_mode IS NULL
             OR appearance_mode IN ('dark', 'light', 'system')
         ),
+    security_enabled boolean,
+    security_pin text,
+    security_scope text
+        CHECK (
+            security_scope IS NULL
+            OR security_scope IN ('finance', 'app', 'off')
+        ),
+    security_biometric boolean,
+    home_header_path text,
+    home_header_pos_x numeric,
+    home_header_pos_y numeric,
+    artist_name text,
+    packing_template text[],
+    home_widget_cols integer,
+    home_widget_layout text[],
+    home_widget_grid jsonb,
+    itinerary_inbox jsonb,
     ui_preferences jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),

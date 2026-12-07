@@ -65,6 +65,33 @@ function v2ContactView(c){
   };
 }
 
+function homeHeaderPosFromPrefs(prefs, ui){
+  const x = prefs && prefs.home_header_pos_x;
+  const y = prefs && prefs.home_header_pos_y;
+  if(x != null && y != null && Number.isFinite(Number(x)) && Number.isFinite(Number(y))){
+    return { x: Number(x), y: Number(y) };
+  }
+  const p = ui && ui.homeHeaderPos;
+  if(p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))){
+    return { x: Number(p.x), y: Number(p.y) };
+  }
+  return null;
+}
+
+function homeWidgetsFromPrefs(prefs, ui){
+  const hasCols = prefs && prefs.home_widget_cols != null;
+  const hasLayout = prefs && Array.isArray(prefs.home_widget_layout);
+  const hasGrid = prefs && Array.isArray(prefs.home_widget_grid);
+  if(hasCols || hasLayout || hasGrid){
+    return {
+      cols: Number(prefs.home_widget_cols) > 0 ? Number(prefs.home_widget_cols) : 12,
+      layout: hasLayout ? prefs.home_widget_layout.map(String) : [],
+      grid: hasGrid ? prefs.home_widget_grid : []
+    };
+  }
+  return ui && ui.homeWidgets;
+}
+
 function homeHeaderPosFromFile(file){
   if(!file || !file.file_description) return null;
   try{
@@ -690,14 +717,17 @@ async function composeViewFromV2(v2, opts){
 
   const fx = {};
   (v2.organisation_exchange_rates || []).forEach(r => { fx[r.currency_code] = Number(r.rate_to_base); });
-  const uiPrefs = v2.user_preferences?.ui_preferences || {};
+  const prefsRow = v2.user_preferences || {};
+  const uiPrefs = prefsRow.ui_preferences || {};
   const headerFile = orgSettings?.home_header_file_id
     ? (v2.files || []).find(f => f && f.id === orgSettings.home_header_file_id && !f.deleted_at)
     : null;
-  const headerPos = homeHeaderPosFromFile(headerFile) || uiPrefs.homeHeaderPos || null;
+  const headerPos = homeHeaderPosFromFile(headerFile) || homeHeaderPosFromPrefs(prefsRow, uiPrefs);
+  const headerPath = prefsRow.home_header_path || uiPrefs.homeHeaderPath || null;
   const billing = v2.organisation_billing_profiles;
+  const secJson = uiPrefs.security || {};
   const settings: EngineRow = {
-    artistName: (v2.artists || []).find(a => a.is_default)?.display_name || uiPrefs.artistName || 'You',
+    artistName: (v2.artists || []).find(a => a.is_default)?.display_name || prefsRow.artist_name || uiPrefs.artistName || 'You',
     baseCurrency: orgSettings?.base_currency_code || 'GBP',
     homeAirport: orgSettings?.home_airport_iata || 'AMS',
     accountType: V2_ACCT_TO_STORE[orgSettings?.account_type] || orgSettings?.account_type || 'dj',
@@ -724,9 +754,14 @@ async function composeViewFromV2(v2, opts){
       paymentNotes: billing.payment_notes || ''
     } : {},
     packingTemplate: [],
-    security: uiPrefs.security || { enabled: false, pin: '', scope: 'finance', biometric: false },
-    homeHeader: headerFile?.storage_path || uiPrefs.homeHeaderPath || null,
-    _homeHeaderPath: headerFile?.storage_path || uiPrefs.homeHeaderPath || null,
+    security: {
+      enabled: prefsRow.security_enabled != null ? !!prefsRow.security_enabled : !!secJson.enabled,
+      pin: prefsRow.security_pin != null ? prefsRow.security_pin : (secJson.pin || ''),
+      scope: prefsRow.security_scope || secJson.scope || 'finance',
+      biometric: prefsRow.security_biometric != null ? !!prefsRow.security_biometric : !!secJson.biometric
+    },
+    homeHeader: headerFile?.storage_path || headerPath,
+    _homeHeaderPath: headerFile?.storage_path || headerPath,
     _homeHeaderFileId: headerFile?.id || null,
     homeHeaderPos: headerPos
   };
@@ -736,10 +771,12 @@ async function composeViewFromV2(v2, opts){
     || v2.user_preferences.appearance_mode === 'system'
   ) ? v2.user_preferences.appearance_mode : null;
   if(appearanceMode) settings.appearance = appearanceMode;
-  if(uiPrefs.usbReminder === false || uiPrefs.usbReminder === true){
+  if(prefsRow.usb_reminder_enabled === false || prefsRow.usb_reminder_enabled === true){
+    settings.usbReminder = prefsRow.usb_reminder_enabled !== false;
+  } else if(uiPrefs.usbReminder === false || uiPrefs.usbReminder === true){
     settings.usbReminder = uiPrefs.usbReminder !== false;
   }
-  const hw = uiPrefs.homeWidgets;
+  const hw = homeWidgetsFromPrefs(prefsRow, uiPrefs);
   if(hw && typeof hw === 'object'){
     let next = {
       cols: Number(hw.cols) > 0 ? Number(hw.cols) : 12,
@@ -756,6 +793,8 @@ async function composeViewFromV2(v2, opts){
       .filter(p => p.packing_list_id === defaultPackingList.id)
       .sort((a,b) => (a.sort_order||0) - (b.sort_order||0))
       .map(p => p.item_label);
+  } else if(Array.isArray(prefsRow.packing_template)){
+    settings.packingTemplate = prefsRow.packing_template;
   } else if(uiPrefs.packingTemplate){
     settings.packingTemplate = uiPrefs.packingTemplate;
   }
@@ -789,8 +828,11 @@ async function composeViewFromV2(v2, opts){
     (subFilesBySub[sf.itinerary_submission_id] = subFilesBySub[sf.itinerary_submission_id] || []).push(sf);
   });
   const storeItineraries = [];
-  if(Array.isArray(uiPrefs.itineraries) && uiPrefs.itineraries.length){
-    for(const it of uiPrefs.itineraries){
+  const itineraryInbox = Array.isArray(prefsRow.itinerary_inbox)
+    ? prefsRow.itinerary_inbox
+    : (Array.isArray(uiPrefs.itineraries) ? uiPrefs.itineraries : []);
+  if(itineraryInbox.length){
+    for(const it of itineraryInbox){
       const imgs = [];
       for(const im of (it.imgs || [])){
         const copy = Object.assign({}, im);
