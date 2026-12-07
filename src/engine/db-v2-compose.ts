@@ -730,6 +730,12 @@ async function composeViewFromV2(v2, opts){
     _homeHeaderFileId: headerFile?.id || null,
     homeHeaderPos: headerPos
   };
+  const appearanceMode = v2.user_preferences && (
+    v2.user_preferences.appearance_mode === 'dark'
+    || v2.user_preferences.appearance_mode === 'light'
+    || v2.user_preferences.appearance_mode === 'system'
+  ) ? v2.user_preferences.appearance_mode : null;
+  if(appearanceMode) settings.appearance = appearanceMode;
   if(uiPrefs.usbReminder === false || uiPrefs.usbReminder === true){
     settings.usbReminder = uiPrefs.usbReminder !== false;
   }

@@ -303,6 +303,8 @@ async function loadFromSupabaseV2(orgId, sb) {
         migrate();
     if (typeof normalizeNotesFolderIds === 'function')
         normalizeNotesFolderIds();
+    if (typeof adoptAppearanceFromCloud === 'function')
+        adoptAppearanceFromCloud({ uploadIfMissing: true });
     db.write(store);
     if (typeof retryPendingHomeHeader === 'function')
         retryPendingHomeHeader();
@@ -364,6 +366,8 @@ async function rebuildViewFromLocalV2() {
     store.itineraries = mergePendingItineraries(view.itineraries, prevItineraries);
     if (typeof normalizeNotesFolderIds === 'function')
         normalizeNotesFolderIds();
+    if (typeof adoptAppearanceFromCloud === 'function')
+        adoptAppearanceFromCloud({ uploadIfMissing: false });
     if (typeof notifyStore === 'function')
         notifyStore();
 }

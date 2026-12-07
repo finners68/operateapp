@@ -22,6 +22,17 @@ function v2CountryCode(v){
   if(typeof countryISO === 'function') return countryISO(v);
   return null;
 }
+function v2AppearanceMode(settingsSnap){
+  const candidates = [
+    settingsSnap && settingsSnap.appearance,
+    store && store.v2 && store.v2.user_preferences && store.v2.user_preferences.appearance_mode,
+    typeof getOperateThemePreference === 'function' ? getOperateThemePreference() : null
+  ];
+  for(const value of candidates){
+    if(value === 'dark' || value === 'light' || value === 'system') return value;
+  }
+  return 'dark';
+}
 function v2EnsureId(obj){
   if(!obj) return null;
   if(!obj.id || !isUuid(obj.id)) obj.id = newUuid();
@@ -682,6 +693,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
         organisation_id: orgId,
         user_id: prefsUserId,
         last_open_tab: tabSnap,
+        appearance_mode: v2AppearanceMode(settingsSnap),
         ui_preferences: uiPrefs
       }, { onConflict: 'organisation_id,user_id' });
       v2Throw(error, 'user_preferences');
@@ -978,7 +990,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
           contact_id: cid,
           contact_role: mapped.role,
           is_primary: false,
-          contact_notes: mapped.notes,
+          contact_notes: mapped.role === 'other' ? (mapped.notes || null) : null,
           sort_order: scSort++
         });
       }

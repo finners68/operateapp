@@ -1,4 +1,6 @@
-/* Appearance: dark (default), light, or match system. Local only — not cloud sync. */
+/* Appearance: dark (default), light, or match system.
+   Durable copy is user_preferences.appearance_mode. localStorage is only
+   a cache so the first paint is not wrong before cloud data arrives. */
 const THEME_PREF_KEY = 'operate.appearance';
 function getOperateThemePreference() {
     try {
@@ -58,14 +60,76 @@ function applyOperateTheme(pref) {
     }
     apply();
 }
+/* Set when the user picks a theme this session, so a cloud reload cannot
+   put the old value back over a tap that happened mid-fetch. */
+let appearanceChosenThisSession = null;
+function appearanceModeOrNull(value) {
+    return value === 'dark' || value === 'light' || value === 'system' ? value : null;
+}
+function writeAppearanceOnStore(pref) {
+    if (typeof store === 'undefined' || !store)
+        return;
+    if (store.settings)
+        store.settings.appearance = pref;
+    if (!store.v2)
+        return;
+    if (!store.v2.user_preferences || typeof store.v2.user_preferences !== 'object') {
+        store.v2.user_preferences = {};
+    }
+    store.v2.user_preferences.appearance_mode = pref;
+}
 function setOperateThemePreference(pref) {
+    if (pref !== 'dark' && pref !== 'light' && pref !== 'system')
+        return;
+    appearanceChosenThisSession = pref;
     try {
         localStorage.setItem(THEME_PREF_KEY, pref);
     }
     catch (_) { }
     applyOperateTheme(pref);
-    if (typeof notifyStore === 'function')
+    writeAppearanceOnStore(pref);
+    if (typeof persist === 'function')
+        persist('user_preferences');
+    else if (typeof notifyStore === 'function')
         notifyStore();
+}
+/* After a cloud load: use the saved column when it exists. If the column is
+   still empty, upload this device's current choice once. */
+function adoptAppearanceFromCloud(opts) {
+    if (typeof store === 'undefined' || !store)
+        return;
+    const chosen = appearanceChosenThisSession;
+    if (chosen) {
+        writeAppearanceOnStore(chosen);
+        applyOperateTheme(chosen);
+        if (typeof markDirty === 'function') {
+            markDirty('user_preferences', '*');
+            if (typeof queueSync === 'function')
+                queueSync();
+        }
+        return;
+    }
+    const cloud = appearanceModeOrNull(store.v2 && store.v2.user_preferences && store.v2.user_preferences.appearance_mode)
+        || appearanceModeOrNull(store.settings && store.settings.appearance);
+    if (cloud) {
+        try {
+            localStorage.setItem(THEME_PREF_KEY, cloud);
+        }
+        catch (_) { }
+        writeAppearanceOnStore(cloud);
+        applyOperateTheme(cloud);
+        if (typeof notifyStore === 'function')
+            notifyStore();
+        return;
+    }
+    const local = getOperateThemePreference();
+    writeAppearanceOnStore(local);
+    applyOperateTheme(local);
+    if (opts && opts.uploadIfMissing && typeof markDirty === 'function') {
+        markDirty('user_preferences', '*');
+        if (typeof queueSync === 'function')
+            queueSync();
+    }
 }
 function operateThemeLabel(pref) {
     const p = pref || getOperateThemePreference();
@@ -101,3 +165,4 @@ window.setOperateThemePreference = setOperateThemePreference;
 window.applyOperateTheme = applyOperateTheme;
 window.resolveOperateTheme = resolveOperateTheme;
 window.operateThemeLabel = operateThemeLabel;
+window.adoptAppearanceFromCloud = adoptAppearanceFromCloud;

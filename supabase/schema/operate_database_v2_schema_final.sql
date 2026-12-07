@@ -285,6 +285,11 @@ CREATE TABLE public.user_preferences (
         REFERENCES auth.users(id) ON DELETE CASCADE,
     usb_reminder_enabled boolean NOT NULL DEFAULT true,
     last_open_tab text,
+    appearance_mode text
+        CHECK (
+            appearance_mode IS NULL
+            OR appearance_mode IN ('dark', 'light', 'system')
+        ),
     ui_preferences jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),

@@ -2971,6 +2971,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          appearance_mode: string | null
           last_open_tab: string | null
           organisation_id: string
           ui_preferences: Json
@@ -2979,6 +2980,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          appearance_mode?: string | null
           created_at?: string
           id?: string
           last_open_tab?: string | null
@@ -2989,6 +2991,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          appearance_mode?: string | null
           created_at?: string
           id?: string
           last_open_tab?: string | null

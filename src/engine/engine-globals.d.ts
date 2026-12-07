@@ -19,6 +19,7 @@ interface OperateConfig {
   setOperateThemePreference?: (pref: 'dark' | 'light' | 'system') => void;
   applyOperateTheme?: (pref?: 'dark' | 'light' | 'system') => void;
   operateThemeLabel?: (pref?: 'dark' | 'light' | 'system') => string;
+  adoptAppearanceFromCloud?: (opts?: { uploadIfMissing?: boolean }) => void;
   /** Optional auth.users id for user_preferences when using no-login dev sync. */
   OPERATE_DEV_PREFS_USER_ID?: string;
 }
@@ -122,6 +123,8 @@ interface GetNotificationOptions {
 declare const OPERATE_CONFIG: OperateConfig | undefined;
 declare const OperateReact: OperateReactApi | undefined;
 declare function notifyStore(): void;
+declare function getOperateThemePreference(): 'dark' | 'light' | 'system';
+declare function adoptAppearanceFromCloud(opts?: { uploadIfMissing?: boolean }): void;
 declare function buildTourLogisticsCatalog(): { kind?: string; label?: string; icon?: string }[];
 
 interface Window {
@@ -129,6 +132,12 @@ interface Window {
   supabase?: SupabaseGlobal;
   OperateReact?: OperateReactApi;
   notifyStore?: () => void;
+  getOperateThemePreference?: () => 'dark' | 'light' | 'system';
+  setOperateThemePreference?: (pref: 'dark' | 'light' | 'system') => void;
+  applyOperateTheme?: (pref?: 'dark' | 'light' | 'system') => void;
+  resolveOperateTheme?: (pref?: 'dark' | 'light' | 'system') => 'dark' | 'light';
+  operateThemeLabel?: (pref?: 'dark' | 'light' | 'system') => string;
+  adoptAppearanceFromCloud?: (opts?: { uploadIfMissing?: boolean }) => void;
   __calMarkSlide?: (dir: number) => void;
   __navReturn?: { tab?: string; path?: string; label?: string } | null;
   __operateLegacyFromPath?: (path: string) => { tab?: string; overlay?: unknown; navReturn?: { tab?: string; path?: string; label?: string } | null };
@@ -139,6 +148,8 @@ interface Window {
   __daysheetTitle?: string;
   __operateOrgNameCache?: Record<string, string>;
   __operateStoreListeners?: Set<() => void>;
+  bootstrapHashFromNav?: () => void;
+  saveNavState?: () => void;
   TABS?: { id: string; label: string; icon?: string }[];
   ICON?: Record<string, (size?: number) => string>;
   CATS?: Record<string, unknown>;
