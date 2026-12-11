@@ -49,7 +49,7 @@ function ItinCard({ it }: Record<string, any>){
                 className="thumb"
                 onClick={(e: any) => { e.stopPropagation(); call('openViewer', im.data); }}
               >
-                <img src={im.data} alt="" />
+                <img src={im.data} alt="" loading="lazy" decoding="async" />
               </div>
             ) : (
               <div key={i} className="thumb">

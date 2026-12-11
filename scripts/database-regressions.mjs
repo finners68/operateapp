@@ -18,10 +18,11 @@ try{
     .replace(/DO \$preflight\$[\s\S]*?\$preflight\$;/,'');
   console.log('Loading the repository V2 schema into isolated PostgreSQL');
   await db.exec(schema);
-  for(const file of ['033_organisation_invite_codes.sql','20261211195521_close_anonymous_access_and_secure_memberships.sql','20261211195745_atomic_invoice_saves_and_numbering.sql','20261211204318_complete_personal_account_setup.sql','20261211212453_restrict_invoice_writes_to_transactions.sql']){
+  for(const file of ['008_journey_passengers_jsonb.sql','015_note_items_jsonb.sql','018_journey_subtype_tables.sql','019_journey_passengers_unique_id.sql','020_drop_journey_passengers_legacy.sql','033_organisation_invite_codes.sql','20261211195521_close_anonymous_access_and_secure_memberships.sql','20261211195745_atomic_invoice_saves_and_numbering.sql','20261211204318_complete_personal_account_setup.sql','20261211212453_restrict_invoice_writes_to_transactions.sql','20261211214131_efficient_workspace_snapshot.sql']){
     console.log('Applying',file);
     await db.exec(readFileSync(root+'supabase/migrations/'+file,'utf8'));
   }
+  await db.exec('GRANT USAGE ON SCHEMA auth TO authenticated; GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;');
   console.log('Running transaction-only security, setup and invoice regressions');
   await db.exec(readFileSync(root+'supabase/tests/security_and_invoice_regressions.sql','utf8'));
   console.log('PASS: isolated database regressions; all fixtures rolled back');

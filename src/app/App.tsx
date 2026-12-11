@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { HashRouter, Routes, Route, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { StoreProvider } from '../api/StoreProvider.jsx';
-import { notifyStore } from '../api/operate.js';
+import { notifyStore, call } from '../api/operate.js';
+import { subscribeChrome, getChromeSeq, authState } from '../shell/chromeState.js';
 import {
   setNavigate, setAppMounted, locationToLegacy, bootstrapHashFromNav, clearNavReturn,
 } from './nav.js';
@@ -80,6 +81,14 @@ function ViewOutlet(){
   return <Outlet />;
 }
 
+function ReadyWorkspace({ children, placeholder = false }: { children: React.ReactNode; placeholder?: boolean }){
+  useSyncExternalStore(subscribeChrome,getChromeSeq,() => 0);
+  if(authState.open || authState.sending || call('authRequired')){
+    return placeholder ? <div className="app-boot-placeholder" aria-busy="true" role="status"><b>Operate</b><span>Loading your workspace…</span></div> : null;
+  }
+  return children;
+}
+
 function ChromePortals(){
   const nav = document.getElementById('nav');
   const toast = document.getElementById('toast');
@@ -112,13 +121,13 @@ function ChromePortals(){
 
   return (
     <>
-      {nav ? createPortal(<NavBar />, nav) : null}
+      {nav ? createPortal(<ReadyWorkspace><NavBar /></ReadyWorkspace>, nav) : null}
       {toast ? createPortal(<ToastHost />, toast) : null}
       {lock ? createPortal(<LockHost />, lock) : null}
       {auth ? createPortal(<AuthHost />, auth) : null}
       {overlaysHost ? createPortal(<ShellOverlays />, overlaysHost) : null}
       {view ? createPortal(
-        <>
+        <ReadyWorkspace placeholder>
           <LocationSync />
           <Routes>
             <Route element={<ViewOutlet />}>
@@ -127,7 +136,7 @@ function ChromePortals(){
               ))}
             </Route>
           </Routes>
-        </>,
+        </ReadyWorkspace>,
         view
       ) : null}
     </>

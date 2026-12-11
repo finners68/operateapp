@@ -2,6 +2,13 @@
    Operate — Design System
    Dark-mode-first, iPhone Pro Max, premium & minimal
    ============================================================ */
+@font-face{
+  font-family:'Inter';
+  font-style:normal;
+  font-weight:400 700;
+  font-display:swap;
+  src:url('fonts/inter-latin.woff2') format('woff2');
+}
 :root{
   --bg:#0a0a0c;
   --bg-elev:#0a0a0c;

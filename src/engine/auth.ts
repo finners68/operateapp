@@ -183,17 +183,20 @@ function readSavedDashboardOrgIds(){
 }
 
 /* One cloud load for the organisations the user last chose to view. */
-async function bootCloudWorkspace(){
-  await ensureOrgForUser();
-  const orgs = await listOrganisationsForUser();
-  const names = {};
-  orgs.forEach(o => { names[o.id] = o.name; });
+async function bootCloudWorkspace(orgsIn?){
+  const orgs = orgsIn || await listOrganisationsForUser(true);
+  if(!orgs.length) throw new Error('No organisation is linked to your account.');
+  const names = Object.fromEntries(orgs.map(org => [org.id,org.name]));
   const saved = readSavedDashboardOrgIds().filter(id => names[id]);
+  const preferred = [getStoredOrgId(),authUser?.id ? getLastOrgIdForUser(authUser.id) : null,saved[0],orgs[0].id]
+    .find(id => id && names[id]);
+  setStoredOrgId(preferred);
+  noteOrgChoicePersisted(preferred);
   if(saved.length > 1){
-    await loadMergedOrganisations(saved, names);
+    await loadMergedOrganisations(saved,names);
     return;
   }
-  await bootstrapRemoteData();
+  await bootstrapRemoteData({orgId:preferred,name:names[preferred]});
   if(typeof startRealtime === 'function') startRealtime(currentOrgId);
   if(typeof syncSetStatus === 'function') syncSetStatus('synced');
   if(typeof syncMarkLastSync === 'function') syncMarkLastSync();
@@ -258,7 +261,10 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean; setupPin?: s
   authUser = user;
   if(typeof OperateReact?.chromeSetAuthLoading === 'function') OperateReact.chromeSetAuthLoading(true);
   try{
-    const profile = await getSupabase().from('profiles').select('display_name,account_type,setup_completed_at').eq('id',user.id).maybeSingle();
+    const [profile,initialOrgs] = await Promise.all([
+      getSupabase().from('profiles').select('display_name,account_type,setup_completed_at').eq('id',user.id).maybeSingle(),
+      peekPendingInviteRef() ? Promise.resolve(null) : listOrganisationsForUser(true)
+    ]);
     if(profile.error) throw profile.error;
     authProfile = profile.data;
     if(!authProfile?.setup_completed_at){
@@ -276,15 +282,13 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean; setupPin?: s
         if(joined) setStoredOrgId(joined);
       }
     }catch(e){}
-    const membership = await getSupabase().from('organisation_members').select('organisation_id')
-      .eq('user_id', user.id).limit(1);
-    if(membership.error) throw membership.error;
-    if(!membership.data?.length){
+    const orgs = initialOrgs || await listOrganisationsForUser(true);
+    if(!orgs.length){
       bootApp();
-      OperateReact?.chromeShowAuth?.({ mode: 'setup', msg: '' });
+      OperateReact?.chromeShowAuth?.({mode:'setup',msg:''});
       return;
     }
-    await bootCloudWorkspace();
+    await bootCloudWorkspace(orgs);
     if(opts?.setupPin){
       store.settings.security = { ...(store.settings.security || {}), enabled:true, pin:await securePinHash(opts.setupPin), scope:'app' };
       session.appUnlocked = true;
@@ -687,7 +691,7 @@ async function authBoot(){
   }
 }
 
-async function listOrganisationsForUser(){
+async function listOrganisationsForUser(throwOnError = false){
   if(typeof isDevHardwireMode === 'function' && isDevHardwireMode()
       && typeof getHardcodedOrgs === 'function'){
     return getHardcodedOrgs();
@@ -698,6 +702,7 @@ async function listOrganisationsForUser(){
   const { data, error } = await sb.from(V2_TABLES.members)
     .select('organisation_id, member_role, organisations(organisation_name)')
     .eq('user_id', user.id);
+  if(error && throwOnError) throw new Error(error.message || 'Could not load your organisations.');
   if(error || !data) return [];
   return data.map(row => ({
     id: row.organisation_id,

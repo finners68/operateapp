@@ -36,7 +36,38 @@ function v2StripUnknownColumn(rows, col) {
     });
     return stripped;
 }
+const workspaceReadPromises = new WeakMap();
+const WORKSPACE_OBJECT_TABLES = new Set(['organisation_settings', 'organisation_billing_profiles', 'user_preferences']);
+const WORKSPACE_TABLES = ["organisation_settings", "organisation_billing_profiles", "organisation_exchange_rates", "user_preferences", "artists", "tours", "venues", "shows", "show_advances", "show_financials", "show_expenses", "journeys", "journey_flight_details", "journey_rail_details", "journey_ground_details", "journey_ferry_details", "journey_coach_details", "journey_passengers", "hotels", "hotel_bookings", "hotel_booking_shows", "schedule_items", "checklist_items", "contacts", "show_contacts", "tour_contacts", "journey_contacts", "files", "show_files", "travel_tickets", "invoices", "invoice_line_items", "packing_lists", "packing_list_items", "itinerary_submissions", "itinerary_submission_files", "ideas", "note_folders", "notes"];
 async function v2RepoFetchOrg(sb, orgId) {
+    let reads = workspaceReadPromises.get(sb);
+    if (!reads) {
+        reads = new Map();
+        workspaceReadPromises.set(sb, reads);
+    }
+    if (reads.has(orgId))
+        return reads.get(orgId);
+    const pending = (async () => {
+        if (typeof sb.rpc !== 'function')
+            return v2RepoFetchOrgLegacy(sb, orgId);
+        const { data, error } = await sb.rpc('get_organisation_snapshot_v2', { p_organisation_id: orgId });
+        if (error) {
+            if (error.code === 'PGRST202')
+                return v2RepoFetchOrgLegacy(sb, orgId);
+            v2RepoThrow(error, 'workspace snapshot');
+        }
+        for (const table of WORKSPACE_TABLES) {
+            const valid = data && Object.prototype.hasOwnProperty.call(data, table) &&
+                (WORKSPACE_OBJECT_TABLES.has(table) ? (data[table] === null || (typeof data[table] === 'object' && !Array.isArray(data[table]))) : Array.isArray(data[table]));
+            if (!valid)
+                throw new Error('The server returned an incomplete workspace. Please retry.');
+        }
+        return data;
+    })().finally(() => reads.delete(orgId));
+    reads.set(orgId, pending);
+    return pending;
+}
+async function v2RepoFetchOrgLegacy(sb, orgId) {
     const q = (table, opts) => {
         let chain = sb.from(table).select('*').eq('organisation_id', orgId);
         if (opts?.isNull)

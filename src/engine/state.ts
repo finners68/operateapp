@@ -1765,7 +1765,7 @@ function homeTourMarkers(){
 }
 /* Plane legs saved on a show. Unlinked travel copies are ignored — they often
    repeat the same flight with the airports swapped. */
-function showFlightLegs(show){
+function showFlightLegs(show, candidates?){
   const legs = [];
   const push = (f, fallbackDate) => {
     if(!f || (typeof flightHasDetails === 'function' && !flightHasDetails(f))) return;
@@ -1778,7 +1778,7 @@ function showFlightLegs(show){
     });
   };
   (show && show.flights || []).forEach(f => push(f, show.date));
-  (store.events || []).forEach(e => {
+  (candidates || store.events || []).forEach(e => {
     if(!show || !isPlaneLeg(e) || e.showId !== show.id) return;
     push({
       from: e.from, to: e.to, fromCode: e.fromCode, toCode: e.toCode,
@@ -1813,6 +1813,12 @@ function decorateRuns(groups){
 function runs(){
   const h = homeAirport();
   const shows = sel.events(); // shows only, sorted by date
+  const journeysByShow = new Map();
+  (store.events || []).forEach(row => {
+    if(!row?.showId || !isPlaneLeg(row)) return;
+    if(!journeysByShow.has(row.showId)) journeysByShow.set(row.showId,[]);
+    journeysByShow.get(row.showId).push(row);
+  });
   const groups = [];
   let open = null;
   const close = () => {
@@ -1822,7 +1828,7 @@ function runs(){
   const lastStop = legs => (legs.length && legs[legs.length - 1].to) || '';
 
   shows.forEach(sh => {
-    const legs = showFlightLegs(sh);
+    const legs = showFlightLegs(sh,journeysByShow.get(sh.id) || []);
     const leaves = legs.some(l => l.from === h && l.to && l.to !== h);
     const lands = legs.some(l => l.to === h && l.from && l.from !== h);
     const prev = open && open.shows[open.shows.length - 1];

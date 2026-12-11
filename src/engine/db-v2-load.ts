@@ -416,9 +416,19 @@ async function fetchMergedPayload(sb, ids, names){
   };
   let primaryView = null;
   const primary = (typeof currentOrgId !== 'undefined' && ids.includes(currentOrgId)) ? currentOrgId : ids[0];
+  // Two workspaces at a time keeps latency from adding up without flooding
+  // the server when a user has access to many organisations.
+  const views = new Map();
+  let cursor=0;
+  await Promise.all(ids.slice(0,2).map(async () => {
+    while(cursor<ids.length){
+      const id=ids[cursor++];
+      const v2 = await v2RepoFetchOrg(sb,id);
+      views.set(id,await composeViewFromV2(v2,{}));
+    }
+  }));
   for(const id of ids){
-    const v2 = await v2RepoFetchOrg(sb, id);
-    const view = await composeViewFromV2(v2, {});
+    const view = views.get(id);
     const name = (names && names[id]) || '';
     merged.events.push(...tagWithOrganisation(view.events, id, name));
     merged.trips.push(...tagWithOrganisation(view.trips, id, name));

@@ -1,54 +1,51 @@
 /* Operate service worker — app-shell offline cache */
-const VERSION = 'operate-c146932bb1';
+const VERSION = 'operate-47b716ebc697';
 const SHELL = [
-  './',
-  './index.html',
-  './styles.css',
-  './manifest.json',
-  './js/config.js',
-  './js/supabase.js',
-  './js/tour-logistics-catalog.js',
-  './js/geo.js',
-  './js/db-v2-state.js',
-  './js/state.js',
-  './js/db-v2-maps.js',
-  './js/db-v2-journeys.js',
-  './js/db-v2-repo.js',
-  './js/db-v2-compose.js',
-  './js/db-v2-load.js',
-  './js/db-v2-push.js',
-  './js/db.js',
-  './js/sync.js',
-  './js/auth.js',
-  './js/shows.js',
-  './js/trip.js',
-  './js/calendar.js',
-  './js/ideas.js',
-  './js/notes.js',
-  './js/search.js',
-  './js/home-widgets.js',
-  './js/currency.js',
-  './js/app.js',
-  './js/wrapped.js',
-  './js/react-show.js',
-  './js/pwa.js',
-  './fonts/instrument-sans-latin.woff2',
-  './fonts/instrument-sans-latin-ext.woff2',
-  './fonts/instrument-serif-latin.woff2',
-  './fonts/instrument-serif-latin-italic.woff2',
-  './fonts/instrument-serif-latin-ext.woff2',
-  './fonts/instrument-serif-latin-ext-italic.woff2',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './assets/operate-wordmark1.png',
-  './assets/operate-wordmark.png'
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./fonts/inter-latin.woff2",
+  "./icons/icon-180.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./assets/operate-wordmark1.png",
+  "./assets/operate-wordmark.png",
+  "./js/config.js",
+  "./styles.css?v=2c870bc4142e",
+  "./js/react-show.css?v=c12c3ef3cc52",
+  "./js/theme.js?v=3fb8f0bad3be",
+  "./js/supabase.js?v=82c0a5bb031f",
+  "./js/tour-logistics-catalog.js?v=3ba6b2b60917",
+  "./js/geo.js?v=50d7545c4cab",
+  "./js/db-v2-state.js?v=6f312874a146",
+  "./js/state.js?v=651793e9228f",
+  "./js/currency.js?v=fa393be750ac",
+  "./js/db-v2-maps.js?v=9e833cc7f560",
+  "./js/db-v2-journeys.js?v=e107af2c692d",
+  "./js/db-v2-repo.js?v=8a4cd3c71604",
+  "./js/db-v2-compose.js?v=0de43d9fa25f",
+  "./js/db-v2-load.js?v=e94c948cc731",
+  "./js/db-v2-push.js?v=8f7c696b0f26",
+  "./js/db.js?v=c0338e4e5993",
+  "./js/sync.js?v=2fa1c5966bf3",
+  "./js/auth.js?v=fb70c8b1c54a",
+  "./js/shows.js?v=56930d5d9c0e",
+  "./js/trip.js?v=284b51a28c0d",
+  "./js/calendar.js?v=e98816b85433",
+  "./js/ideas.js?v=53b9adc2ab8d",
+  "./js/notes.js?v=137e58d5c366",
+  "./js/search.js?v=de923588f49d",
+  "./js/home-widgets.js?v=56393168d0f4",
+  "./js/app.js?v=2c2be705abdf",
+  "./js/wrapped.js?v=f779eea27cfb",
+  "./js/react-show.js?v=394eaf1ebc95",
+  "./js/pwa.js?v=a8a6f158fe54"
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(VERSION).then(async (c) => {
-      await Promise.all(SHELL.map((url) => c.add(url).catch(() => {})));
+      await Promise.all(SHELL.map((url) => c.add(url)));
     }).then(() => self.skipWaiting())
   );
 });
@@ -56,7 +53,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== VERSION && k.startsWith('operate-')).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -75,45 +72,63 @@ self.addEventListener('notificationclick', (e) => {
   );
 });
 
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
+function unavailable(){ return new Response('Offline — reopen a previously loaded page.', {status:503,headers:{'Content-Type':'text/plain'}}); }
 
-  const url = new URL(req.url);
-  // Never intercept cross-origin requests (Supabase images/API, maps, etc.).
-  // Letting those fail inside respondWith breaks <img> and background-image loads.
-  if (url.origin !== self.location.origin) return;
+async function fetchAndCache(cache,request,key=request){
+  const response=await fetch(request);
+  if(response.ok) await cache.put(key,response.clone());
+  return response;
+}
 
-  // Network-first for the HTML document so updates land; fall back to cache offline.
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put('./index.html', copy));
-        return res;
-      }).catch(() => caches.match('./index.html'))
-    );
+async function networkFirst(request,key=request){
+  const cache=await caches.open(VERSION);
+  const cached=await cache.match(key);
+  try{
+    const response=await fetchAndCache(cache,request,key);
+    return response.ok ? response : (cached || response);
+  }catch(_){ return cached || unavailable(); }
+}
+
+async function navigateQuickly(request,event){
+  const cache=await caches.open(VERSION);
+  const cached=await cache.match('./index.html');
+  const network=fetchAndCache(cache,request,'./index.html').catch(()=>null);
+  event.waitUntil(network.then(()=>{}));
+  if(!cached) return (await network) || unavailable();
+  let timer;
+  try{
+    return await Promise.race([
+      network.then(response=>response?.ok ? response : cached),
+      new Promise(resolve=>{ timer=setTimeout(()=>resolve(cached),1500); })
+    ]);
+  }finally{ clearTimeout(timer); }
+}
+
+self.addEventListener('fetch',(event)=>{
+  const request=event.request;
+  if(request.method!=='GET') return;
+  const url=new URL(request.url);
+  if(url.origin!==self.location.origin) return;
+  if(request.mode==='navigate'){
+    event.respondWith(navigateQuickly(request,event));
     return;
   }
-
-  // Network-first for CSS/JS so deploys aren't stuck behind a stale shell cache.
-  if (url.pathname.endsWith('.css') || url.pathname.endsWith('.js')) {
-    e.respondWith(
-      fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(req, copy));
-        return res;
-      }).catch(() => caches.match(req))
-    );
+  // Runtime config must stay fresh even when only deployment settings change.
+  if(url.pathname.endsWith('/js/config.js') || url.pathname.endsWith('/sw.js')){
+    event.respondWith(networkFirst(request));
     return;
   }
-
-  // Cache-first for same-origin static assets (icons, manifest).
-  e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(VERSION).then((c) => c.put(req, copy));
-      return res;
-    }).catch(() => hit))
-  );
+  if(/\.(?:css|js)$/.test(url.pathname)){
+    // Build-time content hashes make cache-first safe across deployments:
+    // a changed file has a different URL, including when an older worker runs.
+    const hashed=/^[a-f0-9]{12}$/.test(url.searchParams.get('v') || '');
+    if(!hashed){ event.respondWith(networkFirst(request)); return; }
+  }
+  event.respondWith((async()=>{
+    const cache=await caches.open(VERSION);
+    const hit=await cache.match(request);
+    if(hit) return hit;
+    try{ return await fetchAndCache(cache,request); }
+    catch(_){ return unavailable(); }
+  })());
 });

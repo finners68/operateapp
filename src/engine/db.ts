@@ -224,7 +224,7 @@ function stashBlobs(state){
 }
 /* Pull bytes back out of IndexedDB into the in-memory store after a reload. */
 function rehydrateBlobs(state){
-  const jobs=[]; eachBlobAtt(state, att=>{ if(att && att._idb && (!att.data || !att.data.startsWith('data:'))){ jobs.push(idbGet(att.id).then(d=>{ if(d) att.data=d; })); } });
+  const jobs=[]; eachBlobAtt(state, att=>{ if(att && att._idb && !att._storagePath && (!att.data || !att.data.startsWith('data:'))){ jobs.push(idbGet(att.id).then(d=>{ if(d) att.data=d; })); } });
   return Promise.all(jobs);
 }
 function mergePassesKeepLocal(remoteList, localList){
@@ -491,8 +491,14 @@ async function signedUrlForPath(path){
 
 async function resolveAttachment(att){
   if(!att) return att;
+  if(typeof att.data === 'string' && att.data.startsWith('data:')) return att;
+  // Resolve an offline copy only when this attachment is opened. This also
+  // keeps cached boarding passes available without signing a network URL.
+  if(att._idb){
+    const cached = await idbGet(att.id);
+    if(cached){ att.data=cached; return att; }
+  }
   if(att._storagePath) att.data = await signedUrlForPath(att._storagePath);
-  else if(att._idb && (!att.data || !att.data.startsWith('data:'))){ const d = await idbGet(att.id); if(d) att.data = d; }
   else if(att.data && !att.data.startsWith('data:') && !att.data.startsWith('http'))
     att.data = await signedUrlForPath(att.data);
   return att;
@@ -1182,55 +1188,20 @@ async function loadFromSupabase(orgId){
   }
 }
 
-async function bootstrapRemoteData(){
-  const orgId = await ensureOrgForUser();
+async function bootstrapRemoteData(workspace?){
+  const orgId = workspace?.orgId || await ensureOrgForUser();
   currentOrgId = orgId;
   if(typeof clearLegacyLocalStore === 'function') clearLegacyLocalStore();
   const local = db.read();
-  const sb = getSupabase();
-  /* Default false: if the count check fails, load cloud instead of uploading a
-     fresh local copy (which was creating duplicate shows/venues). */
-  let cloudEmpty = false;
-  if(sb){
-    const { count, error } = await sb.from(V2_TABLES.shows)
-      .select('*', { count: 'exact', head: true })
-      .eq('organisation_id', orgId);
-    if(!error) cloudEmpty = !count;
-    else console.warn('bootstrap show count failed — preferring cloud load', error);
-  }
-  /* Empty cloud → always load from Supabase (stay empty). Never auto-upload a
-     stale local cache unless dev hardwire explicitly enables it. */
-  const localIsV2 = !!(local && local.v2);
-  const localMatchesOrg = !!(local && local.organisationId && local.organisationId === orgId);
-  const pushLocal = !!(typeof isDevHardwireMode === 'function' && isDevHardwireMode()
-    && localIsV2 && local?.events?.length && cloudEmpty && localMatchesOrg);
-  if(cloudEmpty){
-    try{ localStorage.removeItem(DB_KEY); }catch(e){}
-    try{ localStorage.removeItem(DB_BACKUP_KEY); }catch(e){}
-  }
-  if(pushLocal){
+  const localMatchesOrg = local?.v2 && !local.multiOrgView && local.organisationId === orgId;
+  if(isAuthRequired() && localMatchesOrg){
     store = local;
-    if(!store.v2) store.v2 = emptyV2Collections();
-    if(store.tab == null) store.tab = 'home';
-    store.organisationId = orgId;
-    migrate();
-    if(typeof persistAll === 'function') persistAll();
-    else { markDirtyAll(); store._forceFullSync = true; }
-    await pushToSupabase(orgId);
-    markMigrated(orgId);
-    if(isDevHardwireMode()) toast('Uploaded local tour to cloud', 'check');
-  } else {
-    if(isAuthRequired() && localMatchesOrg){
-      store = local;
-      await rehydrateBlobs(store);
-    }
-    await loadFromSupabase(orgId);
-    markMigrated(orgId);
+    // Only unpublished files need bytes for a pending upload. Uploaded files
+    // are resolved when viewed, rather than loading every boarding pass at login.
+    await rehydrateBlobs(store);
   }
-  try{
-    if(typeof fetchOrganisationName === 'function'){
-      const name = await fetchOrganisationName(orgId);
-      if(store && name) store.organisationName = name;
-    }
-  }catch(e){}
+  await loadFromSupabase(orgId);
+  markMigrated(orgId);
+  const name = workspace?.name || await fetchOrganisationName(orgId);
+  if(store && name) store.organisationName = name;
 }

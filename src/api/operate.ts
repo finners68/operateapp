@@ -30,14 +30,18 @@ export function subscribeStore(listener: () => void){
   return () => set.delete(listener);
 }
 
+let storeNotificationQueued = false;
 export function notifyStore(){
   if(typeof window === 'undefined') return;
   const store = window.store;
   if(store) store._seq = (store._seq || 0) + 1;
-  const set = window.__operateStoreListeners;
-  if(!set || !set.size) return;
-  set.forEach((fn: any) => {
-    try{ fn(); }catch(e){ console.error('store listener', e); }
+  if(storeNotificationQueued) return;
+  storeNotificationQueued = true;
+  queueMicrotask(() => {
+    storeNotificationQueued = false;
+    window.__operateStoreListeners?.forEach((fn: any) => {
+      try{ fn(); }catch(e){ console.error('store listener', e); }
+    });
   });
 }
 
@@ -130,6 +134,7 @@ export function persist(...a: any[]){ const fn = w('persist'); return typeof fn 
    circular, and that was crashing the screen when you opened one. */
 let showsListSnap = { key: '', value: '' };
 const showDetailSnaps = new Map();
+let showSnapshotRevision = 0;
 
 function storeSeq(){
   const st = getStore();
@@ -230,12 +235,15 @@ export function getShowDetailSnapshot(showId: any){
   if(typeof window === 'undefined') return '';
   const id = String(showId || '');
   const seq = storeSeq();
+  const state = getStore();
+  const minute = Math.floor(Date.now()/60000);
+  const hit = showDetailSnaps.get(id);
+  if(hit && hit.store === state && hit.seq === seq && hit.minute === minute) return hit.value;
   const active = (typeof call === 'function' && call('currentRun')?.key) || '';
   const travel = showTravelFingerprint(id);
-  const hit = showDetailSnaps.get(id);
-  if(hit && hit.seq === seq && hit.active === active && hit.travel === travel) return hit.value;
-  const value = id + '\0' + seq + '\0' + active + '\0' + travel;
-  showDetailSnaps.set(id, { seq, active, travel, value });
+  const value = id + '\0' + seq + '\0' + (++showSnapshotRevision) + '\0' + active + '\0' + travel;
+  if(showDetailSnaps.size >= 128) showDetailSnaps.delete(showDetailSnaps.keys().next().value);
+  showDetailSnaps.set(id, { store:state,seq,minute,value });
   return value;
 }
 

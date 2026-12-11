@@ -254,7 +254,7 @@ function AttachmentsBody({ show }: Record<string, any>){
             onClick={() => openFile(a)}
           >
             {a.kind === 'image' ? (
-              <img src={a.data} alt={a.name || 'Attachment'} />
+              <img src={a.data} alt={a.name || 'Attachment'} loading="lazy" decoding="async" />
             ) : (
               <div className="pdf">
                 <Icon name="file" size={26} />

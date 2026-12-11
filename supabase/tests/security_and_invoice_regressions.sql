@@ -5,7 +5,7 @@ DECLARE
   owner_id uuid:=gen_random_uuid(); admin_id uuid:=gen_random_uuid(); other_admin uuid:=gen_random_uuid(); joiner uuid:=gen_random_uuid();
   org uuid:=gen_random_uuid(); other_org uuid:=gen_random_uuid(); show_a uuid:=gen_random_uuid(); show_b uuid:=gen_random_uuid();
   invoice_a uuid:=gen_random_uuid(); invoice_b uuid:=gen_random_uuid();
-  first_save jsonb; second_save jsonb; retry_save jsonb; invitation jsonb; result_org uuid; n integer; allowed boolean;
+  snapshot jsonb; first_save jsonb; second_save jsonb; retry_save jsonb; invitation jsonb; result_org uuid; n integer; allowed boolean;
 BEGIN
   INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
     (owner_id,owner_id::text||'@audit.invalid',now()),(admin_id,admin_id::text||'@audit.invalid',now()),
@@ -48,6 +48,15 @@ BEGIN
     RAISE EXCEPTION 'Invalid expense accepted';
   EXCEPTION WHEN not_null_violation THEN NULL; END;
   IF (SELECT expense_amount FROM public.show_expenses WHERE show_id=show_a)<>10 THEN RAISE EXCEPTION 'Failed replacement lost original expenses'; END IF;
+  INSERT INTO public.user_preferences(organisation_id,user_id,artist_name) VALUES(org,owner_id,'Owner preferences'),(org,admin_id,'Other preferences');
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  snapshot:=public.get_organisation_snapshot_v2(org);
+  IF jsonb_array_length(snapshot->'invoices')<>2 THEN RAISE EXCEPTION 'Snapshot omitted invoices'; END IF;
+  IF snapshot->'user_preferences'->>'user_id' IS DISTINCT FROM owner_id::text THEN RAISE EXCEPTION 'Snapshot returned another user preferences'; END IF;
+  EXECUTE 'RESET ROLE';
+  INSERT INTO public.shows(organisation_id,show_date) SELECT org,CURRENT_DATE FROM generate_series(1,1001);
+  snapshot:=public.get_organisation_snapshot_v2(org);
+  IF jsonb_array_length(snapshot->'shows')<>1003 THEN RAISE EXCEPTION 'Workspace snapshot was truncated'; END IF;
   PERFORM public.delete_invoice_v2(org,invoice_a);
   IF EXISTS(SELECT 1 FROM public.invoice_line_items WHERE invoice_id=invoice_a) THEN RAISE EXCEPTION 'Invoice delete left lines behind'; END IF;
   IF (SELECT is_paid FROM public.show_financials WHERE show_id=show_a) THEN RAISE EXCEPTION 'Deleting paid invoice did not update show'; END IF;
@@ -71,6 +80,11 @@ BEGIN
   IF (SELECT member_role FROM public.organisation_members WHERE organisation_id=org AND user_id=owner_id)<>'owner' THEN RAISE EXCEPTION 'Invite downgraded owner'; END IF;
   invitation:=public.create_organisation_invite_v2(org,joiner::text||'@audit.invalid','crew');
   PERFORM set_config('request.jwt.claim.sub',joiner::text,true);
+  BEGIN
+    PERFORM public.get_organisation_snapshot_v2(org);
+    RAISE EXCEPTION 'Non-member could read workspace';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
   result_org:=public.complete_account_setup('New teammate','','join','','agent',NULL,'GBP',invitation->>'invite_code');
   IF result_org<>org OR (SELECT member_role FROM public.organisation_members WHERE organisation_id=org AND user_id=joiner)<>'crew' THEN RAISE EXCEPTION 'New member setup failed'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=joiner AND account_type='agent' AND setup_completed_at IS NOT NULL) THEN RAISE EXCEPTION 'Personal setup was skipped'; END IF;
