@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { call } from '../api/operate.js';
+import { useContentTransition } from '../app/useContentTransition.js';
 
 type Mode = 'signin' | 'signup' | 'reset' | 'update';
 
@@ -23,6 +24,7 @@ export function AccountAuthForm({ allowedEmail = '', initialMode = 'signin', pag
   const [message, setMessage] = useState('');
   const working = busy || loading;
   const [failed, setFailed] = useState(false);
+  const formMotion = useContentTransition<HTMLFormElement>(mode);
 
   function changeMode(next: Mode){
     setMode(next);
@@ -51,7 +53,7 @@ export function AccountAuthForm({ allowedEmail = '', initialMode = 'signin', pag
   }
 
   return (
-    <form className="account-auth-form" onSubmit={submit}>
+    <form ref={formMotion} className="account-auth-form" onSubmit={submit}>
       {page && <h1>{mode === 'reset' ? 'Reset your password' : mode === 'update' ? 'Choose a new password' : labels[mode]}</h1>}
       {mode !== 'update' && (
         <label className="field">

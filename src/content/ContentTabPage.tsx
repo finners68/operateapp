@@ -1,6 +1,7 @@
 import { useSyncExternalStore, useEffect, useRef, useState, useLayoutEffect, useCallback } from 'react';
 import { call, getContentTabState, getIdeaTypes, getPrio, getSel, getSelectedIdeaId, getStore, notifyStore, pad, subscribeStore, timeAgo } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { useContentTransition } from '../app/useContentTransition.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -14,27 +15,6 @@ function contentState(){
   const fn = getContentTabState;
   if(typeof fn === 'function') return fn();
   return { mode: 'ideas', ideaFilter: 'all', noteSearch: '', selectedIdeaId: null };
-}
-
-const CONTENT_MODE_CROSSFADE_MS = 130;
-
-/** Fade + slide when flipping Ideas ↔ Notes (header copy and panel body) — same as Shows ↔ Tours. */
-function useContentModeCrossfade(mode: 'ideas' | 'notes'){
-  const [shown, setShown] = useState(mode);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    if(mode === shown) return undefined;
-    setVisible(false);
-    const swap = window.setTimeout(() => {
-      setShown(mode);
-      requestAnimationFrame(() => setVisible(true));
-    }, CONTENT_MODE_CROSSFADE_MS);
-    return () => window.clearTimeout(swap);
-  }, [mode, shown]);
-  return {
-    shown,
-    fadeClass: visible ? 'is-visible' : 'is-leaving',
-  };
 }
 
 function PageIntro({ id, title, body }: Record<string, any>){
@@ -362,8 +342,9 @@ export default function ContentTabPage(){
   const { mode, ideaFilter, noteSearch } = contentState();
   const isNotes = mode === 'notes';
   const modeKey = isNotes ? 'notes' : 'ideas';
-  const { shown: shownMode, fadeClass } = useContentModeCrossfade(modeKey);
-  const shownNotes = shownMode === 'notes';
+  const headerMotion = useContentTransition(modeKey);
+  const panelMotion = useContentTransition(modeKey);
+  const shownNotes = isNotes;
   const title = shownNotes ? 'Notes' : 'Ideas';
   let sub = '';
   try{
@@ -392,7 +373,7 @@ export default function ContentTabPage(){
     <div className="tab-page" id="content-mode-page">
       <div className="tab-page-sticky">
         <div className="lg-header">
-          <div className={`shows-mode-crossfade ${fadeClass}`}>
+          <div ref={headerMotion}>
             <div className="lg-title" id="content-mode-title">{title}</div>
             <div className="lg-sub" id="content-mode-sub">{sub}</div>
           </div>
@@ -410,7 +391,7 @@ export default function ContentTabPage(){
         </div>
       </div>
       <div className="screen-pad tab-page-body" id="content-mode-panel">
-        <div className={`shows-mode-crossfade ${fadeClass}`}>
+        <div ref={panelMotion}>
           {shownNotes ? (
             <>
               <NotesControls search={noteSearch} onSearch={onSearch} />

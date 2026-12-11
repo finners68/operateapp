@@ -8,6 +8,7 @@ import {
   setNavigate, setAppMounted, locationToLegacy, bootstrapHashFromNav, clearNavReturn,
 } from './nav.js';
 import { appRoutes } from './routes.jsx';
+import { animateContentChange } from './motion.js';
 import { NavBar, ToastHost, LockHost, AuthHost, ShellOverlays } from '../shell/AppShell.jsx';
 
 function LocationSync(){
@@ -57,26 +58,32 @@ function readSavedScrollForPath(pathname: string){
 function ViewOutlet(){
   const location = useLocation();
   const prevPath = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = document.getElementById('view');
     if(view) view.classList.add('quiet-paint');
+    const stopMotion = animateContentChange(view);
     const screen = document.getElementById('screen');
-    if(!screen) return;
+    if(!screen) return stopMotion;
     const path = location.pathname || '/';
     const firstPaint = prevPath.current === null;
     const pathChanged = prevPath.current !== null && prevPath.current !== path;
     prevPath.current = path;
     if(pathChanged){
       screen.scrollTop = 0;
-      return;
+      return stopMotion;
     }
+    let scrollFrame = 0;
     if(firstPaint){
       const y = readSavedScrollForPath(path);
       if(y != null){
         screen.scrollTop = y;
-        requestAnimationFrame(() => { screen.scrollTop = y; });
+        scrollFrame = requestAnimationFrame(() => { screen.scrollTop = y; });
       }
     }
+    return () => {
+      stopMotion();
+      cancelAnimationFrame(scrollFrame);
+    };
   }, [location.pathname]);
   return <Outlet />;
 }

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { call, getPassFileAccept, getStore, iconHtml, isOpen as foldIsOpen, notifyStore, subscribeStore } from '../api/operate.js';
+import { useContentTransition } from '../app/useContentTransition.js';
 
 /** Bumps when the shared store changes so lists can refresh even if the show object reference is unchanged. */
 export function useStoreRevision(){
@@ -34,14 +35,12 @@ export function setFold(id: any, open: any){
 }
 
 function layoutShowSectionIndicator(ind: HTMLSpanElement, track: HTMLElement, btn: HTMLElement){
-  const trackR = track.getBoundingClientRect();
-  const r = btn.getBoundingClientRect();
   const underlineH = 1;
-  const y = trackR.height - underlineH;
+  const y = track.clientHeight - underlineH;
   ind.style.opacity = '1';
-  ind.style.width = `${r.width}px`;
+  ind.style.width = `${btn.offsetWidth}px`;
   ind.style.height = `${underlineH}px`;
-  ind.style.transform = `translate(${r.left - trackR.left}px, ${y}px)`;
+  ind.style.transform = `translate(${btn.offsetLeft}px, ${y}px)`;
 }
 
 export function ShowSectionNav({ sections }: { sections: { id: string; title: string; icon: string }[] }){
@@ -65,7 +64,8 @@ export function ShowSectionNav({ sections }: { sections: { id: string; title: st
     const activeBtn = track?.querySelector<HTMLElement>(`[data-section-id="${activeId}"]`);
     if(activeBtn){
       try{
-        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        activeBtn.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest', inline: 'nearest' });
       }catch{
         activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
@@ -74,18 +74,13 @@ export function ShowSectionNav({ sections }: { sections: { id: string; title: st
 
   useLayoutEffect(() => {
     place();
-    let raf = 0;
-    const t0 = performance.now();
-    const loop = () => {
-      place();
-      if(performance.now() - t0 < 520) raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
     const ro = new ResizeObserver(place);
     const track = trackRef.current;
-    if(track) ro.observe(track);
+    if(track){
+      ro.observe(track);
+      track.querySelectorAll<HTMLElement>('[data-section-id]').forEach((button) => ro.observe(button));
+    }
     return () => {
-      cancelAnimationFrame(raf);
       ro.disconnect();
     };
   }, [place]);
@@ -129,6 +124,7 @@ function getShowNavFoldTick(){
 
 export function Group({ id, title, icon, summary, defaultOpen = false, className, children }: Record<string, any>){
   const open = isOpen(id, defaultOpen);
+  const panelMotion = useContentTransition(open);
   return (
     <section className={`show-group ${open ? 'open' : ''}${className ? ` ${className}` : ''}`} id={`fold-${id}`}>
       <div
@@ -147,7 +143,7 @@ export function Group({ id, title, icon, summary, defaultOpen = false, className
           dangerouslySetInnerHTML={{ __html: iconHtml('chevDown', 20) || iconHtml('chevR', 20) }}
         />
       </div>
-      {open ? <div className="show-group-body">{children}</div> : null}
+      {open ? <div ref={panelMotion} className="show-group-body">{children}</div> : null}
     </section>
   );
 }

@@ -12,6 +12,7 @@ import { resolveSheetBody } from '../sheets/registry.jsx';
 import { OperateSidebarNav } from './OperateSidebarNav.jsx';
 import { OrgNavTrigger } from './OrgNav.jsx';
 import { buildDesktopSidebarItems, SIDEBAR_FOOTER } from './navDesktopItems.js';
+import { CONTENT_MOTION } from '../app/motion.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -342,7 +343,8 @@ export function AuthHost(){
 
   useEffect(() => {
     if(A.open){ setVisible(true); return; }
-    const timer = window.setTimeout(() => setVisible(false), 320);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setVisible(false), reducedMotion ? 0 : CONTENT_MOTION.duration);
     return () => window.clearTimeout(timer);
   }, [A.open]);
 

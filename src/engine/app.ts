@@ -403,14 +403,13 @@ function calMoveAnimated(dir){
     const n=new Date();
     calCursor={y:n.getFullYear(),m:n.getMonth()};
   }
-  /* React calendar applies the slide after it re-renders for the new month. */
-  if(typeof window.__calMarkSlide === 'function') window.__calMarkSlide(dir);
+  /* React animates the new month as soon as its content is committed. */
   calMove(dir); haptic();
   if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.isCalendarMounted === 'function' && OperateReact.isCalendarMounted()){
     return;
   }
   const grid = document.querySelector('.cal-grid') || document.querySelector('.cal-month');
-  if(grid){ grid.style.animation='none'; void grid.offsetWidth; grid.style.animation = (dir>0?'calSlideR':'calSlideL')+' .26s cubic-bezier(.2,.8,.2,1)'; }
+  if(grid){ grid.style.animation='none'; void grid.offsetWidth; grid.style.animation = 'fadeIn var(--motion-content-duration) var(--motion-content-ease)'; }
 }
 function initKeyboard(){
   document.addEventListener('keydown', (e)=>{

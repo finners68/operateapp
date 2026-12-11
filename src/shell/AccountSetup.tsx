@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useContentTransition } from '../app/useContentTransition.js';
 import { call, getCursym } from '../api/operate.js';
 import { ListDropdown } from '../components/list-dropdown.jsx';
 
@@ -59,6 +60,7 @@ export function AccountSetup(){
   const [error, setError] = useState('');
   const practice = call('accountSetupPreview') === true;
   const [joinRef, setJoinRef] = useState('');
+  const formMotion = useContentTransition<HTMLFormElement>(action);
 
   useEffect(() => {
     const pending = call('peekPendingInviteRef');
@@ -108,7 +110,7 @@ export function AccountSetup(){
   }
 
   return (
-    <form className="account-auth-form account-setup-form" onSubmit={submit}>
+    <form ref={formMotion} className="account-auth-form account-setup-form" onSubmit={submit}>
       <h1>Set up your account</h1>
       {practice && (
         <p className="auth-hint">Practice on this login. Continue still saves. Back to the app does not.</p>

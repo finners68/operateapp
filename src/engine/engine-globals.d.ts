@@ -139,7 +139,6 @@ interface Window {
   resolveOperateTheme?: (pref?: 'dark' | 'light' | 'system') => 'dark' | 'light';
   operateThemeLabel?: (pref?: 'dark' | 'light' | 'system') => string;
   adoptAppearanceFromCloud?: (opts?: { uploadIfMissing?: boolean }) => void;
-  __calMarkSlide?: (dir: number) => void;
   __navReturn?: { tab?: string; path?: string; label?: string } | null;
   __operateLegacyFromPath?: (path: string) => { tab?: string; overlay?: unknown; navReturn?: { tab?: string; path?: string; label?: string } | null };
   __sheetCallbacks?: Record<string, (...args: unknown[]) => void>;

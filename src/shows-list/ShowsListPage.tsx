@@ -2,32 +2,12 @@ import { useSyncExternalStore, useRef, useEffect, useState, useCallback, useLayo
 import { call, fmtDate, getCats, getMon, getMonths, getSel, getShowsListRenderSnapshot, getShowsListState, iconHtml, notifyStore, pad, parseDT, relDay, showPassed, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
+import { useContentTransition } from '../app/useContentTransition.js';
 
 function listState(){
   const fn = getShowsListState;
   if(typeof fn === 'function') return fn();
   return { mode: 'shows', filter: 'all', search: '' };
-}
-
-const SHOWS_MODE_CROSSFADE_MS = 130;
-
-/** Fade + slide when flipping Shows ↔ Tours (header copy and panel body). */
-function useShowsModeCrossfade(mode: 'shows' | 'tours'){
-  const [shown, setShown] = useState(mode);
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    if(mode === shown) return undefined;
-    setVisible(false);
-    const swap = window.setTimeout(() => {
-      setShown(mode);
-      requestAnimationFrame(() => setVisible(true));
-    }, SHOWS_MODE_CROSSFADE_MS);
-    return () => window.clearTimeout(swap);
-  }, [mode, shown]);
-  return {
-    shown,
-    fadeClass: visible ? 'is-visible' : 'is-leaving',
-  };
 }
 
 /** Same sliding-thumb toggle as Tour mode Up next / Tour timeline — tap anywhere to flip. */
@@ -435,8 +415,9 @@ export default function ShowsListPage(){
   const upcomingN = all.filter((e: any) => !(showPassed && showPassed(e))).length;
   const tourN = (call('runs') || []).length;
   const modeKey = isTours ? 'tours' : 'shows';
-  const { shown: shownMode, fadeClass } = useShowsModeCrossfade(modeKey);
-  const shownTours = shownMode === 'tours';
+  const headerMotion = useContentTransition(modeKey);
+  const panelMotion = useContentTransition(modeKey);
+  const shownTours = isTours;
   const pageToursLayout = shownTours;
   const title = shownTours ? 'Tours' : 'Shows';
   const sub = shownTours
@@ -460,7 +441,7 @@ export default function ShowsListPage(){
     <div className={`tab-page${pageToursLayout ? ' shows-tours-view' : ''}`} id="shows-mode-page">
       <div className="tab-page-sticky">
         <div className="lg-header">
-          <div className={`shows-mode-crossfade ${fadeClass}`}>
+          <div ref={headerMotion}>
             <div className="lg-title" id="shows-mode-title">{title}</div>
             <div className="lg-sub" id="shows-mode-sub">{sub}</div>
           </div>
@@ -473,7 +454,7 @@ export default function ShowsListPage(){
         </div>
       </div>
       <div className="screen-pad tab-page-body" id="shows-mode-panel">
-        <div className={`shows-mode-crossfade ${fadeClass}`}>
+        <div ref={panelMotion}>
           <PageIntro
             id="shows"
             title="Shows & tours in one place"

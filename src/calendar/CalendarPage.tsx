@@ -1,4 +1,5 @@
-import { useSyncExternalStore, useEffect, useRef } from 'react';
+import { useSyncExternalStore } from 'react';
+import { useContentTransition } from '../app/useContentTransition.js';
 import { call, fmtCalAgendaDayTitle, getCalendarState, getCats, getDow, getMonths, getSel, getStore, itemSort, parseDT, showPassed, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
@@ -209,24 +210,7 @@ export default function CalendarPage(){
   const { y, m, sel } = calState();
   const MONTHS = getMonths() || [];
   const today = todayStr();
-  const slideDir = useRef(0);
-
-  useEffect(() => {
-    const dir = slideDir.current;
-    if(!dir) return;
-    slideDir.current = 0;
-    const grid = (document.querySelector('.cal-grid') || document.querySelector('.cal-month')) as HTMLElement | null;
-    if(!grid) return;
-    grid.style.animation = 'none';
-    void grid.offsetWidth;
-    grid.style.animation = `${dir > 0 ? 'calSlideR' : 'calSlideL'} .26s cubic-bezier(.2,.8,.2,1)`;
-  }, [y, m]);
-
-  /* Expose a hook so swipe can ask for a slide without fighting React remount timing. */
-  useEffect(() => {
-    window.__calMarkSlide = (dir: any) => { slideDir.current = dir; };
-    return () => { delete window.__calMarkSlide; };
-  }, []);
+  const monthMotion = useContentTransition(`${y}-${m}`);
 
   return (
     <div className="tab-page tab-page-cal">
@@ -244,7 +228,7 @@ export default function CalendarPage(){
           title="Your master schedule"
           body="Tap the month name to jump to another month. Tap a day for that day only, or View whole month to see the full month again."
         />
-        <div className="desktop-cal-split">
+        <div ref={monthMotion} className="desktop-cal-split">
           <div className="desktop-cal-grid-col">
             <CalGrid y={y} m={m} sel={sel} today={today} />
           </div>

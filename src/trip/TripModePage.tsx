@@ -3,6 +3,7 @@ import { call, fmtDate, fmtDateLong, getCats, getStore, pad, parseDT, relDay, sh
 import { Icon, isOpen, setFold } from '../show/ui.jsx';
 import { RunDayTimeline } from './RunDayTimeline.jsx';
 import { UpNextTimelineCarousel } from './UpNextTimelineCarousel.jsx';
+import { useContentTransition } from '../app/useContentTransition.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -186,22 +187,11 @@ export function TourModeViewToggle({ value, onChange }: Record<string, any>){
 }
 
 function TourDashViewPanel({ view, run, tl }: Record<string, any>){
-  const [shown, setShown] = useState(view);
-  const [visible, setVisible] = useState(true);
-
-  useEffect(() => {
-    if (view === shown) return;
-    setVisible(false);
-    const swap = window.setTimeout(() => {
-      setShown(view);
-      requestAnimationFrame(() => setVisible(true));
-    }, 200);
-    return () => window.clearTimeout(swap);
-  }, [view, shown]);
+  const panelMotion = useContentTransition(view);
 
   return (
-    <div className={`tour-dash-view${visible ? ' is-visible' : ' is-leaving'}`}>
-      {shown === 'upnext' ? (
+    <div ref={panelMotion} className="tour-dash-view">
+      {view === 'upnext' ? (
         <UpNextTimelineCarousel run={run} timeline={tl} />
       ) : (
         <>
