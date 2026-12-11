@@ -6,3 +6,4 @@ js/config.js
 node_modules/
 supabase/.temp/
 .cursor/mcp.json
+dist/

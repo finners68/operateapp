@@ -603,13 +603,39 @@ function clearSignedInView(){
   if(isAuthRequired()) showAuthSheet();
 }
 
-async function signOut(){
+/* Remove this account's workspace copy from the device, so the next person
+   using this browser cannot read it before or after they sign in. */
+async function clearLocalAccountData(){
+  const keys = [DB_KEY, DB_BACKUP_KEY, 'operate_errlog', 'operate.itineraryFullUpload'];
+  for(const key of keys){ try{ localStorage.removeItem(key); }catch(e){} }
+  if(typeof idbClearAll === 'function') await idbClearAll();
+}
+
+function hasUnsavedWorkspaceChanges(){
+  if(!store) return false;
+  if(typeof isEmptyDirty === 'function' && !isEmptyDirty(store._dirty)) return true;
+  return typeof goneEntries === 'function' && goneEntries().length > 0;
+}
+
+async function signOut(opts: { force?: boolean } = {}){
   const sb = getSupabase();
+  if(!opts.force && authUser && hasUnsavedWorkspaceChanges()){
+    try{
+      if(typeof ensureWorkspaceSaved === 'function') await ensureWorkspaceSaved();
+    }catch(e){
+      confirmHoldSheet('Sign out without saving?',
+        'Some changes on this device have not reached the server yet. Signing out removes them from this device. Reconnect and wait for sync to keep them.',
+        { label: 'Hold to sign out and discard', holdingLabel: 'Keep holding…', doneLabel: 'Signed out' },
+        () => { signOut({ force: true }); });
+      return;
+    }
+  }
   if(sb){
     const { error } = await sb.auth.signOut({ scope: 'local' });
     if(error){ toast('Could not sign out. Try again.', 'x'); return; }
   }
   clearSignedInView();
+  await clearLocalAccountData();
   toast('Signed out', 'check');
 }
 

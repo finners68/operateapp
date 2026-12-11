@@ -1,5 +1,5 @@
 /* Operate service worker — app-shell offline cache */
-const VERSION = 'operate-2956bb63a91a';
+const VERSION = 'operate-b85cebaaff39';
 const SHELL = [
   "./",
   "./index.html",
@@ -13,7 +13,8 @@ const SHELL = [
   "./js/config.js",
   "./styles.css?v=11a8f887aa48",
   "./js/react-show.css?v=c12c3ef3cc52",
-  "./js/theme.js?v=3fb8f0bad3be",
+  "./js/vendor/supabase.js?v=41d8bb734a81",
+  "./js/theme.js?v=b6b81898cbe4",
   "./js/supabase.js?v=82c0a5bb031f",
   "./js/tour-logistics-catalog.js?v=3ba6b2b60917",
   "./js/geo.js?v=50d7545c4cab",
@@ -28,8 +29,8 @@ const SHELL = [
   "./js/db-v2-push.js?v=8f7c696b0f26",
   "./js/db.js?v=c0338e4e5993",
   "./js/sync.js?v=2fa1c5966bf3",
-  "./js/auth.js?v=fb70c8b1c54a",
-  "./js/shows.js?v=56930d5d9c0e",
+  "./js/auth.js?v=10a90a20bdd2",
+  "./js/shows.js?v=f572c82b772a",
   "./js/trip.js?v=284b51a28c0d",
   "./js/calendar.js?v=e98816b85433",
   "./js/ideas.js?v=53b9adc2ab8d",
@@ -38,7 +39,7 @@ const SHELL = [
   "./js/home-widgets.js?v=56393168d0f4",
   "./js/app.js?v=36f2b40cb383",
   "./js/wrapped.js?v=f779eea27cfb",
-  "./js/react-show.js?v=ac680a6f246a",
+  "./js/react-show.js?v=11e68ccc9b52",
   "./js/pwa.js?v=a8a6f158fe54"
 ];
 

@@ -48,8 +48,19 @@ function applyOperateTheme(pref) {
     };
     const reduced = prefersReducedMotion();
     const doc = document;
-    if (!reduced && typeof doc.startViewTransition === 'function') {
-        doc.startViewTransition(apply);
+    /* A hidden tab cannot animate: the browser aborts the transition, so just apply the theme. */
+    if (!reduced && !document.hidden && typeof doc.startViewTransition === 'function') {
+        try {
+            const transition = doc.startViewTransition(apply);
+            // An aborted transition rejects these promises; the theme is still applied.
+            const ignore = () => { };
+            transition?.ready?.catch(ignore);
+            transition?.finished?.catch(ignore);
+            transition?.updateCallbackDone?.catch(ignore);
+        }
+        catch (e) {
+            apply();
+        }
         return;
     }
     if (!reduced) {

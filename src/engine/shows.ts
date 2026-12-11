@@ -2386,7 +2386,15 @@ async function flightTrack(id){
       body: JSON.stringify({ flight:e.flightNo, date:e.date })
     });
     const d=await res.json().catch(()=>null);
-    if(!d || d.found===false){ toast(d&&d.error==='no_key'?'Flight key not set on server':'Flight not found for that date','x'); return; }
+    if(!res.ok || !d || !d.found){
+      const reason = d && d.error;
+      const msg = reason==='no_key' ? 'Flight key not set on server'
+        : reason==='rate_limited' ? 'Too many flight checks today. Try again tomorrow.'
+        : reason==='invalid_flight' ? 'Check the flight number'
+        : reason==='unauthorized' ? 'Sign in to track flights'
+        : (res.ok ? 'Flight not found for that date' : 'Could not reach flight service');
+      toast(msg,'x'); return;
+    }
     if(d.status) e.fstatus=d.status;
     if(d.terminal) e.terminal=d.terminal;
     if(d.gate) e.gate=d.gate;
