@@ -3880,7 +3880,7 @@ function shareInvoice(id){
 /* ============================================================
    CONTACTS HUB — reusable, tagged (ABOSS weak point)
    ============================================================ */
-const ROLES = {Promoter:'#ff375f', Driver:'#32d74b', Agent:'#6d5efc', Manager:'#0a84ff', Venue:'#ff9f0a', Label:'#40cbe0', Other:'#8b7dff'};
+const ROLES = {Promoter:'#ff375f', Driver:'#32d74b', Agent:'#6E35F7', Manager:'#0a84ff', Venue:'#ff9f0a', Label:'#40cbe0', Other:'#9168F9'};
 window.ROLES = ROLES;
 let contactFilter='all';
 Object.defineProperty(window, 'contactFilter', {

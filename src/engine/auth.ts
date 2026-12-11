@@ -144,13 +144,32 @@ async function devHardwireBoot(){
   }
 }
 
-async function onSignedIn(user){
+async function completeAccountSetup(input){
+  const sb = getSupabase();
+  const action = input.action;
+  const { data, error } = await sb.rpc('complete_account_setup', {
+    p_name: String(input.name || '').trim(),
+    p_action: action,
+    p_organisation_name: String(input.organisation || '').trim(),
+    p_account_type: input.accountType || 'dj',
+    p_airport: String(input.airport || '').toUpperCase(),
+    p_currency: String(input.currency || '').toUpperCase(),
+    p_invite_token: action === 'join' ? String(input.code || '').trim() : null
+  });
+  if(error) throw new Error(error.message || 'Could not complete setup.');
+  setStoredOrgId(data);
+  await onSignedIn(authUser);
+}
+
+async function onSignedIn(user, opts?: { sessionRestored?: boolean }){
+  const sessionRestored = opts?.sessionRestored === true;
   if(await rejectWrongUser(user)){
     bootApp();
     if(isAuthRequired()) showAuthSheet();
     return;
   }
   authUser = user;
+  if(typeof OperateReact?.chromeSetAuthLoading === 'function') OperateReact.chromeSetAuthLoading(true);
   try{
     // Accept an invite link (?invite=token) before loading data so the joined
     // org is picked up. Never let this break sign-in.
@@ -158,6 +177,13 @@ async function onSignedIn(user){
       const inviteToken = new URLSearchParams(location.search).get('invite');
       if(inviteToken){ await acceptInvite(inviteToken); history.replaceState({}, '', location.pathname); }
     }catch(e){}
+    const membership = await getSupabase().from('organisation_members').select('organisation_id')
+      .eq('user_id', user.id).limit(1);
+    if(membership.error) throw membership.error;
+    if(!membership.data?.length){
+      OperateReact?.chromeShowAuth?.({ mode: 'setup', msg: '' });
+      return;
+    }
     await bootstrapRemoteData();
     startRealtime(currentOrgId);
     syncSetStatus('synced');
@@ -169,13 +195,27 @@ async function onSignedIn(user){
     }
     bootApp();
     hideAuthSheet();
-    if(appLockActive()) requireUnlock('app', () => render());
+    if(!sessionRestored){
+      const welcome = () => {
+        const name = String(store?.settings?.artistName || '').trim();
+        const label = name && name !== 'You' ? ', ' + name : '';
+        toast('Welcome back' + label + '!', 'check');
+      };
+      if(appLockActive()) requireUnlock('app', () => { render(); welcome(); });
+      else setTimeout(welcome, 320);
+    }else if(appLockActive()){
+      requireUnlock('app', () => render());
+    }
   }catch(e){
     console.error('bootstrap', e);
     if(e.message === 'not_linked_to_dev_org') toast('Not linked to dev org — run seed SQL','x');
     else if(e.message === 'wrong_user') toast(wrongUserMessage(), 'x');
     else toast('Could not load cloud data', 'x');
+    setAuthMsg('Could not load your account. Please try again.', true);
+    authUser = null;
     bootApp();
+  }finally{
+    if(typeof OperateReact?.chromeSetAuthLoading === 'function') OperateReact.chromeSetAuthLoading(false);
   }
 }
 
@@ -265,15 +305,28 @@ async function authBoot(){
 
   const sb = getSupabase();
   if(sb && /^#(?:access_token=|error=)/.test(location.hash)) await sb.auth.getSession();
-  bootApp();
-  if(isAuthRequired()) showAuthSheet();
-  if(!sb) return;
+
+  if(!sb){
+    bootApp();
+    return;
+  }
   if(isDevHardwireMode()){
+    bootApp();
     await devHardwireBoot();
     return;
   }
 
   let openingUser = null;
+  let authGateResolved = false;
+  const recoveryMode = () => new URLSearchParams(location.search).has('recover');
+
+  const tryOpenSignedIn = async (user, sessionRestored = false)=>{
+    if(!user || openingUser === user.id || authUser?.id === user.id) return;
+    openingUser = user.id;
+    try{ await onSignedIn(user, { sessionRestored }); }
+    finally{ openingUser = null; }
+  };
+
   sb.auth.onAuthStateChange((event, currentSession) => {
     // Let Supabase release its session lock before making further auth calls.
     setTimeout(async () => {
@@ -281,18 +334,29 @@ async function authBoot(){
         clearSignedInView();
         return;
       }
-      if(event !== 'SIGNED_IN' && event !== 'INITIAL_SESSION' && event !== 'PASSWORD_RECOVERY') return;
-      if(new URLSearchParams(location.search).has('recover')){
-        showAuthSheet();
+      if(event === 'INITIAL_SESSION'){
+        authGateResolved = true;
+        if(recoveryMode()){ showAuthSheet(); return; }
+        const user = currentSession?.user;
+        if(user) await tryOpenSignedIn(user, true);
+        else if(isAuthRequired()) showAuthSheet();
         return;
       }
-      const user = currentSession?.user;
-      if(!user || openingUser === user.id || authUser?.id === user.id) return;
-      openingUser = user.id;
-      try{ await onSignedIn(user); }
-      finally{ openingUser = null; }
+      if(event !== 'SIGNED_IN' && event !== 'PASSWORD_RECOVERY') return;
+      if(recoveryMode()){ showAuthSheet(); return; }
+      await tryOpenSignedIn(currentSession?.user, false);
     }, 0);
   });
+
+  bootApp();
+
+  const { data: { session } } = await sb.auth.getSession();
+  if(!authGateResolved){
+    authGateResolved = true;
+    if(recoveryMode()) showAuthSheet();
+    else if(session?.user) await tryOpenSignedIn(session.user, true);
+    else if(isAuthRequired()) showAuthSheet();
+  }
 }
 
 async function listOrganisationsForUser(){

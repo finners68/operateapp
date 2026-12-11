@@ -31,7 +31,7 @@ export interface LockState {
 export type AuthMsgKind = '' | 'err' | 'ok';
 
 export interface AuthState {
-  mode: 'signin' | 'update';
+  mode: 'signin' | 'update' | 'setup';
   open: boolean;
   msg: string;
   msgKind: AuthMsgKind;

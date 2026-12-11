@@ -1,6 +1,7 @@
 import { useSyncExternalStore, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { activeNavTab, call, enhanceDateTimeFields, getOverlay, getStore, getTabs, subscribeStore } from '../api/operate.js';
+import { AccountSetup } from './AccountSetup.jsx';
 import { AccountAuthForm } from './AccountAuthForm.jsx';
 import { Icon } from '../show/ui.jsx';
 import {
@@ -301,24 +302,34 @@ export function LockHost(){
 export function AuthHost(){
   useChromeTick();
   const A = authState;
+  const [visible, setVisible] = useState(A.open);
+
+  useEffect(() => {
+    if(A.open){ setVisible(true); return; }
+    const timer = window.setTimeout(() => setVisible(false), 320);
+    return () => window.clearTimeout(timer);
+  }, [A.open]);
 
   useEffect(() => {
     const el = document.getElementById('authSheet');
     const app = document.getElementById('app');
-    if(el) el.classList.toggle('on', A.open);
+    if(el){
+      el.classList.toggle('on', A.open);
+      el.classList.toggle('leaving', visible && !A.open);
+    }
     if(app){
       app.classList.toggle('auth-locked', A.open);
       app.inert = A.open;
     }
-  }, [A.open]);
+  }, [A.open, visible]);
 
-  if(!A.open) return null;
+  if(!visible && !A.open) return null;
   return (
     <main className="auth-page" aria-label="Operate account">
+      <div className="auth-logo"><img src="icons/icon-192.png" width="28" height="28" alt="" /> <span>Operate</span></div>
       <div className="auth-page-content">
-        <div className="auth-logo">Operate</div>
         {A.msg && <p role={A.msgKind === 'err' ? 'alert' : 'status'} className={`auth-msg ${A.msgKind}`}>{A.msg}</p>}
-        <AccountAuthForm key={A.mode} allowedEmail={A.email} initialMode={A.mode} page />
+        {A.mode === 'setup' ? <AccountSetup /> : <AccountAuthForm key={A.mode} allowedEmail={A.email} initialMode={A.mode} loading={A.sending} page />}
       </div>
     </main>
   );

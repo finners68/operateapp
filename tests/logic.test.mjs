@@ -598,7 +598,7 @@ function loadSearch() {
     localStorage: { getItem() { return null; }, setItem() {} },
     navigator: {}, crypto: { randomUUID: () => 'a'.repeat(32) },
     console, setTimeout, clearTimeout,
-    CATS: { purple: '#6d5efc' },
+    CATS: { purple: '#6E35F7' },
     ICON: {
       chevR: () => '',
       planeTop: () => '',

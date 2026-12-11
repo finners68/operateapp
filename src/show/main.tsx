@@ -175,6 +175,10 @@ export function chromeHideAuth(){
   setAuthState({ open: false, msg: '', msgKind: '', sending: false });
 }
 
+export function chromeSetAuthLoading(loading: boolean){
+  setAuthState({ sending: loading });
+}
+
 export function chromeSetAuthMsg(msg: any, isErr: any){
   setAuthState({
     msg: msg || '',

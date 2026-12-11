@@ -10,16 +10,18 @@ const labels: Record<Mode, string> = {
   update: 'Save new password',
 };
 
-export function AccountAuthForm({ allowedEmail = '', initialMode = 'signin', page = false }: {
+export function AccountAuthForm({ allowedEmail = '', initialMode = 'signin', page = false, loading = false }: {
   allowedEmail?: string;
   initialMode?: Mode;
   page?: boolean;
+  loading?: boolean;
 }){
   const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState(allowedEmail);
   const [remember, setRemember] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const working = busy || loading;
   const [failed, setFailed] = useState(false);
 
   function changeMode(next: Mode){
@@ -38,7 +40,7 @@ export function AccountAuthForm({ allowedEmail = '', initialMode = 'signin', pag
     try{
       const result = await call('submitAccountAuth', mode, allowedEmail || email, password, remember);
       if(mode === 'update') setMode('signin');
-      form.reset();
+      if(mode !== 'signin') form.reset();
       setMessage(result || '');
     }catch(error){
       setFailed(true);
@@ -74,15 +76,15 @@ export function AccountAuthForm({ allowedEmail = '', initialMode = 'signin', pag
         </label>
       )}
       <p role={failed ? 'alert' : 'status'} className={`auth-msg ${failed ? 'err' : 'ok'}`}>{message}</p>
-      <button className="btn" type="submit" disabled={busy}>{busy ? 'Please wait…' : labels[mode]}</button>
+      <button className="btn" type="submit" disabled={working}>{working ? (mode === 'signin' ? 'Signing in…' : 'Please wait…') : labels[mode]}</button>
       {mode === 'signin' && (
         <div className="account-auth-links">
-          <button className="link-btn" type="button" disabled={busy} onClick={() => changeMode('signup')}>Create account</button>
-          <button className="link-btn" type="button" disabled={busy} onClick={() => changeMode('reset')}>Forgot password?</button>
+          <button className="link-btn" type="button" disabled={working} onClick={() => changeMode('signup')}>Create account</button>
+          <button className="link-btn" type="button" disabled={working} onClick={() => changeMode('reset')}>Forgot password?</button>
         </div>
       )}
       {(mode === 'signup' || mode === 'reset') && (
-        <button className="link-btn" type="button" disabled={busy} onClick={() => changeMode('signin')}>Back to sign in</button>
+        <button className="link-btn" type="button" disabled={working} onClick={() => changeMode('signin')}>Back to sign in</button>
       )}
     </form>
   );

@@ -20,7 +20,7 @@ export function ItineraryNewShowSheet(){
 }
 function ShowPickRow({ show, selected, onPick }: Record<string, any>){
   const cats = getCats() || {};
-  const col = cats[show.color] || cats.purple || '#6d5efc';
+  const col = cats[show.color] || cats.purple || '#6E35F7';
   const months = getMon() || [];
   const d = parseDT(show.date);
   const place = [show.city, show.country].filter(Boolean).join(', ');

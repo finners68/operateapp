@@ -25,7 +25,7 @@ function SearchResultRow({ hit }: Record<string, any>){
   const CATS = getCats() || {};
   const typeLabel = call('searchTypeLabel', hit.type) || 'Record';
   const iconName = call('searchTypeIcon', hit.type) || 'clip';
-  const col = hit.color ? (CATS[hit.color] || CATS.purple || '#6d5efc') : null;
+  const col = hit.color ? (CATS[hit.color] || CATS.purple || '#6E35F7') : null;
   const icStyle = col
     ? { background: `${col}22`, color: col }
     : { background: 'var(--card-2)', color: 'var(--text)' };

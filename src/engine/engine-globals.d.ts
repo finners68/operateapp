@@ -50,6 +50,7 @@ interface OperateReactApi {
   chromeShowLock?: (state: Record<string, unknown>) => void;
   chromeUpdateLock?: (partial: Record<string, unknown>) => void;
   chromeHideLock?: () => void;
+  chromeSetAuthLoading?: (loading: boolean) => void;
   chromeShowAuth?: (partial: Record<string, unknown>) => void;
   chromeHideAuth?: () => void;
   chromeSetAuthMsg?: (msg: string, isErr?: boolean) => void;

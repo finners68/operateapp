@@ -24,8 +24,8 @@ const onTextFocus = (e: { currentTarget: HTMLInputElement | HTMLTextAreaElement 
   caretToEndOnFocus(e.currentTarget);
   extra?.(e);
 };
-const Field = ({ label, id, value = '', placeholder, type = 'text', className = 'input', children, onFocus, onInput, onChange, ...rest }: Record<string, any>) => {
-  const controlled = onInput != null || onChange != null;
+const Field = ({ label, id, value = '', placeholder, type = 'text', className = 'input', children, onFocus, onInput, onChange, uncontrolled = false, ...rest }: Record<string, any>) => {
+  const controlled = !uncontrolled && (onInput != null || onChange != null);
   return (
   <div className="field" style={rest.style}>
     {label ? (
@@ -262,12 +262,12 @@ export function ShowEventSheet({ eid, event }: Record<string, any>){
         {call('eventPreviewMeta', e) || 'Place and date'}
       </div>
     </div>
-    <Field label="Event name" id="ev-event-name" value={e?.eventName} placeholder="e.g. Parklife, Support slot" onInput={() => call('updateEventPreviewVenue')} />
-    <Field label="Venue name" id="ev-venue" value={e?.venue} placeholder="e.g. Shelter" onInput={() => call('updateEventPreviewVenue')} />
+    <Field label="Event name" id="ev-event-name" uncontrolled value={e?.eventName} placeholder="e.g. Parklife, Support slot" onInput={() => call('updateEventPreviewVenue')} />
+    <Field label="Venue name" id="ev-venue" uncontrolled value={e?.venue} placeholder="e.g. Shelter" onInput={() => call('updateEventPreviewVenue')} />
     <Field label="Address" id="ev-addr" value={e?.venueAddr} placeholder="Street and number" />
     <Field label="Address line 2" id="ev-addr2" value={e?.venueAddr2} placeholder="Building, floor, unit (optional)" />
-    <div className="row-2"><Field label="City" id="ev-city" value={e?.city} placeholder="Amsterdam" onInput={() => call('updateEventPreviewMeta')} /><Field label="Region" id="ev-region" value={e?.venueRegion} placeholder="North Holland" /></div>
-    <div className="row-2"><Field label="Postcode" id="ev-postcode" value={e?.venuePostcode} placeholder="1012 AB" /><Field label="Country" id="ev-country" value={e?.country} placeholder="Netherlands" onInput={() => call('updateEventPreviewMeta')} /></div>
+    <div className="row-2"><Field label="City" id="ev-city" uncontrolled value={e?.city} placeholder="Amsterdam" onInput={() => call('updateEventPreviewMeta')} /><Field label="Region" id="ev-region" value={e?.venueRegion} placeholder="North Holland" /></div>
+    <div className="row-2"><Field label="Postcode" id="ev-postcode" value={e?.venuePostcode} placeholder="1012 AB" /><Field label="Country" id="ev-country" uncontrolled value={e?.country} placeholder="Netherlands" onInput={() => call('updateEventPreviewMeta')} /></div>
     <div className="field picker-field" onClick={() => picker('ev-date')}><label>Date</label><input id="ev-date" type="date" className="input" defaultValue={date} onChange={() => call('updateEventPreviewMeta')} onClick={(x: any)=>{x.stopPropagation();picker('ev-date')}} /></div>
     <div className="row-2">
       <div className="field picker-field" onClick={() => picker('ev-arr')}><label>Arrival</label><input id="ev-arr" type="time" className="input" defaultValue={e?.arrival || ''} onClick={(x: any)=>{x.stopPropagation();picker('ev-arr')}} /></div>

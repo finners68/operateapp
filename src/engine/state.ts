@@ -94,10 +94,10 @@ const IDEA_TYPES = {
   podcast: {label:'Podcast',   color:'#bf5af2', icon:'mic'},
   interview:{label:'Interview',color:'#32d74b', icon:'chat'},
   location:{label:'Location',  color:'#40cbe0', icon:'pin'},
-  other:   {label:'Idea',      color:'#8b7dff', icon:'idea'},
+  other:   {label:'Idea',      color:'#9168F9', icon:'idea'},
 };
 const CATS = {
-  purple:'#6d5efc', pink:'#ff375f', blue:'#0a84ff', green:'#32d74b',
+  purple:'#6E35F7', pink:'#ff375f', blue:'#0a84ff', green:'#32d74b',
   orange:'#ff9f0a', teal:'#40cbe0', red:'#ff453a', yellow:'#ffd60a'
 };
 const PRIO = {high:'#ff453a', med:'#ff9f0a', low:'#32d74b'};

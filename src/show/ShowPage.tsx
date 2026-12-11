@@ -62,7 +62,7 @@ function ShowPage({ showId }: Record<string, any>){
   if(typeof window.migrateShowFlightInfo === 'function') window.migrateShowFlightInfo(show);
 
   const CATS = getCats() || {};
-  const c = CATS[show.color || 'purple'] || CATS.purple || '#6d5efc';
+  const c = CATS[show.color || 'purple'] || CATS.purple || '#6E35F7';
   const titleColor = show.textColor && CATS[show.textColor] ? CATS[show.textColor] : '';
   const trip = show.tripId && getSel()?.trip ? getSel().trip(show.tripId) : null;
   const returnLabel = typeof window !== 'undefined' && window.__navReturn?.label;

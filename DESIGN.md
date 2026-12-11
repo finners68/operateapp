@@ -43,7 +43,7 @@ Use these **names in chat and UI copy reviews** so we mean the same control ever
 
 ## Typography & colour
 
-- UI font: `var(--font)` (system stack, SF on Apple).
+- UI font: `var(--font)` (**Inter**, loaded in `index.html`; system-ui fallbacks).
 - Text: `var(--text)`, `var(--text-2)`, `var(--text-3)`, titles `var(--text-title)`.
 - Surfaces: `var(--card)`, `var(--stroke)`, `var(--accent-soft)`.
 

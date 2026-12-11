@@ -127,7 +127,7 @@ function ShowListDate({ date, col }: { date: string; col: string }){
 
 function ShowRow({ show }: Record<string, any>){
   const CATS = getCats() || {};
-  const col = CATS[show.color] || CATS.purple || '#6d5efc';
+  const col = CATS[show.color] || CATS.purple || '#6E35F7';
   const detail = showRowDetail(show);
   const statusTag = show.status && show.status !== 'confirmed' ? (
     <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
@@ -264,7 +264,7 @@ function ShowsBody({ filter, search }: Record<string, any>){
 
 function TourShowRow({ show }: Record<string, any>){
   const CATS = getCats() || {};
-  const col = CATS[show.color] || CATS.purple || '#6d5efc';
+  const col = CATS[show.color] || CATS.purple || '#6E35F7';
   const detail = showRowDetail(show);
   const statusTag = show.status && show.status !== 'confirmed' ? (
     <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
