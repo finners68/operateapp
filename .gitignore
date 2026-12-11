@@ -1,6 +1,8 @@
 # Supabase credentials (never commit real keys)
+.supabase-access-token
 js/config.js
 .env
 .env.local
 node_modules/
 supabase/.temp/
+.cursor/mcp.json

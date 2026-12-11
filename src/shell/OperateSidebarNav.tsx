@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Icon } from '../show/ui.jsx';
@@ -13,6 +13,7 @@ export type OperateSidebarNavProps = {
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
   className?: string;
+  footerBetween?: (bindFooterRow: (item: SidebarNavItem) => Record<string, unknown>) => ReactNode;
 };
 
 const Chevron = ({ cls = '' }: { cls?: string }) => (
@@ -55,6 +56,7 @@ export function OperateSidebarNav({
   collapsed,
   onCollapsedChange,
   className,
+  footerBetween,
 }: OperateSidebarNavProps) {
   const uid = useId();
   const rail = collapsed;
@@ -201,6 +203,25 @@ export function OperateSidebarNav({
     setTip({ label: it.label, x: a.right + 8, y: r.top + r.height / 2, badge: it.badge });
   };
 
+  const bindFooterRow = (it: SidebarNavItem) => {
+    const current = it.id === activeId;
+    return {
+      'data-nav': '',
+      'data-id': it.id,
+      'data-on': current ? '' : undefined,
+      onPointerEnter: (e: React.PointerEvent<HTMLElement>) => {
+        if(matchMedia('(hover:hover)').matches) setHoverRow(e.currentTarget);
+        showTip(e.currentTarget, it);
+      },
+      onPointerLeave: () => {
+        setHoverRow(null);
+        setTip(null);
+      },
+      onFocus: (e: React.FocusEvent<HTMLElement>) => showTip(e.currentTarget, it),
+      onBlur: () => setTip(null),
+    };
+  };
+
   const row = (it: SidebarNavItem, depth: number) => {
     const isGroup = !!it.children?.length;
     const isOpen = !!open[it.id] && !rail;
@@ -315,7 +336,15 @@ export function OperateSidebarNav({
         </nav>
 
         <div className="fd-asn-foot">
-          <ul className="fd-asn-ul">{footer.map((it) => row(it, 0))}</ul>
+          <ul className="fd-asn-ul">
+            {footer.map((it) => (
+              <Fragment key={it.id}>
+                {it.id === 'orgView' && footerBetween
+                  ? footerBetween(bindFooterRow)
+                  : row(it, 0)}
+              </Fragment>
+            ))}
+          </ul>
         </div>
 
         {tip && rail && createPortal(

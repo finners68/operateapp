@@ -168,6 +168,9 @@ function doNavigate(to: any, opts: any = {}){
 }
 
 export function goTab(tab: any, opts: any = {}){
+  const w = typeof window !== 'undefined' ? window : null;
+  const leavingEvent = w && w.overlay && w.overlay.type === 'event';
+  if(leavingEvent && typeof w.restoreDashboardViewIfNeeded === 'function') w.restoreDashboardViewIfNeeded();
   const t = tab === 'notes' ? 'ideas' : tab;
   clearNavReturn();
   applyLegacy(t, null);
@@ -178,23 +181,27 @@ export function goTab(tab: any, opts: any = {}){
     window.prepareShowsList();
   }
   doNavigate(pathForTab(t), opts);
-  if(typeof window !== 'undefined'){
-    if(typeof window.saveNavState === 'function') window.saveNavState();
-    if(typeof window.haptic === 'function') window.haptic();
-    if(typeof window.notifyStore === 'function') window.notifyStore();
-    if(typeof window.setFab === 'function') window.setFab();
-    if(typeof window.syncScreenChrome === 'function') window.syncScreenChrome();
-    if(typeof window.maybeCloseSidebarAfterNav === 'function') window.maybeCloseSidebarAfterNav();
+  if(w){
+    if(typeof w.saveNavState === 'function') w.saveNavState();
+    if(typeof w.haptic === 'function') w.haptic();
+    if(typeof w.notifyStore === 'function') w.notifyStore();
+    if(typeof w.setFab === 'function') w.setFab();
+    if(typeof w.syncScreenChrome === 'function') w.syncScreenChrome();
+    if(typeof w.maybeCloseSidebarAfterNav === 'function') w.maybeCloseSidebarAfterNav();
   }
 }
 
-export function navigateTo(type: any, id: any, opts: any = {}){
+export async function navigateTo(type: any, id: any, opts: any = {}){
   const w = typeof window !== 'undefined' ? window : null;
   if(type === 'finance' && w && typeof w.financeLockActive === 'function' && w.financeLockActive()){
     if(typeof w.requireUnlock === 'function'){
       w.requireUnlock('finance', () => navigateTo('finance', id, opts));
     }
     return;
+  }
+  if(id && w?.store?.multiOrgView && typeof w.prepareEntityWorkspace === 'function'){
+    try{ await w.prepareEntityWorkspace(type, id); }
+    catch(err){ w.toast(err instanceof Error ? err.message : 'Could not open this organisation.', 'x'); return; }
   }
   if(type === 'event' && id && w && typeof w.resetShowFolds === 'function') w.resetShowFolds(id);
 
@@ -215,12 +222,15 @@ export function navigateTo(type: any, id: any, opts: any = {}){
 }
 
 export function goBack(){
+  const w = typeof window !== 'undefined' ? window : null;
+  const leavingEvent = w && w.overlay && w.overlay.type === 'event';
+  if(leavingEvent && typeof w.restoreDashboardViewIfNeeded === 'function') w.restoreDashboardViewIfNeeded();
   doNavigate(-1);
-  if(typeof window !== 'undefined'){
-    if(typeof window.saveNavState === 'function') window.saveNavState();
-    if(typeof window.notifyStore === 'function') window.notifyStore();
-    if(typeof window.setFab === 'function') window.setFab();
-    if(typeof window.syncScreenChrome === 'function') window.syncScreenChrome();
+  if(w){
+    if(typeof w.saveNavState === 'function') w.saveNavState();
+    if(typeof w.notifyStore === 'function') w.notifyStore();
+    if(typeof w.setFab === 'function') w.setFab();
+    if(typeof w.syncScreenChrome === 'function') w.syncScreenChrome();
   }
 }
 

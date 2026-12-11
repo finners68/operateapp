@@ -1105,6 +1105,7 @@ function UpcomingShowsWidget({ shows, title, density = 'default', size = 'medium
                 {venue ? <span className="home-upcoming-venue">{venue}</span> : null}
                 {location ? <span className="home-upcoming-loc"><Icon name="pin" size={12} /> {location}</span> : null}
                 <span className="home-upcoming-meta">
+                  {e.organisationName ? `${e.organisationName} · ` : ''}
                   {dateLine}
                   {setTime ? ` · Set ${setTime}` : ''}
                   {status ? (

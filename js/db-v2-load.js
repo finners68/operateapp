@@ -74,6 +74,8 @@ async function loadFromSupabaseV2(orgId, sb) {
        caused repeated cloud sync 409s when old show IDs already belonged to
        the previous organisation. */
     if (orgChanged) {
+        if (!isEmptyDirty(store?._dirty))
+            throw new Error('Save your changes before loading another organisation.');
         clearDirty();
         if (typeof syncDirty !== 'undefined')
             syncDirty = false;
@@ -141,6 +143,8 @@ async function loadFromSupabaseV2(orgId, sb) {
         localItineraries.forEach(it => { if (it?.id && !cloudIds.has(it.id))
             dirtyItineraries.add(it.id); });
     }
+    if (orgChanged && !isEmptyDirty(store?._dirty))
+        throw new Error('An edit was made while switching organisations. Save it and try again.');
     store = emptyOperateState();
     store.organisationId = orgId;
     store._forceFullSync = false;
@@ -412,6 +416,203 @@ async function rebuildViewFromLocalV2() {
         normalizeNotesFolderIds();
     if (typeof adoptAppearanceFromCloud === 'function')
         adoptAppearanceFromCloud({ uploadIfMissing: false });
-    if (typeof notifyStore === 'function')
+    if (!(typeof orgLoadShouldStayQuiet === 'function' && orgLoadShouldStayQuiet()) && typeof notifyStore === 'function')
         notifyStore();
+}
+function tagWithOrganisation(rows, orgId, orgName) {
+    return (rows || []).map(row => {
+        if (!row || typeof row !== 'object')
+            return row;
+        return Object.assign(row, { organisationId: orgId, organisationName: orgName });
+    });
+}
+function sortMergedEvents(events) {
+    return (events || []).slice().sort((a, b) => (a.date + (a.setTime || '')).localeCompare(b.date + (b.setTime || '')));
+}
+function replaceOrgRows(rows, orgId, nextTagged) {
+    const rest = (rows || []).filter(r => r && r.organisationId !== orgId);
+    return rest.concat(nextTagged || []);
+}
+async function fetchMergedPayload(sb, ids, names) {
+    const merged = {
+        events: [], trips: [], ideas: [], notes: [], noteFolders: [],
+        contacts: [], invoices: [], itineraries: [], artists: []
+    };
+    let primaryView = null;
+    const primary = (typeof currentOrgId !== 'undefined' && ids.includes(currentOrgId)) ? currentOrgId : ids[0];
+    for (const id of ids) {
+        const v2 = await v2RepoFetchOrg(sb, id);
+        const view = await composeViewFromV2(v2, {});
+        const name = (names && names[id]) || '';
+        merged.events.push(...tagWithOrganisation(view.events, id, name));
+        merged.trips.push(...tagWithOrganisation(view.trips, id, name));
+        merged.ideas.push(...tagWithOrganisation(view.ideas, id, name));
+        merged.notes.push(...tagWithOrganisation(view.notes, id, name));
+        merged.noteFolders.push(...tagWithOrganisation(view.noteFolders, id, name));
+        merged.contacts.push(...tagWithOrganisation(view.contacts, id, name));
+        merged.invoices.push(...tagWithOrganisation(view.invoices, id, name));
+        merged.itineraries.push(...tagWithOrganisation(view.itineraries, id, name));
+        merged.artists.push(...tagWithOrganisation(view.artists, id, name));
+        if (id === primary)
+            primaryView = view;
+    }
+    merged.events = sortMergedEvents(merged.events);
+    return { merged, primaryView, primary };
+}
+function applyMergedPayloadToStore(merged, primaryView, ids, names, primary, opts) {
+    opts = opts || {};
+    if (typeof hasPendingDirtySync === 'function' && hasPendingDirtySync())
+        throw new Error('Save your changes before refreshing the combined view.');
+    const prevTab = store?.tab;
+    const lastSeq = store?._seq || 0;
+    if (opts.fullReset)
+        store = emptyOperateState();
+    store.organisationId = primary;
+    store.organisationName = ids.length + ' organisations';
+    store.multiOrgView = true;
+    store.viewOrgIds = ids.slice();
+    store._orgNames = Object.assign({}, names || {});
+    store._forceFullSync = false;
+    store._seq = lastSeq + 1;
+    if (opts.fullReset)
+        store.tab = prevTab || 'home';
+    if (typeof applySavedNavToStore === 'function')
+        applySavedNavToStore();
+    store.settings = (primaryView && primaryView.settings) || store.settings;
+    store.artists = merged.artists.length ? merged.artists : store.artists;
+    store.events = merged.events;
+    store.trips = merged.trips;
+    store.ideas = merged.ideas;
+    store.notes = merged.notes;
+    store.noteFolders = merged.noteFolders;
+    store.contacts = merged.contacts;
+    store.invoices = merged.invoices;
+    store.itineraries = merged.itineraries;
+}
+/* Combined browse view — cloud pull + realtime on; push stays off until a single-org workspace. */
+async function loadMergedOrganisations(ids, names) {
+    const sb = getSupabase();
+    if (!sb || !ids || !ids.length)
+        return;
+    await ensureWorkspaceSaved();
+    if (typeof cancelScheduledReloads === 'function')
+        cancelScheduledReloads();
+    if (typeof stopRealtime === 'function')
+        stopRealtime();
+    if (typeof clearDirty === 'function')
+        clearDirty();
+    if (typeof syncDirty !== 'undefined')
+        syncDirty = false;
+    dbRemoteLoading = true;
+    try {
+        const { merged, primaryView, primary } = await fetchMergedPayload(sb, ids, names);
+        applyMergedPayloadToStore(merged, primaryView, ids, names, primary, { fullReset: true });
+        if (typeof setStoredOrgId === 'function')
+            setStoredOrgId(primary);
+        if (typeof db !== 'undefined' && typeof db.write === 'function')
+            db.write(store);
+        if (typeof startRealtimeMulti === 'function')
+            startRealtimeMulti(ids.slice());
+        else if (typeof startRealtime === 'function')
+            startRealtime(ids.slice());
+        if (typeof notifyStore === 'function')
+            notifyStore();
+        if (typeof renderView === 'function')
+            renderView();
+        if (typeof syncSetStatus === 'function')
+            syncSetStatus('synced');
+        if (typeof syncMarkLastSync === 'function')
+            syncMarkLastSync();
+        if (typeof syncNoteRemotePull === 'function')
+            syncNoteRemotePull();
+    }
+    finally {
+        dbRemoteLoading = false;
+    }
+}
+async function reloadMergedOrganisationsQuiet(ids, namesIn) {
+    const sb = getSupabase();
+    const idsNext = (Array.isArray(ids) ? ids : store?.viewOrgIds || []).filter(Boolean);
+    if (!sb || !idsNext.length || !store?.multiOrgView)
+        return false;
+    const names = namesIn || store._orgNames || {};
+    const ui = typeof captureQuietUi === 'function' ? captureQuietUi() : null;
+    const before = typeof storeSnapshot === 'function' ? storeSnapshot() : '';
+    dbRemoteLoading = true;
+    try {
+        const { merged, primaryView, primary } = await fetchMergedPayload(sb, idsNext, names);
+        applyMergedPayloadToStore(merged, primaryView, idsNext, names, primary, { fullReset: false });
+        if (typeof setStoredOrgId === 'function')
+            setStoredOrgId(primary);
+        store._seq = (store._seq || 0) + 1;
+        if (typeof notifyStore === 'function')
+            notifyStore();
+        if (typeof storeSnapshot === 'function' && storeSnapshot() !== before && typeof renderAfterQuietSync === 'function') {
+            renderAfterQuietSync(ui);
+        }
+        else if (typeof applySavedNavToStore === 'function') {
+            applySavedNavToStore();
+        }
+        return true;
+    }
+    finally {
+        dbRemoteLoading = false;
+    }
+}
+async function refreshOrgInMergedView(orgId) {
+    const oid = String(orgId || '').trim();
+    if (!oid || !store?.multiOrgView)
+        return;
+    const ids = store.viewOrgIds || [];
+    if (!ids.includes(oid))
+        return;
+    const sb = getSupabase();
+    if (!sb)
+        return;
+    if (dbRemoteLoading || dbSyncInProgress) {
+        if (typeof scheduleMergedOrgRefresh === 'function')
+            scheduleMergedOrgRefresh(oid);
+        return;
+    }
+    let orgName = (store._orgNames && store._orgNames[oid]) || '';
+    if (!orgName) {
+        const row = (store.events || []).find(e => e.organisationId === oid);
+        orgName = row?.organisationName || '';
+    }
+    const ui = typeof captureQuietUi === 'function' ? captureQuietUi() : null;
+    const before = typeof storeSnapshot === 'function' ? storeSnapshot() : '';
+    dbRemoteLoading = true;
+    try {
+        const v2 = await v2RepoFetchOrg(sb, oid);
+        const view = await composeViewFromV2(v2, {});
+        store.events = sortMergedEvents(replaceOrgRows(store.events, oid, tagWithOrganisation(view.events, oid, orgName)));
+        store.trips = replaceOrgRows(store.trips, oid, tagWithOrganisation(view.trips, oid, orgName));
+        store.ideas = replaceOrgRows(store.ideas, oid, tagWithOrganisation(view.ideas, oid, orgName));
+        store.notes = replaceOrgRows(store.notes, oid, tagWithOrganisation(view.notes, oid, orgName));
+        store.noteFolders = replaceOrgRows(store.noteFolders, oid, tagWithOrganisation(view.noteFolders, oid, orgName));
+        store.contacts = replaceOrgRows(store.contacts, oid, tagWithOrganisation(view.contacts, oid, orgName));
+        store.invoices = replaceOrgRows(store.invoices, oid, tagWithOrganisation(view.invoices, oid, orgName));
+        store.itineraries = replaceOrgRows(store.itineraries, oid, tagWithOrganisation(view.itineraries, oid, orgName));
+        store.artists = replaceOrgRows(store.artists, oid, tagWithOrganisation(view.artists, oid, orgName));
+        store._seq = (store._seq || 0) + 1;
+        if (typeof notifyStore === 'function')
+            notifyStore();
+        if (typeof storeSnapshot === 'function' && storeSnapshot() !== before && typeof renderAfterQuietSync === 'function') {
+            renderAfterQuietSync(ui);
+        }
+        if (typeof syncSetStatus === 'function')
+            syncSetStatus('synced');
+        if (typeof syncMarkLastSync === 'function')
+            syncMarkLastSync();
+        if (typeof syncNoteRemotePull === 'function')
+            syncNoteRemotePull();
+    }
+    catch (e) {
+        console.warn('refreshOrgInMergedView', e);
+        if (typeof scheduleMergedRemoteReload === 'function')
+            scheduleMergedRemoteReload();
+    }
+    finally {
+        dbRemoteLoading = false;
+    }
 }

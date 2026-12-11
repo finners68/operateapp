@@ -155,14 +155,15 @@ async function v2UpsertTravelTicket(sb, orgId, pass, journeyId, fileId, pax?){
 async function v2GetMemberRole(sb, orgId){
   if(isDevHardwireMode()) return 'owner';
   const user = await getAuthUser();
-  if(!user) return 'owner';
+  if(!user) throw new Error('Sign in before saving changes.');
   const { data, error } = await sb.from('organisation_members')
     .select('member_role')
     .eq('organisation_id', orgId)
     .eq('user_id', user.id)
     .maybeSingle();
-  if(error) console.warn('v2 member role', error);
-  return data?.member_role || 'owner';
+  v2Throw(error, 'member permission check');
+  if(!data?.member_role) throw new Error('You no longer belong to this organisation.');
+  return data.member_role;
 }
 
 /* UUID-primary upsert. Classification tags may still set legacy_id. */
@@ -268,8 +269,7 @@ async function v2UpsertById(sb, table, orgId, rowOrRows){
   });
   const payload = [...byId.values()];
   /* Show/venue ids are globally unique. If this id already belongs to another
-     organisation (e.g. leftover JAKE rows while on FIN), mint a new id and
-     rewrite local references so ensureShowSyncedToCloud can succeed. */
+     organisation, skip it. Never copy it into the org currently being saved. */
   try{
     const ids = payload.map(r => r.id).filter(Boolean);
     if(ids.length){
@@ -280,37 +280,24 @@ async function v2UpsertById(sb, table, orgId, rowOrRows){
           .map(r => r.id)
       );
       if(foreign.size){
-        payload.forEach(row => {
-          if(!foreign.has(row.id)) return;
-          const oldId = row.id;
-          row.id = newUuid();
-          row.legacy_id = null;
-          if(typeof v2RemapLocalEntityId === 'function') v2RemapLocalEntityId(table, oldId, row.id);
-        });
+        for(let i = payload.length - 1; i >= 0; i--){
+          if(foreign.has(payload[i].id)) payload.splice(i, 1);
+        }
       }
     }
   }catch(e){
     console.warn('org id ownership check', table, e);
+    throw e;
   }
+  if(!payload.length) return [];
   try{
     const data = await v2RepoUpsert(sb, table, payload, 'id');
     (data || []).forEach(r => { if(r) v2RepoPatchLocal(table, r); });
     return data || [];
   }catch(e){
     const msg = String(e && e.message || e);
-    /* 409 / duplicate / FK conflict: remint once and retry. */
-    if(/\b409\b|duplicate key|conflict|foreign key|23503|23505/i.test(msg)
-        || (e.cause && (e.cause.code === '23505' || e.cause.code === '23503' || e.cause.code === '409'))){
-      payload.forEach(row => {
-        const oldId = row.id;
-        row.id = newUuid();
-        row.legacy_id = null;
-        if(typeof v2RemapLocalEntityId === 'function') v2RemapLocalEntityId(table, oldId, row.id);
-      });
-      const data = await v2RepoUpsert(sb, table, payload, 'id');
-      (data || []).forEach(r => { if(r) v2RepoPatchLocal(table, r); });
-      return data || [];
-    }
+    /* A duplicate must fail the save. Giving the row a new id would copy it
+       into this organisation, which is how the practice booking landed in FIN. */
     if(!/legacy_id/i.test(msg) || !payload.some(r => r.legacy_id)) throw e;
     /* Stale local cache: resolve each legacy_id from DB and retry once. */
     for(const row of payload){
@@ -716,8 +703,12 @@ async function pushToSupabaseV2(orgId, dirtyIn){
   const canFinance = v2CanManageFinance(memberRole);
   const contactCache = new Map();
 
-  const showsAll = eventsSnap.filter(e => (e.kind || 'show') === 'show');
-  const logisticsAll = eventsSnap.filter(e => ['travel','stay','marker'].includes(e.kind));
+  const belongsHere = (row) => {
+    const tagged = row && (row.organisationId || row.organisation_id);
+    return !tagged || tagged === orgId;
+  };
+  const showsAll = eventsSnap.filter(e => (e.kind || 'show') === 'show' && belongsHere(e));
+  const logisticsAll = eventsSnap.filter(e => ['travel','stay','marker'].includes(e.kind) && belongsHere(e));
   /* Freeze nested contact fields so a concurrent cloud reload cannot empty
      s.contacts on the live store object before we upload them. */
   const shows = needShows
@@ -792,7 +783,6 @@ async function pushToSupabaseV2(orgId, dirtyIn){
       home_airport_iata: v2Iata(settingsSnap.homeAirport),
       account_type: V2_ACCT_FROM_STORE[settingsSnap.accountType] || null,
       invoice_prefix: settingsSnap.invoicePrefix || 'INV',
-      invoice_next_sequence: Math.max(1, settingsSnap.invoiceSeq || 1),
       invoice_default_terms_days: Math.max(0, settingsSnap.invoiceTerms || 30),
       store_sequence: Math.max(1, store._seq || 1)
     };
@@ -990,7 +980,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
       const gone = [...ideaDirty].filter(id => id && !local.has(id));
       if(gone.length){
         const { error } = await sb.from('ideas').delete().eq('organisation_id', orgId).in('id', gone);
-        if(error) console.warn('ideas targeted delete', error);
+        v2Throw(error, 'ideas targeted delete');
       }
     }
   }
@@ -1010,7 +1000,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
       const gone = [...folderDirty].filter(id => id && !local.has(id));
       if(gone.length){
         const { error } = await sb.from('note_folders').delete().eq('organisation_id', orgId).in('id', gone);
-        if(error) console.warn('note_folders targeted delete', error);
+        v2Throw(error, 'note_folders targeted delete');
       }
     }
   }
@@ -1034,7 +1024,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
       const gone = [...noteDirty].filter(id => id && !local.has(id));
       if(gone.length){
         const { error } = await sb.from('notes').delete().eq('organisation_id', orgId).in('id', gone);
-        if(error) console.warn('notes targeted delete', error);
+        v2Throw(error, 'notes targeted delete');
       }
     }
   }
@@ -1091,7 +1081,6 @@ async function pushToSupabaseV2(orgId, dirtyIn){
         is_not_disclosed: !!f.notDisclosed
       }, 'show_id');
 
-      await sb.from('show_expenses').delete().eq('organisation_id', orgId).eq('show_id', sid);
       const expRows = (f.expenses || []).map((x, i) => ({
         organisation_id: orgId,
         show_id: sid,
@@ -1100,10 +1089,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
         currency_code: v2Currency(f.currency, settingsSnap.baseCurrency),
         sort_order: i
       }));
-      if(expRows.length){
-        const { error } = await sb.from('show_expenses').insert(expRows);
-        v2Throw(error, 'show_expenses');
-      }
+      await v2ReplaceRows(sb, orgId, 'show_expenses', sid, expRows);
     }
 
     /* Show contacts: primary Artist Liaison (e.promoter) + key contacts (e.contacts).
@@ -1148,20 +1134,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
         });
       }
 
-      const { error: scDelErr } = await sb.from('show_contacts')
-        .delete().eq('organisation_id', orgId).eq('show_id', sid);
-      v2Throw(scDelErr, 'show_contacts delete');
-      if(store?.v2?.show_contacts){
-        store.v2.show_contacts = store.v2.show_contacts.filter(sc => sc.show_id !== sid);
-      }
-
-      if(scRows.length){
-        const { data: scData, error: scErr } = await sb.from('show_contacts').insert(scRows).select('*');
-        v2Throw(scErr, 'show_contacts');
-        if(scData && typeof v2RepoPatchLocal === 'function'){
-          scData.forEach(r => { if(r) v2RepoPatchLocal('show_contacts', r); });
-        }
-      }
+      await v2ReplaceRows(sb, orgId, 'show_contacts', sid, scRows);
     }
 
     for(const [i, d] of showDrivers(s).entries()){
@@ -1634,7 +1607,6 @@ async function pushToSupabaseV2(orgId, dirtyIn){
       pl = inserted;
     }
     if(pl){
-      await sb.from('packing_list_items').delete().eq('organisation_id', orgId).eq('packing_list_id', pl.id);
       const itemRows = packingTemplate.map((label, i) => ({
         organisation_id: orgId,
         packing_list_id: pl.id,
@@ -1642,57 +1614,50 @@ async function pushToSupabaseV2(orgId, dirtyIn){
         is_done: false,
         sort_order: i
       }));
-      if(itemRows.length){
-        const { error } = await sb.from('packing_list_items').insert(itemRows);
-        v2Throw(error, 'packing_list_items');
-      }
+      await v2ReplaceRows(sb, orgId, 'packing_list_items', pl.id, itemRows);
     }
   }
 
+  if(needInvoices && !canFinance) throw new Error('Only owners and admins can save invoices.');
   if(canFinance && needInvoices){
     for(const inv of invoicesPush){
-      if(!inv.number) continue;
-      const showUuid = (inv.eventId && isUuid(inv.eventId)) ? inv.eventId : null;
-      const invPayload: EngineRow = {
-        organisation_id: orgId,
-        show_id: showUuid,
-        invoice_number: inv.number,
-        invoice_date: inv.date || new Date().toISOString().slice(0, 10),
-        due_date: inv.dueDate || null,
-        client_name: inv.client || 'Unknown client',
-        client_email_address: inv.clientEmail || null,
-        client_address: inv.clientAddr || null,
-        currency_code: v2Currency(inv.currency, settingsSnap.baseCurrency),
-        invoice_status: inv.status || 'draft',
-        payment_terms_days: inv.terms || 30,
-        invoice_notes: inv.notes || null
-      };
-      const existingInv = (store.v2?.invoices || []).find(x => x.invoice_number === inv.number);
-      if(existingInv?.id) invPayload.id = existingInv.id;
-      else if(inv.id && isUuid(inv.id)) invPayload.id = inv.id;
-      const { data: invRow, error: invErr } = await sb.from('invoices')
-        .upsert(invPayload, { onConflict: 'organisation_id,invoice_number' })
-        .select('*').maybeSingle();
-      if(invErr){
-        console.warn('invoices upsert', invErr);
-        continue;
+      if(!isUuid(inv.id)) throw new Error('Invoice ID is invalid.');
+      const lines = (inv.lines || []).map(l => ({
+        line_label: l.label || 'Item', line_description: l.description || null,
+        quantity: 1, unit_amount: Number(l.amount) || 0
+      }));
+      const { data, error } = await sb.rpc('save_invoice_v2', {
+        p_organisation_id: orgId,
+        p_invoice: {
+          id: inv.id, show_id: inv.eventId || null, invoice_date: inv.date || todayISO(),
+          due_date: inv.dueDate || null, client_name: inv.client || 'Unknown client',
+          client_email_address: inv.clientEmail || null, client_address: inv.clientAddr || null,
+          currency_code: v2Currency(inv.currency, settingsSnap.baseCurrency),
+          invoice_status: inv.status || 'draft', payment_terms_days: inv.terms ?? 30,
+          invoice_notes: inv.notes || null
+        },
+        p_lines: lines
+      });
+      v2Throw(error, 'invoice save');
+      if(!data?.invoice?.id) throw new Error('The server did not confirm the invoice save.');
+      inv.number = data.invoice.invoice_number;
+      const live = (store.invoices || []).find(row => row.id === inv.id);
+      if(live) live.number = inv.number;
+      v2RepoPatchLocal('invoices', data.invoice);
+      if(store.v2){
+        store.v2.invoice_line_items = (store.v2.invoice_line_items || []).filter(row => row.invoice_id !== inv.id)
+          .concat(data.lines || []);
       }
-      if(invRow){
-        inv.id = invRow.id;
-        await sb.from('invoice_line_items').delete().eq('organisation_id', orgId).eq('invoice_id', invRow.id);
-        const lines = (inv.lines || []).map((l, i) => ({
-          organisation_id: orgId,
-          invoice_id: invRow.id,
-          line_label: l.label || 'Item',
-          line_description: l.description || null,
-          quantity: 1,
-          unit_amount: l.amount || 0,
-          sort_order: i
-        }));
-        if(lines.length){
-          const { error } = await sb.from('invoice_line_items').insert(lines);
-          if(error) console.warn('invoice_line_items', error);
-        }
+      if(typeof notifyStore === 'function') notifyStore();
+    }
+    const invoiceDirty = dirtyIds(dirty, 'invoices');
+    if(invoiceDirty){
+      const present = new Set(invoicesSnap.map(inv => inv.id));
+      for(const id of invoiceDirty){
+        if(present.has(id)) continue;
+        const { error } = await sb.rpc('delete_invoice_v2', { p_organisation_id:orgId,p_invoice_id:id });
+        v2Throw(error, 'invoice delete');
+        v2RepoRemoveLocal('invoices', id);
       }
     }
   }
@@ -1705,7 +1670,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
       const gone = [...showDirty].filter(id => id && !local.has(id));
       if(gone.length){
         const { error } = await sb.from('shows').delete().eq('organisation_id', orgId).in('id', gone);
-        if(error) console.warn('shows targeted delete', error);
+        v2Throw(error, 'shows targeted delete');
       }
     }
   }
@@ -1727,7 +1692,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
       const gone = [...tourDirty].filter(id => id && !local.has(id));
       if(gone.length){
         const { error } = await sb.from('tours').delete().eq('organisation_id', orgId).in('id', gone);
-        if(error) console.warn('tours targeted delete', error);
+        v2Throw(error, 'tours targeted delete');
       }
     }
   }
@@ -1766,7 +1731,7 @@ async function pushToSupabaseV2(orgId, dirtyIn){
         .filter(id => id && !localSet.has(id) && known.has(id));
       if(orphans.length){
         const { error } = await sb.from(table).delete().eq('organisation_id', orgId).in('id', orphans);
-        if(error) console.warn('orphan delete', table, error);
+        v2Throw(error, table + ' orphan delete');
       }
     }
 
@@ -1793,4 +1758,17 @@ async function pushToSupabaseV2(orgId, dirtyIn){
   }
 
   return dirty;
+}
+
+async function v2ReplaceRows(sb, orgId, table, parentId, rows){
+  const { data, error } = await sb.rpc('replace_organisation_rows_v2', {
+    p_organisation_id: orgId, p_table: table, p_parent_id: parentId, p_rows: rows
+  });
+  v2Throw(error, table + ' replacement');
+  if(!Array.isArray(data)) throw new Error('The server did not confirm ' + table + '.');
+  if(store?.v2){
+    const key = table === 'packing_list_items' ? 'packing_list_id' : 'show_id';
+    store.v2[table] = (store.v2[table] || []).filter(row => row[key] !== parentId).concat(data);
+  }
+  return data;
 }

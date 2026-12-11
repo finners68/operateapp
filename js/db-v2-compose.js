@@ -313,11 +313,13 @@ async function composeViewFromV2(v2, opts) {
             notDisclosed: !!f.is_not_disclosed
         };
     }
-    async function passFromTicket(t) {
+    function passFromTicket(t) {
         const f = fileById[t.file_id];
         if (!f)
             return null;
-        const p = {
+        /* Leave the storage path in place. Signed links are filled in after the
+           show is on screen, so a refresh does not wait on every file. */
+        return {
             id: f.id,
             name: f.file_title || f.original_filename || '',
             kind: mimeToKind(f.mime_type),
@@ -326,15 +328,12 @@ async function composeViewFromV2(v2, opts) {
             _ticketId: t.id,
             _passengerId: t.ticket_reference || null
         };
-        if (typeof resolveAttachment === 'function')
-            await resolveAttachment(p);
-        return p;
     }
-    async function passesFromJourney(j) {
+    function passesFromJourney(j) {
         const list = ticketsByJourney[j.id] || [];
         const out = [];
         for (const t of list) {
-            const p = await passFromTicket(t);
+            const p = passFromTicket(t);
             if (p)
                 out.push(p);
         }
@@ -368,7 +367,7 @@ async function composeViewFromV2(v2, opts) {
         const byRef = Object.create(null);
         const unassigned = [];
         for (const t of tickets) {
-            const pass = await passFromTicket(t);
+            const pass = passFromTicket(t);
             if (!pass)
                 continue;
             const ref = (t.ticket_reference || '').trim();
@@ -524,8 +523,6 @@ async function composeViewFromV2(v2, opts) {
                 data: f.storage_path,
                 fromItinerary: link.file_description === 'original_itinerary'
             };
-            if (typeof resolveAttachment === 'function')
-                await resolveAttachment(att);
             attachments.push(att);
         }
         attachments.sort((a, b) => Number(!!b.fromItinerary) - Number(!!a.fromItinerary) || 0);
@@ -617,7 +614,7 @@ async function composeViewFromV2(v2, opts) {
     for (const j of travelJourneys.slice().sort(v2ByDeparture)) {
         const dep = j.departure_at ? new Date(j.departure_at) : null;
         const arr = j.arrival_at ? new Date(j.arrival_at) : null;
-        const passes = await passesFromJourney(j);
+        const passes = passesFromJourney(j);
         const it = {
             id: j.id,
             kind: 'travel',
@@ -851,8 +848,6 @@ async function composeViewFromV2(v2, opts) {
                 _storagePath: f.storage_path,
                 data: f.storage_path
             };
-            if (typeof resolveAttachment === 'function')
-                await resolveAttachment(im);
             imgs.push(im);
         }
         const fromPayload = Array.isArray(payload.imgs) ? payload.imgs : [];
@@ -862,8 +857,6 @@ async function composeViewFromV2(v2, opts) {
                 continue;
             const linked = imgs.find(im => im.id === descriptor.id);
             const im = linked || { ...descriptor };
-            if (!linked && typeof resolveAttachment === 'function')
-                await resolveAttachment(im);
             mergedImgs.push(im);
         }
         for (const im of imgs) {
@@ -889,8 +882,6 @@ async function composeViewFromV2(v2, opts) {
         const imgs = [];
         for (const im of (it.imgs || [])) {
             const copy = Object.assign({}, im);
-            if (typeof resolveAttachment === 'function')
-                await resolveAttachment(copy);
             imgs.push(copy);
         }
         storeItineraries.push(Object.assign({}, it, { imgs }));

@@ -142,17 +142,6 @@ export default function SettingsPage(){
               onClick={() => call('sheetAccount')}
             />
           )}
-          {showOrg ? (
-            <SetRow
-              icon="globe"
-              iconBg="var(--card-2)"
-              iconColor="var(--text-2)"
-              title="Organisation"
-              sub={orgName || 'Current organisation'}
-              trail=""
-              onClick={() => call('sheetAccount')}
-            />
-          ) : null}
           {signedIn && (
             <div className="set-row">
               <button type="button" className="btn secondary" onClick={() => call('signOut')}>
@@ -161,6 +150,20 @@ export default function SettingsPage(){
             </div>
           )}
         </Section>
+
+        {showOrg ? (
+          <Section title="Organisation management">
+            <SetRow
+              icon="globe"
+              iconBg="var(--card-2)"
+              iconColor="var(--text-2)"
+              title="Organisations"
+              sub="People, invites, and joining"
+              trail=""
+              onClick={() => call('sheetOrganisation')}
+            />
+          </Section>
+        ) : null}
 
         <Section title="Appearance">
           <div className="set-row" style={{ display: 'block', paddingBottom: 14 }}>

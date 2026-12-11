@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useEffect, useRef, useState } from 'react';
+import { useSyncExternalStore, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { activeNavTab, call, enhanceDateTimeFields, getOverlay, getStore, getTabs, subscribeStore } from '../api/operate.js';
 import { AccountSetup } from './AccountSetup.jsx';
@@ -10,6 +10,7 @@ import {
 } from './chromeState.js';
 import { resolveSheetBody } from '../sheets/registry.jsx';
 import { OperateSidebarNav } from './OperateSidebarNav.jsx';
+import { OrgNavTrigger } from './OrgNav.jsx';
 import { buildDesktopSidebarItems, SIDEBAR_FOOTER } from './navDesktopItems.js';
 
 function useStoreTick(){
@@ -74,8 +75,16 @@ export function NavBar(){
   const tabs = getTabs() || [];
   const active = activeTab();
   const overlayType = getOverlay()?.type;
-  const activeNavId =
-    overlayType === 'settings' ? 'settings'
+  const store = getStore();
+  const [orgMenuOpen, setOrgMenuOpen] = useState(false);
+  const onOrgMenuOpenChange = useCallback((open: boolean) => setOrgMenuOpen(open), []);
+  const orgNavProps = {
+    currentId: String(store?.organisationId || ''),
+    viewKey: (store?.viewOrgIds || []).join('|'),
+    onMenuOpenChange: onOrgMenuOpenChange,
+  };
+  const activeNavId = orgMenuOpen ? 'orgView'
+    : overlayType === 'settings' ? 'settings'
     : overlayType === 'search' ? 'search'
     : active;
 
@@ -88,16 +97,28 @@ export function NavBar(){
         collapsed={collapsed}
         onCollapsedChange={(c) => call('toggleSidebar', c)}
         onNavigate={(id) => {
+          if(id === 'orgView') return;
           if(id === 'settings') call('openView', 'settings');
           else if(id === 'search') call('openSearch');
           else call('go', id);
         }}
+        footerBetween={(bind) => (
+          <OrgNavTrigger
+            {...orgNavProps}
+            variant="sidebar"
+            bindRow={bind({ id: 'orgView', label: 'View', icon: 'users' })}
+          />
+        )}
       />
     );
   }
 
+  const utilActiveSearch = overlayType === 'search';
+  const utilActiveSettings = overlayType === 'settings';
+
   return (
     <>
+      <div className="nav-tabs">
       <div className="nav-brand nav-brand-stack">
         <span className="nav-brand-mark" aria-hidden="true">
           <img src="icons/icon-192.png" width="26" height="26" alt="" decoding="async" />
@@ -125,15 +146,30 @@ export function NavBar(){
           <span className="nav-item-label">{t.label}</span>
         </button>
       ))}
-      <button
-        type="button"
-        className={`nav-item nav-item-desktop${overlayType === 'settings' ? ' active' : ''}`}
-        title="Settings"
-        onPointerDown={(e) => { if(e.button === 0) call('openView', 'settings'); }}
-      >
-        <span className="ic"><Icon name="settings" size={22} /></span>
-        <span className="nav-item-label">Settings</span>
-      </button>
+      </div>
+      <div className="nav-foot">
+        <div className="nav-foot-util" role="group" aria-label="Search, organisation view, and settings">
+          <button
+            type="button"
+            className={`nav-item${utilActiveSearch ? ' active' : ''}`}
+            title="Search"
+            onPointerDown={(e) => { if(e.button === 0) call('openSearch'); }}
+          >
+            <span className="ic"><Icon name="search" size={22} /></span>
+            <span className="nav-item-label">Search</span>
+          </button>
+          <OrgNavTrigger {...orgNavProps} variant="bar" />
+          <button
+            type="button"
+            className={`nav-item${utilActiveSettings ? ' active' : ''}`}
+            title="Settings"
+            onPointerDown={(e) => { if(e.button === 0) call('openView', 'settings'); }}
+          >
+            <span className="ic"><Icon name="settings" size={22} /></span>
+            <span className="nav-item-label">Settings</span>
+          </button>
+        </div>
+      </div>
     </>
   );
 }

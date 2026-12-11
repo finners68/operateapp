@@ -43,7 +43,7 @@ function boot(){
   }else{
     render();
   }
-  if(typeof rehydrateBlobs==='function'){ rehydrateBlobs(store).then(()=>renderView()).catch(()=>{}); }
+  /* Files stay on disk until a section that shows them is opened. */
   if(store && store.settings && typeof applyHomeHeaderDisplay === 'function'){
     applyHomeHeaderDisplay(store.settings).then(() => { if(typeof renderView === 'function') renderView(); }).catch(()=>{});
   }
@@ -627,21 +627,28 @@ function rememberNavReturnBeforeOpen(){
   const tab = (fromHash && fromHash.tab) || store.tab || 'home';
   window.__navReturn = { tab, path, label: overlayBackLabelFromTab(tab) };
 }
-function openView(type, id?){
-  if(type==='finance' && financeLockActive()){ requireUnlock('finance', ()=>openView('finance', id)); return; }
-  if(typeof OperateReact !== 'undefined' && OperateReact.nav && typeof OperateReact.nav.navigateTo === 'function'
-      && OperateReact.isAppMounted && OperateReact.isAppMounted()){
-    OperateReact.nav.navigateTo(type, id);
-    renderNav(); setFab(); syncScreenChrome();
-    if(type === 'settings') maybeCloseSidebarAfterNav();
-    return;
+async function openView(type, id?){
+  if(id && store?.multiOrgView){
+    try{ await prepareEntityWorkspace(type, id); }
+    catch(e){ toast(e.message || 'Could not open this organisation.', 'x'); return; }
   }
-  if(overlay) navStack.push(overlay);   // remember where we came from
-  else rememberNavReturnBeforeOpen();
-  overlay={type, id};
-  if(type==='event' && id && typeof resetShowFolds==='function') resetShowFolds(id);
-  haptic(); saveNavState(); renderView({ resetScroll: true, quiet: true });
-  if(type === 'settings') maybeCloseSidebarAfterNav();
+  if(type==='finance' && financeLockActive()){ requireUnlock('finance', ()=>openView('finance', id)); return; }
+  const run = () => {
+    if(typeof OperateReact !== 'undefined' && OperateReact.nav && typeof OperateReact.nav.navigateTo === 'function'
+        && OperateReact.isAppMounted && OperateReact.isAppMounted()){
+      void OperateReact.nav.navigateTo(type, id);
+      renderNav(); setFab(); syncScreenChrome();
+      if(type === 'settings') maybeCloseSidebarAfterNav();
+      return;
+    }
+    if(overlay) navStack.push(overlay);   // remember where we came from
+    else rememberNavReturnBeforeOpen();
+    overlay={type, id};
+    if(type==='event' && id && typeof resetShowFolds==='function') resetShowFolds(id);
+    haptic(); saveNavState(); renderView({ resetScroll: true, quiet: true });
+    if(type === 'settings') maybeCloseSidebarAfterNav();
+  };
+  run();
 }
 function back(){
   if(typeof OperateReact !== 'undefined' && OperateReact.nav && typeof OperateReact.nav.goBack === 'function'
@@ -650,6 +657,8 @@ function back(){
     renderNav(); setFab(); syncScreenChrome();
     return;
   }
+  const leavingEvent = overlay && overlay.type === 'event';
+  if(leavingEvent && typeof restoreDashboardViewIfNeeded === 'function') restoreDashboardViewIfNeeded();
   overlay = navStack.length ? navStack.pop() : null;   // step back one screen, not all the way out
   saveNavState(); renderView({ resetScroll: true, quiet: true });
 }
@@ -1584,12 +1593,6 @@ function readFiles(input, cb){
    New show: POST the file straight to the Make webhook, wait, then review basics.
    ============================================================ */
 let itineraryUploadMode = null; // 'new' | 'existing'
-const MAKE_ITINERARY_WEBHOOK_URL = 'https://hook.eu2.make.com/xgg1tbfi9leurmlcsgndqc5ssaxhjjxu';
-const MAKE_ITINERARY_FULL_WEBHOOK_URL = 'https://hook.eu2.make.com/p2f3yp4wj7795gifd38v5rpepf3syxjt';
-const MAKE_ITINERARY_EXISTING_WEBHOOK_URL = 'https://hook.eu2.make.com/asupx71hz62r2y7r1w0xjmr3mprncqa3';
-const MAKE_ITINERARY_DECISION_WEBHOOK_URL = 'https://hook.eu2.make.com/s9nhy6yvevqj0h8wg51wv57m1acwd3fg';
-const MAKE_ITINERARY_EXISTING_DECISION_WEBHOOK_URL = 'https://hook.eu2.make.com/9ffw9zc11mf3nvs72mtlggo5s3xyaty6';
-const MAKE_CALENDAR_WEBHOOK_URL = 'https://hook.eu2.make.com/llxseuaiwkm7q6ug0hjpg7e8iqws3eh7';
 const ITINERARY_UPLOAD_STATE_KEY = 'operate.itineraryFullUpload';
 const ITINERARY_UPLOAD_WATCH_MS = 3500;
 const ITINERARY_UPLOAD_MAX_MS = 8 * 60 * 1000;
@@ -1712,6 +1715,7 @@ function openItineraryEntry(id){
   sheetItinerary(id);
 }
 function sheetItineraryStart(){
+  if(chooseOrganisationForEdit(() => sheetItineraryStart())) return;
   itineraryUploadMode = null;
   openSheetReact('Submit itinerary', 'itinerary.start', {});
 }
@@ -1909,6 +1913,7 @@ function resolveOperateOrgId(){
    Calendar screenshot upload → Make webhook
    ============================================================ */
 function sheetCalendarUpload(){
+  if(chooseOrganisationForEdit(() => sheetCalendarUpload())) return;
   openSheetReact('Upload calendar', 'calendar.upload', {});
 }
 function submitCalendarUpload(input){
@@ -1928,6 +1933,22 @@ function submitCalendarUpload(input){
     }
     toast(images.length === 1 ? 'Calendar sent' : `Sent ${images.length} screenshots`,'check');
   });
+}
+async function automationRequest(action, options){
+  const token = await getAccessToken();
+  if(!token) throw new Error('Sign in before uploading.');
+  const base = String(OPERATE_CONFIG.SUPABASE_URL || '').replace(/\/$/, '');
+  const response = await fetch(base + '/functions/v1/automation?action=' + encodeURIComponent(action), {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: 'Bearer ' + token, apikey: OPERATE_CONFIG.SUPABASE_ANON_KEY }
+  });
+  if(!response.ok){
+    const details = await response.clone().json().catch(() => ({}));
+    if(details.error === 'automation_not_configured') throw new Error('The itinerary service is awaiting its new webhook settings.');
+    if(response.status === 429) throw new Error('Daily upload limit reached. Please try again tomorrow.');
+    if(response.status === 413) throw new Error('The upload is too large. Use a file under 5 MB.');
+  }
+  return response;
 }
 async function postCalendarScreenshotsToMake(images){
   const list = (images || []).filter(im => im && im.data);
@@ -1954,7 +1975,7 @@ async function postCalendarScreenshotsToMake(images){
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90000);
   try{
-    const res = await fetch(MAKE_CALENDAR_WEBHOOK_URL, {
+    const res = await automationRequest('calendar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -2016,7 +2037,7 @@ function makeItineraryFieldsFromResponse(text){
   const fields = normalizeMakeFields(payload);
   return { fields, payload, parseError:false };
 }
-/* POST the uploaded file straight to Make. Basics + full use different webhooks. */
+/* Upload through the authenticated server proxy. */
 async function postItineraryFileToMake(it, opts: EngineRow={}){
   const file=(it.imgs||[]).find(im=>im.kind==='image') || (it.imgs||[])[0];
   if(!file || (!file.data && !file._storagePath)) return { error:'no_file' };
@@ -2031,9 +2052,6 @@ async function postItineraryFileToMake(it, opts: EngineRow={}){
   if(!blob) return { error:'bad_file' };
   const orgId = resolveOperateOrgId();
   const stage = opts.stage || (it.mode === 'existing' ? 'existing' : (it.showId ? 'full' : 'basics'));
-  const webhookUrl = stage === 'existing'
-    ? MAKE_ITINERARY_EXISTING_WEBHOOK_URL
-    : (stage === 'full' ? MAKE_ITINERARY_FULL_WEBHOOK_URL : MAKE_ITINERARY_WEBHOOK_URL);
   const form=new FormData();
   const name=file.name || (file.kind==='image' ? 'itinerary.jpg' : 'itinerary.pdf');
   form.append('file', blob, name);
@@ -2047,7 +2065,7 @@ async function postItineraryFileToMake(it, opts: EngineRow={}){
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(), (stage === 'full' || stage === 'existing') ? 120000 : 90000);
   try{
-    const res=await fetch(webhookUrl, {
+    const res=await automationRequest(stage, {
       method:'POST',
       body:form,
       signal:controller.signal
@@ -2273,12 +2291,11 @@ function notifyItineraryDecision(it, status, extra: EngineRow={}){
   if(showId) form.append('show_id', showId);
   if(extra.reason) form.append('reason', String(extra.reason));
   if(extra.cloud_synced != null) form.append('cloud_synced', extra.cloud_synced ? 'true' : 'false');
-  it.decisionNotified = status;
-  if(status !== 'cancelled') persist('itinerary_submissions', it.id);
-  const decisionUrl = existing ? MAKE_ITINERARY_EXISTING_DECISION_WEBHOOK_URL : MAKE_ITINERARY_DECISION_WEBHOOK_URL;
-  fetch(decisionUrl, { method:'POST', body:form, keepalive:true })
+  automationRequest(existing ? 'existing_decision' : 'decision', { method:'POST', body:form, keepalive:true })
     .then(res => {
-      if(!res.ok) console.warn('itinerary decision webhook', res.status);
+      if(!res.ok) throw new Error('Could not notify the itinerary service.');
+      it.decisionNotified = status;
+      if(status !== 'cancelled') persist('itinerary_submissions', it.id);
     })
     .catch(err => console.warn('itinerary decision webhook failed', err));
 }
@@ -3004,7 +3021,9 @@ function removePromoter(eid){ const e=sel.event(eid); if(e){ e.promoter=null; } 
    Menus + delete
    ============================================================ */
 function eventMenu(eid){
-  openSheetReact('Edit show', 'menu.event', { eid }, { full: true, clearReturn: true });
+  const open = () => openSheetReact('Edit show', 'menu.event', { eid }, { full: true, clearReturn: true });
+  if(store && store.multiOrgView && typeof queueShowEditWorkspace === 'function') queueShowEditWorkspace(eid);
+  open();
 }
 function tripMenu(tid){
   openSheetReact('Trip options', 'menu.trip', { tid });
@@ -3058,7 +3077,7 @@ function viewSettings(){
       <label class="set-row tap"><div class="ic" style="background:var(--pink);color:#fff">${ICON.camera(17)}</div><div class="body"><b>Home header photo</b><span>${s.homeHeader?'Custom photo set':'Add a background image (approx. 1600×900)'}</span></div><div class="trail">${s.homeHeader?'Change':'Add'} ${ICON.chevR(15)}</div><input type="file" accept="image/*" style="display:none" onchange="uploadHomeHeader(this)"></label>
       ${s.homeHeader?`<div class="set-row tap" onclick="removeHomeHeader()"><div class="ic" style="background:var(--red-soft);color:var(--red)">${ICON.trash(17)}</div><div class="body"><b style="color:var(--red)">Remove header photo</b><span>Back to the plain header</span></div><div class="trail">${ICON.chevR(15)}</div></div>`:''}
       ${devMode?'':`<div class="set-row tap" onclick="sheetAccount()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.user(17)}</div><div class="body"><b>Account details</b><span>${accountSub}</span></div><div class="trail">${ICON.chevR(15)}</div></div>`}
-      ${showOrg?`<div class="set-row tap" onclick="sheetAccount()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.globe(17)}</div><div class="body"><b>Organisation</b><span>${esc(orgName||'Current organisation')}</span></div><div class="trail">${ICON.chevR(15)}</div></div>`:''}
+      ${showOrg?`<div class="set-row tap" onclick="sheetOrganisation()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.globe(17)}</div><div class="body"><b>Organisation management</b><span>People, invites, and joining</span></div><div class="trail">${ICON.chevR(15)}</div></div>`:''}
       ${signedIn?`<div class="set-row tap" onclick="signOut()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.x(17)}</div><div class="body"><b>Log out</b><span>${esc(authUser.email||'End this sign-in on this device')}</span></div><div class="trail">${ICON.chevR(15)}</div></div>`:''}
     </div>
 
@@ -3724,6 +3743,7 @@ function nextInvoiceNumber(){
 }
 function todayISO(){ const t=new Date(); return `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`; }
 function createInvoiceFromEvent(eid){
+  if(chooseOrganisationForEdit(() => createInvoiceFromEvent(eid), sel.event(eid))) return;
   const e=sel.event(eid);
   if(store.invoices.some(iv=>iv.eventId===eid)){ const ex=store.invoices.find(iv=>iv.eventId===eid); toast('Invoice already exists','receipt'); openView('invoice', ex.id); return; }
   const f=e.finance||{}; const cur=f.currency||store.settings.baseCurrency;
@@ -3731,11 +3751,10 @@ function createInvoiceFromEvent(eid){
   const lines=[{label:`${f.dealType||'Performance fee'} — ${e.venue}, ${e.city} (${fmtDate(e.date)})`, amount:+f.fee||0}];
   if(+f.perDiem>0) lines.push({label:'Per diem', amount:+f.perDiem});
   const inv={
-    id:uid('inv'), number:nextInvoiceNumber(), eventId:eid, date:todayISO(),
+    id:uid('inv'), number:'Pending sync', eventId:eid, date:todayISO(),
     client, clientAddr:'', currency:cur, lines, status:'draft',
     terms:store.settings.invoiceTerms||14,
   };
-  store.settings.invoiceSeq++;
   store.invoices.push(inv); persist('invoices', inv.id);
   if(!store.settings.billing.name){ closeSheet(); toast('Add your billing details','receipt'); openBilling(inv.id); }
   else openView('invoice', inv.id);
@@ -3842,7 +3861,15 @@ function viewInvoice(id){
     <div class="spacer"></div>
   </div>`;
 }
-function setInvStatus(id,st){ const inv=store.invoices.find(x=>x.id===id); inv.status=st; if(st==='paid'){ const e=sel.event(inv.eventId); if(e&&e.finance) e.finance.paid=true; } haptic(); persist('invoices', id); renderView(); toast('Marked '+st, st==='paid'?'check':'receipt'); }
+function setInvStatus(id,st){
+  const inv=store.invoices.find(x=>x.id===id);
+  if(!inv) return;
+  inv.status=st;
+  const e=sel.event(inv.eventId);
+  if(e?.finance) e.finance.paid=store.invoices.some(row=>row.eventId===inv.eventId && row.status==='paid');
+  haptic(); persist('invoices', id); renderView();
+  toast('Marked '+st, st==='paid'?'check':'receipt');
+}
 function saveInvLine(id){ const inv=store.invoices.find(x=>x.id===id); const label=val('il-label')||'Item'; inv.lines.push({label, amount:+val('il-amt')||0}); persist('invoices', id); closeSheet(); renderView(); }
 function delInvLine(id,idx){ const inv=store.invoices.find(x=>x.id===id); if(inv.lines.length<=1){ toast('Keep at least one line','x'); return;} inv.lines.splice(idx,1); persist('invoices', id); renderView(); }
 function saveInvoiceMeta(id){ const inv=store.invoices.find(x=>x.id===id); inv.client=val('iv-client')||inv.client; inv.clientAddr=val('iv-caddr'); inv.date=rawVal('iv-date')||inv.date; inv.terms=+val('iv-terms')||14; persist('invoices', id); closeSheet(); renderView(); toast('Invoice updated','receipt'); }

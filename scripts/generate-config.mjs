@@ -40,7 +40,7 @@ if (keyProblem) {
   process.exit(1);
 }
 
-const requireAuth = /^true$/i.test((process.env.REQUIRE_AUTH || 'false').trim());
+const requireAuth = true;
 const syncEnabled = /^true$/i.test((process.env.SYNC_ENABLED || 'false').trim());
 const orgId = (process.env.OPERATE_ORG_ID || '').trim();
 const allowedUserId = (process.env.OPERATE_ALLOWED_USER_ID || '').trim();

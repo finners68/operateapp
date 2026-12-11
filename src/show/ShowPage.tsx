@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { call, fmtDate, getCats, getEvent, getSel, getShowDetailSnapshot, iconHtml, subscribeStore } from '../api/operate.js';
-import { Group, Icon, ShowSectionNav, isOpen, setFold } from './ui.jsx';
+import { Group, Icon, ShowSectionNav, isOpen } from './ui.jsx';
 import { UploadBanner, QuickLinks } from './Banner.jsx';
 import { TravelLegsGroup, StayGroup } from './Travel.jsx';
 import VenueGroup from './Venue.jsx';
@@ -56,6 +56,26 @@ class ShowPageBoundary extends Component<{ children?: any }, { error: any }> {
 
 function ShowPage({ showId }: Record<string, any>){
   const show = useShow(showId);
+  const timelineId = show?.id ? `sg-${show.id}-timeline` : '';
+
+  const filesWanted = !!(show?.id && (
+    isOpen(`sg-${show.id}-travel`, false) || isOpen(`sg-${show.id}-attachments`, false)
+  ));
+
+  useEffect(() => {
+    if(!show?.id || !timelineId) return;
+    const prefix = `sg-${show.id}-`;
+    const sectionIds = ['timeline', 'travel', 'stay', 'venue', 'contacts', 'prep', 'attachments', 'deal'].map((s) => prefix + s);
+    if(sectionIds.some((id) => isOpen(id, false))) return;
+    /* Remember the overview is open without redrawing the whole show. */
+    if(typeof window.setFoldOpen === 'function') window.setFoldOpen(timelineId, true);
+  }, [show?.id, timelineId]);
+
+  useEffect(() => {
+    if(!filesWanted || !show?.id) return;
+    call('hydrateShowFiles', show.id);
+  }, [filesWanted, show?.id]);
+
   if(!show){
     return <div className="empty"><b>Gone</b></div>;
   }
@@ -166,11 +186,6 @@ function ShowPage({ showId }: Record<string, any>){
   ];
 
   const navSections = sectionDefs.map(({ id, title, icon }) => ({ id, title, icon }));
-  const timelineId = `sg-${show.id}-timeline`;
-
-  useEffect(() => {
-    if(!sectionDefs.some((s) => isOpen(s.id, false))) setFold(timelineId, true);
-  }, [show.id, timelineId]);
 
   return (
     <>

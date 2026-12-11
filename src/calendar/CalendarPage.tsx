@@ -50,7 +50,7 @@ function ShowBlock({ e }: Record<string, any>){
     <div className={`ag-show${e.color === 'orange' ? ' is-orange' : ''}`} onClick={() => call('openView', 'event', e.id)}>
       <div className="ag-show-b">
         <b><ShowListTitle show={e} fallback="Show" /></b>
-        <span>{time}</span>
+        <span>{e.organisationName ? `${e.organisationName} · ` : ''}{time}</span>
       </div>
       <div className="ag-loc">LOC</div>
     </div>

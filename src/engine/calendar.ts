@@ -333,6 +333,7 @@ function toggleLogisticAddFields(){
   if(dr) dr.style.display = (kind==='travel' && icon==='car') ? '' : 'none';
 }
 function addLogisticFor(showId){
+  if(chooseOrganisationForEdit(() => addLogisticFor(showId), sel.event(showId))) return;
   const e=sel.event(showId);
   openSheetReact('Add to journey', 'calendar.addLogistic', { showId, event: e });
   setTimeout(toggleLogisticAddFields, 30);

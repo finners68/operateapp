@@ -23,7 +23,7 @@ var STATIC_FX_IN_GBP = {
     NZD: 0.48,
     HKD: 0.10
 };
-var FRANKFURTER_URL = 'https://api.frankfurter.app/latest';
+var FRANKFURTER_URL = 'https://api.frankfurter.dev/v1/latest';
 function normalizeCurrencyCode(v) {
     const s = String(v || '').trim().toUpperCase();
     return /^[A-Z]{3}$/.test(s) ? s : '';

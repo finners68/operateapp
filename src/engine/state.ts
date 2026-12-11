@@ -263,7 +263,10 @@ const db = {
       const raw = localStorage.getItem(DB_KEY);
       if(!raw) return null;
       const state = JSON.parse(raw);
-      if(isAuthRequired() && (!authUser || state?._cacheUserId !== authUser.id)) return null;
+      /* Before the login session is restored, still use the saved copy so a
+         refresh can open the show at once. A different signed-in user never
+         sees someone else's cache. */
+      if(isAuthRequired() && authUser && state?._cacheUserId !== authUser.id) return null;
       if(state){
         /* Never revive a stuck full-sync flag from disk — that made every
            later add rewrite the whole tour and mint duplicate rows. */
@@ -2046,6 +2049,21 @@ function foldSection(id, iconHTML, title, sub, bodyHTML, defOpen, cls?){
 /* ---------- Security / passcode lock ---------- */
 let session = { appUnlocked:false, financeUnlocked:false };
 function pinHash(pin){ let h=5381; for(const c of String(pin)) h=((h<<5)+h+c.charCodeAt(0))>>>0; return 'h'+h; }
+async function securePinHash(pin: string, saltHex?: string){
+  const salt = saltHex ? Uint8Array.from(saltHex.match(/../g), x => parseInt(x,16)) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name:'PBKDF2',salt,iterations:100000,hash:'SHA-256' },key,256);
+  const hex = bytes => Array.from(bytes as Uint8Array, x => x.toString(16).padStart(2,'0')).join('');
+  return 'pbkdf2:100000:' + hex(salt) + ':' + hex(new Uint8Array(bits));
+}
+async function verifyPinHash(pin, stored){
+  if(!String(stored).startsWith('pbkdf2:')) return pinHash(pin) === stored;
+  if(!/^pbkdf2:100000:[a-f0-9]{32}:[a-f0-9]{64}$/.test(stored)) return false;
+  const actual = await securePinHash(pin,stored.split(':')[2]);
+  let diff=0;
+  for(let i=0;i<stored.length;i++) diff |= stored.charCodeAt(i) ^ actual.charCodeAt(i);
+  return diff===0;
+}
 function secOn(){ const s=store.settings.security; return s&&s.enabled&&s.pin; }
 function appLockActive(){ return secOn() && store.settings.security.scope==='app' && !session.appUnlocked; }
 function financeLockActive(){ const s=store.settings.security; if(!secOn()) return false;
@@ -2054,6 +2072,7 @@ function financeLockActive(){ const s=store.settings.security; if(!secOn()) retu
   return false;
 }
 let pinBuf='', pinPurpose=null, pinResolve=null;
+let pinBusy=false;
 function renderLock(purpose){
   pinPurpose=purpose; pinBuf='';
   const isSetup = purpose==='setup';
@@ -2089,6 +2108,7 @@ function renderLock(purpose){
   if(bio) setTimeout(()=>biometricUnlock(true), 350);
 }
 function pinKey(n){
+  if(pinBusy) return;
   if(pinBuf.length>=4) return;
   pinBuf+=n; haptic(); paintDots();
   if(pinBuf.length===4) setTimeout(pinSubmit, 120);
@@ -2102,7 +2122,10 @@ function paintDots(){
   }
   const d=$('#pin-dots'); if(!d) return; [...d.children].forEach((c,i)=>c.classList.toggle('f', i<pinBuf.length));
 }
-function pinSubmit(){
+async function pinSubmit(){
+  if(pinBusy) return;
+  pinBusy=true;
+  try{
   const s=store.settings.security;
   if(pinPurpose==='setup'){
     if(pinSetupFirst===null){
@@ -2116,7 +2139,7 @@ function pinSubmit(){
       }
       return;
     }
-    if(pinBuf===pinSetupFirst){ s.pin=pinHash(pinBuf); s.enabled=true; persist('settings'); pinSetupFirst=null; closeLock(); toast('Passcode set','check'); if(pinResolve){pinResolve(true);pinResolve=null;} }
+    if(pinBuf===pinSetupFirst){ s.pin=await securePinHash(pinBuf); s.enabled=true; persist('user_preferences'); pinSetupFirst=null; closeLock(); toast('Passcode set','check'); if(pinResolve){pinResolve(true);pinResolve=null;} }
     else {
       pinSetupFirst=null; pinBuf=''; shakeDots();
       if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.chromeUpdateLock === 'function'
@@ -2129,11 +2152,14 @@ function pinSubmit(){
     }
     return;
   }
-  if(pinHash(pinBuf)===s.pin){
+  if(await verifyPinHash(pinBuf,s.pin)){
+    if(!String(s.pin).startsWith('pbkdf2:')){ s.pin=await securePinHash(pinBuf); persist('user_preferences'); }
     if(pinPurpose==='app'){ session.appUnlocked=true; session.financeUnlocked=true; }
     if(pinPurpose==='finance'){ session.financeUnlocked=true; }
     closeLock(); if(pinResolve){pinResolve(true);pinResolve=null;} else render();
   } else { pinBuf=''; shakeDots(); }
+  }catch(e){ toast('Could not verify the PIN. Please retry.', 'x'); }
+  finally{ pinBusy=false; }
 }
 let pinSetupFirst=null;
 function shakeDots(){
@@ -2310,7 +2336,8 @@ function migrate(){
   recoverLogisticsMetadata();
   store.events.forEach(e=>{ if(e.kind==='travel'||e.kind==='stay') normalizeLogisticItem(e); });
   if(store.events.some(e=>(e.kind==='travel'||e.kind==='stay') && e.showId===undefined)) assignLogistics();
-  db.write(store);
+  /* Save after the show is on screen. Writing the whole tour first was holding the page blank. */
+  setTimeout(() => { try{ db.write(store); }catch(e){} }, 0);
 }
 
 /* React islands read globals via window.* — const/let are NOT on window. */

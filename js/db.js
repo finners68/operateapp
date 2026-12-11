@@ -672,6 +672,69 @@ async function resolveAttachment(att) {
         att.data = await signedUrlForPath(att.data);
     return att;
 }
+/* A file only needs a download link when it is about to be shown.
+   The show itself (name, date, travel, venue) does not. */
+function attachmentNeedsLink(att) {
+    if (!att)
+        return false;
+    const data = typeof att.data === 'string' ? att.data : '';
+    if (data.startsWith('data:') || data.startsWith('http') || data.startsWith('blob:'))
+        return false;
+    return !!(att._storagePath || data);
+}
+function showFileAtts(showId) {
+    const id = String(showId || '');
+    const out = [];
+    const seen = new Set();
+    const add = (att) => {
+        if (!att || !attachmentNeedsLink(att) || seen.has(att))
+            return;
+        seen.add(att);
+        out.push(att);
+    };
+    const show = (typeof sel !== 'undefined' && sel.event) ? sel.event(id) : null;
+    if (show) {
+        (show.attachments || []).forEach(add);
+        (show.flights || []).forEach(f => {
+            (f.passes || []).forEach(add);
+            (f.passengers || []).forEach(p => (p.passes || []).forEach(add));
+        });
+    }
+    (store && store.events || []).forEach(e => {
+        if (!e || String(e.showId || '') !== id)
+            return;
+        if (e.kind !== 'travel' && e.kind !== 'stay')
+            return;
+        (e.passes || []).forEach(add);
+    });
+    return out;
+}
+let showFileHydrateGen = 0;
+function hydrateShowFiles(showId) {
+    const queue = showFileAtts(showId);
+    if (!queue.length)
+        return;
+    const gen = ++showFileHydrateGen;
+    const limit = 4;
+    let cursor = 0;
+    const worker = async () => {
+        while (cursor < queue.length) {
+            if (gen !== showFileHydrateGen)
+                return;
+            const att = queue[cursor++];
+            try {
+                await resolveAttachment(att);
+            }
+            catch (e) { }
+        }
+    };
+    Promise.all(Array.from({ length: Math.min(limit, queue.length) }, worker)).then(() => {
+        if (gen !== showFileHydrateGen)
+            return;
+        if (typeof notifyStore === 'function')
+            notifyStore();
+    });
+}
 async function uploadFileDataUrl(dataUrl, showLegacyId, fileRole, legacyId, parentLegacyId, opts) {
     const sb = getSupabase();
     if (!sb || !currentOrgId)
@@ -1087,8 +1150,26 @@ async function flushDirtyNow() {
         clearTimeout(syncTimer);
     if (typeof syncDirty !== 'undefined')
         syncDirty = true;
-    await pushToSupabase(currentOrgId);
-    return true;
+    return (await pushToSupabase(currentOrgId)) === true;
+}
+/* Never replace the only local copy until every edit is acknowledged. */
+async function ensureWorkspaceSaved() {
+    const pending = () => !!store && ((typeof isEmptyDirty === 'function' && !isEmptyDirty(store._dirty)) ||
+        (typeof goneEntries === 'function' && goneEntries().length > 0));
+    const deadline = Date.now() + 15000;
+    while (dbSyncInProgress || dbRemoteLoading) {
+        if (Date.now() >= deadline)
+            throw new Error('A save is still in progress. Please try again in a moment.');
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (!pending())
+        return;
+    if (!syncActive() || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        throw new Error('Your changes are saved on this device. Reconnect and sync before switching organisations.');
+    }
+    const saved = await flushDirtyNow();
+    if (!saved || pending())
+        throw new Error('Your changes have not reached the server yet. Please retry before switching organisations.');
 }
 async function pushIdeaNow(idea) {
     if (!idea || !idea.id)
@@ -1273,10 +1354,10 @@ async function pushLogisticsNow(kind, id) {
 }
 async function pushToSupabase(orgId) {
     if (!orgId || !store)
-        return;
+        return false;
     const sb = getSupabase();
     if (!sb)
-        return;
+        return false;
     /* If a push is already running, mark dirty so the in-flight push loops
        once more — never start a second overlapping push. */
     if (dbSyncInProgress || dbRemoteLoading) {
@@ -1284,7 +1365,7 @@ async function pushToSupabase(orgId) {
             syncDirty = true;
         if (typeof scheduleSyncRetry === 'function')
             scheduleSyncRetry(300);
-        return;
+        return false;
     }
     if (typeof syncTimer !== 'undefined')
         clearTimeout(syncTimer);
@@ -1321,6 +1402,7 @@ async function pushToSupabase(orgId) {
         lastPushAt = Date.now();
         if (typeof syncRetryDelay !== 'undefined')
             syncRetryDelay = 0;
+        return typeof isEmptyDirty !== 'function' || isEmptyDirty(store._dirty);
     }
     catch (e) {
         console.error('pushToSupabase', e);
@@ -1338,35 +1420,9 @@ async function pushToSupabase(orgId) {
                     toast('Cleared an old sign-in — retrying cloud save', 'check');
                 }
                 syncSetStatus('syncing');
-                return;
+                return false;
             }
             catch (_) { /* fall through to error handling */ }
-        }
-        const poisoned = /duplicate key|conflict|foreign key|23503|23505|\b409\b/i.test(msg)
-            || code === '23503' || code === '23505' || code === 409 || code === '409';
-        /* Poisoned dirty (cross-org IDs / bad FKs) retries forever. Drop it and
-           reload this org from cloud so sync can recover. */
-        const hasItineraryChanges = isTableDirty(store?._dirty, 'itinerary_submissions');
-        if (poisoned && !hasItineraryChanges && !goneEntries().length && typeof clearDirty === 'function') {
-            clearDirty();
-            if (typeof syncDirty !== 'undefined')
-                syncDirty = false;
-            try {
-                if (typeof loadFromSupabase === 'function')
-                    await loadFromSupabase(orgId);
-            }
-            catch (loadErr) {
-                console.warn('sync recovery reload failed', loadErr);
-            }
-            syncSetStatus('synced');
-            syncMarkLastSync();
-            lastPushAt = Date.now();
-            if (typeof syncRetryDelay !== 'undefined')
-                syncRetryDelay = 0;
-            if (typeof toast === 'function') {
-                toast('Cloud sync recovered. Re-save any edit that didn’t stick.', 'x');
-            }
-            return;
         }
         syncSetStatus('error');
         if (typeof syncDirty !== 'undefined')
@@ -1380,6 +1436,8 @@ async function pushToSupabase(orgId) {
             if (typeof toast === 'function')
                 toast(msg.length > 80 ? 'Cloud sync failed — see console' : msg, 'x');
         }
+        db.write(store);
+        return false;
     }
     finally {
         dbSyncInProgress = false;

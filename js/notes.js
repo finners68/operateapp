@@ -121,6 +121,8 @@ function promptCreateNoteFolder() {
     });
 }
 function createNoteFolder(name) {
+    if (chooseOrganisationForEdit(() => createNoteFolder(name)))
+        return;
     const trimmed = (name || '').trim();
     if (!trimmed) {
         toast('Type a folder name', 'x');
@@ -216,6 +218,8 @@ function sheetNoteAddChoice(folderId) {
     openSheetReact('Add', 'note.addChoice', { folderId });
 }
 function sheetNote(folderId) {
+    if (chooseOrganisationForEdit(() => sheetNote(folderId), folderId ? sel.noteFolder(folderId) : null))
+        return;
     const folder = folderId ? sel.noteFolder(folderId) : null;
     const n = {
         id: uid('note'),

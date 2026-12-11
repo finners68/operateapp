@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccountAuthForm } from '../../shell/AccountAuthForm.jsx';
+import { AuthInviteSheet } from './AuthInviteSheet.jsx';
 import { Icon } from '../../show/ui.jsx';
 import { call, getAccountTypes, getCursym, getStore, fmtMoney } from '../../api/operate.js';
 
@@ -415,9 +416,7 @@ export function SettingsPackingSheet({items}: Record<string, any>){
   );
 }
 
-export function AuthInviteSheet(){
-  return <><Field label="Email" id="inv-email" type="email" placeholder="crew@example.com" autoComplete="email"/><Field label="Role"><div className="seg" id="inv-role"><button data-v="crew" className="on" onClick={(e: any)=>call('segPick',e.currentTarget)}>Crew</button><button data-v="manager" onClick={(e: any)=>call('segPick',e.currentTarget)}>Manager</button></div></Field><div className="hint" style={{textAlign:'left',padding:'2px 2px 10px',lineHeight:1.5}}>Crew can update day-of details. Managers can edit everything.</div><button className="btn" id="inv-make" onClick={()=>call('doCreateInvite')}>Create invite link</button><div id="inv-out" style={{marginTop:12}}/><Spacer/></>;
-}
+export { AuthInviteSheet };
 
 export function AuthAccountSheet({mode,email,statusLabel,message,singleAccount=false,allowedEmail='',orgName='',orgId='',orgs=[]}: Record<string, any>) {
   if(mode==='unconfigured'||mode==='disabled') return <><div className="hint" style={{textAlign:'left',padding:'2px 2px 16px',lineHeight:1.5}}>{message|| (mode==='unconfigured'?'Cloud sync is not configured. Add your Supabase credentials to enable it.':'Cloud sync is not enabled yet. Your tour data stays on this device.')}</div><Spacer/></>;
@@ -456,29 +455,12 @@ export function AuthAccountSheet({mode,email,statusLabel,message,singleAccount=f
       <div style={{fontSize:16,fontWeight:400,marginTop:4}}>{email||'Not signed in'}</div>
       <div id="sync-status" style={{fontSize:13,color:'var(--text-2)',marginTop:4}}>{statusLabel||call('syncStatusLabel')}</div>
     </div>
-    {orgOptions.length ? (
-      <Field label="Organisation">
-        <select
-          id="acct-org"
-          className="input"
-          key={orgId || 'org'}
-          defaultValue={orgId || orgOptions[0]?.id || ''}
-          onChange={(e: any) => call('switchOrganisation', e.target.value)}
-        >
-          {orgOptions.map((o: any) => (
-            <option key={o.id} value={o.id}>{o.name}</option>
-          ))}
-        </select>
-      </Field>
-    ) : orgName ? (
-      <div className="hint" style={{textAlign:'left',padding:'2px 2px 10px'}}>Organisation · {orgName}</div>
-    ) : null}
+    <button type="button" className="btn secondary" onClick={() => call('sheetOrganisation')}>
+      <Icon name="globe" size={16} /> Organisation management
+    </button>
     <div className="hint" style={{textAlign:'left',padding:'8px 2px 14px',lineHeight:1.5}}>
-      {orgOptions.length > 1
-        ? 'Pick an organisation above to switch workspaces.'
-        : 'Your tour data syncs across signed-in devices for this organisation only.'}
+      People, invites, and joining live here. View in the sidebar chooses which organisations you see.
     </div>
-    {!singleAccount ? <button className="btn secondary" onClick={()=>call('sheetInviteCrew')}><Icon name="users" size={16}/> Invite crew</button> : null}
     <button className="btn secondary" style={{marginTop:10}} onClick={()=>call('refreshFromCloud')}><Icon name="refresh" size={16}/> Refresh now</button>
     <button className="btn secondary" style={{marginTop:10}} onClick={()=>call('exportData')}><Icon name="file" size={16}/> Export my data</button>
     <button className="btn danger" style={{marginTop:10}} onClick={()=>call('signOut')}><Icon name="x" size={16}/> Sign out</button>

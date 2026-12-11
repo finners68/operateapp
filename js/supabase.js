@@ -27,6 +27,7 @@ const V2_TABLES = {
 };
 const V2_RPC = {
     createOrg: 'create_organisation_v2',
+    createInvite: 'create_organisation_invite_v2',
     acceptInvite: 'accept_organisation_invite_v2'
 };
 function isSupabaseConfigured() {
@@ -36,7 +37,7 @@ function isSupabaseConfigured() {
         && !c.SUPABASE_ANON_KEY.includes('YOUR-ANON'));
 }
 function isAuthRequired() {
-    return isSupabaseConfigured() && OPERATE_CONFIG.REQUIRE_AUTH === true;
+    return isSupabaseConfigured();
 }
 function isSyncEnabled() {
     return isSupabaseConfigured() && OPERATE_CONFIG.SYNC_ENABLED === true;
@@ -85,10 +86,7 @@ function isSingleAccountMode() {
 }
 /* No-login dual-org mode: sync on, auth not required, JAKE/FIN hardcoded. */
 function isDevHardwireMode() {
-    return isSupabaseConfigured()
-        && isSyncEnabled()
-        && !isAuthRequired()
-        && getHardcodedOrgs().length > 0;
+    return false;
 }
 function isAllowedUser(user) {
     if (!user)

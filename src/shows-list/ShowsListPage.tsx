@@ -105,7 +105,7 @@ function showSetTimeLine(show: Record<string, any>){
 function showRowDetail(show: Record<string, any>){
   const place = [show.city, show.country].filter(Boolean).join(', ');
   const setLine = showSetTimeLine(show);
-  return [place, setLine].filter(Boolean).join(' · ');
+  return [show.organisationName, place, setLine].filter(Boolean).join(' · ');
 }
 
 function ShowListDate({ date, col }: { date: string; col: string }){
@@ -125,24 +125,27 @@ function ShowListDate({ date, col }: { date: string; col: string }){
   );
 }
 
+function showStatusAccent(status: string | undefined){
+  if(status === 'hold') return 'var(--orange)';
+  if(status === 'cancelled') return 'var(--red)';
+  return 'var(--green)';
+}
+
 function ShowRow({ show }: Record<string, any>){
   const CATS = getCats() || {};
   const col = CATS[show.color] || CATS.purple || '#6E35F7';
+  const stripe = showStatusAccent(show.status);
   const detail = showRowDetail(show);
-  const statusTag = show.status && show.status !== 'confirmed' ? (
-    <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
-  ) : null;
-
   return (
     <div className="row show-row">
       <ShowListDate date={show.date} col={col} />
       <div
         className="show-row-wash show-row-card"
-        style={{ ['--show-row-accent' as any]: col }}
+        style={{ ['--show-row-accent' as any]: stripe }}
         onClick={() => call('openView', 'event', show.id)}
       >
         <div className="body">
-          <b><ShowListTitle show={show} statusTag={statusTag} /></b>
+          <b><ShowListTitle show={show} /></b>
           <span>{detail}</span>
         </div>
         <button
@@ -167,7 +170,7 @@ function filteredShows(filter: any, search: any){
   const all = sel?.events ? sel.events() : [];
   const q = String(search || '').toLowerCase().trim();
   let list = all.slice();
-  if(filter === 'upcoming') list = all.filter((e: any) => !(showPassed && showPassed(e)) && e.status !== 'cancelled');
+  if(filter === 'upcoming') list = all.filter((e: any) => !(showPassed && showPassed(e)));
   else if(filter === 'past') list = all.filter((e: any) => showPassed && showPassed(e));
   else if(filter === 'confirmed' || filter === 'hold' || filter === 'cancelled') list = all.filter((e: any) => e.status === filter);
   if(filter === 'upcoming'){
@@ -265,21 +268,18 @@ function ShowsBody({ filter, search }: Record<string, any>){
 function TourShowRow({ show }: Record<string, any>){
   const CATS = getCats() || {};
   const col = CATS[show.color] || CATS.purple || '#6E35F7';
+  const stripe = showStatusAccent(show.status);
   const detail = showRowDetail(show);
-  const statusTag = show.status && show.status !== 'confirmed' ? (
-    <span className={`tag ${show.status}`} style={{ marginLeft: 6, verticalAlign: 'middle', fontSize: 10, padding: '2px 7px' }}>{show.status}</span>
-  ) : null;
-
   return (
     <div className="row show-row tour-show-row">
       <ShowListDate date={show.date} col={col} />
       <div
         className="show-row-wash show-row-card"
-        style={{ ['--show-row-accent' as any]: col }}
+        style={{ ['--show-row-accent' as any]: stripe }}
         onClick={() => call('openView', 'event', show.id)}
       >
         <div className="body">
-          <b><ShowListTitle show={show} statusTag={statusTag} /></b>
+          <b><ShowListTitle show={show} /></b>
           <span>{detail}</span>
         </div>
         <button
@@ -432,7 +432,7 @@ export default function ShowsListPage(){
   const isTours = mode === 'tours';
   const sel = getSel();
   const all = sel?.events ? sel.events() : [];
-  const upcomingN = all.filter((e: any) => !(showPassed && showPassed(e)) && e.status !== 'cancelled').length;
+  const upcomingN = all.filter((e: any) => !(showPassed && showPassed(e))).length;
   const tourN = (call('runs') || []).length;
   const modeKey = isTours ? 'tours' : 'shows';
   const { shown: shownMode, fadeClass } = useShowsModeCrossfade(modeKey);

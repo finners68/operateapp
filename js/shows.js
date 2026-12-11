@@ -51,7 +51,7 @@ function setShowsMode(m) {
 function goToursList() { showsMode = 'tours'; go('shows'); }
 function showsModeMeta() {
     const all = sel.events();
-    const upcomingN = all.filter(e => !showPassed(e) && e.status !== 'cancelled').length;
+    const upcomingN = all.filter(e => !showPassed(e)).length;
     const tourN = runs().length;
     const isTours = showsMode === 'tours';
     return {
@@ -67,7 +67,7 @@ function showsFilteredEvents() {
     const q = showSearch.toLowerCase().trim();
     let list = all.slice();
     if (showFilter === 'upcoming')
-        list = all.filter(e => !showPassed(e) && e.status !== 'cancelled');
+        list = all.filter(e => !showPassed(e));
     else if (showFilter === 'past')
         list = all.filter(showPassed);
     else if (showFilter === 'confirmed' || showFilter === 'hold' || showFilter === 'cancelled')
@@ -275,8 +275,16 @@ function groupShowsByMonth(list) {
     });
     return out;
 }
+function showStatusAccent(status) {
+    if (status === 'hold')
+        return 'var(--orange)';
+    if (status === 'cancelled')
+        return 'var(--red)';
+    return 'var(--green)';
+}
 function showListRow(e) {
     const col = CATS[e.color] || CATS.purple;
+    const stripe = showStatusAccent(e.status);
     const statusTag = e.status && e.status !== 'confirmed' ? `<span class="tag ${e.status}" style="margin-left:6px;vertical-align:middle;font-size:10px;padding:2px 7px">${e.status}</span>` : '';
     const place = [e.city, e.country].filter(Boolean).map(x => esc(x)).join(', ');
     const setLine = e.setTime ? (e.endTime ? esc(e.setTime) + ' – ' + esc(e.endTime) : esc(e.setTime)) : '';
@@ -285,7 +293,7 @@ function showListRow(e) {
     const dateIc = d
         ? `<div class="ic show-date-ic" style="background:${col}22;color:${col}" aria-label="${esc(fmtDate(e.date))}"><span class="show-date-day">${d.getDate()}</span><span class="show-date-mon">${MON[d.getMonth()]}</span></div>`
         : `<div class="ic show-date-ic" style="background:${col}22;color:${col}">—</div>`;
-    return `<div class="row show-row">${dateIc}<div class="show-row-wash show-row-card" style="--show-row-accent:${col}" onclick="openView('event','${e.id}')"><div class="body"><b>${showListTitleHtml(e, statusTag)}</b><span>${detail}</span></div><button type="button" class="header-btn show-row-edit" onclick="event.stopPropagation();eventMenu('${e.id}')" title="Edit show">${ICON.edit(16)}</button><div class="trail"><span style="font-size:12px;font-weight:400">${esc(relDay(e.date))}</span>${ICON.chevR(15)}</div></div></div>`;
+    return `<div class="row show-row">${dateIc}<div class="show-row-wash show-row-card" style="--show-row-accent:${stripe}" onclick="openView('event','${e.id}')"><div class="body"><b>${showListTitleHtml(e, statusTag)}</b><span>${detail}</span></div><button type="button" class="header-btn show-row-edit" onclick="event.stopPropagation();eventMenu('${e.id}')" title="Edit show">${ICON.edit(16)}</button><div class="trail"><span style="font-size:12px;font-weight:400">${esc(relDay(e.date))}</span>${ICON.chevR(15)}</div></div></div>`;
 }
 /* ============================================================
    HOME
@@ -1689,7 +1697,18 @@ function backStub() { setTimeout(back, 0); return '<div class="empty"><b>Gone</b
 /* ============================================================
    EVENT — create / edit
    ============================================================ */
-function sheetEvent(eid) {
+async function sheetEvent(eid) {
+    if (!eid && chooseOrganisationForEdit(() => sheetEvent()))
+        return;
+    if (eid && store?.multiOrgView) {
+        try {
+            await prepareShowEditWorkspace(eid);
+        }
+        catch (e) {
+            toast(e.message || 'Could not open this organisation.', 'x');
+            return;
+        }
+    }
     const e = eid ? sel.event(eid) : null;
     const today = new Date();
     const defDate = e ? e.date : `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
@@ -1795,6 +1814,10 @@ function applyEventSheetTextColor(cat) {
         title.style.color = '';
 }
 function saveEvent(eid) {
+    if (store?.multiOrgView) {
+        toast('Choose one organisation before saving this show.', 'x');
+        return;
+    }
     const eventName = val('ev-event-name');
     const venue = val('ev-venue');
     if (!eventName && !venue) {

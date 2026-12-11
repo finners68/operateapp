@@ -1,5 +1,6 @@
 /* Email and password authentication for Supabase sync. */
 let authUser = null;
+let authProfile = null;
 Object.defineProperty(window, 'authUser', {
   get(){ return authUser; },
   set(v){ authUser = v; },
@@ -9,6 +10,26 @@ let authBootDone = false;
 
 function authRequired(){
   return isAuthRequired() && !authUser;
+}
+
+function accountSetupPreview(){
+  return new URLSearchParams(location.search).get('setup') === '1';
+}
+
+function showAccountSetupPreview(){
+  if(!accountSetupPreview() || !authUser) return;
+  if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.chromeShowAuth === 'function'){
+    OperateReact.chromeShowAuth({ mode: 'setup', msg: '', msgKind: '' });
+    return;
+  }
+  showAuthSheet();
+}
+
+function closeAccountSetupPreview(){
+  const url = new URL(location.href);
+  url.searchParams.delete('setup');
+  history.replaceState({}, '', url.pathname + url.search + url.hash);
+  hideAuthSheet();
 }
 
 function showAuthSheet(){
@@ -80,10 +101,42 @@ async function rejectWrongUser(user){
   return true;
 }
 
+const PENDING_INVITE_KEY = 'operate_pending_invite';
+
+function stashInviteFromUrl(){
+  const p = new URLSearchParams(location.search);
+  const ref = p.get('invite') || p.get('code');
+  if(!ref) return;
+  try{ sessionStorage.setItem(PENDING_INVITE_KEY, ref.trim()); }catch(_){}
+  p.delete('invite');
+  p.delete('code');
+  const q = p.toString();
+  history.replaceState({}, '', location.pathname + (q ? '?' + q : '') + location.hash);
+}
+
+function peekPendingInviteRef(){
+  try{
+    const v = sessionStorage.getItem(PENDING_INVITE_KEY);
+    return v ? v.trim() : '';
+  }catch(_){ return ''; }
+}
+
+function clearPendingInviteRef(){
+  try{ sessionStorage.removeItem(PENDING_INVITE_KEY); }catch(_){}
+}
+
+function inviteAppUrl(param, value){
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set(param, value);
+  return url.toString();
+}
+
 function authRedirectUrl(recovery = false){
   const url = new URL(location.pathname, location.origin);
-  const invite = new URLSearchParams(location.search).get('invite');
+  const invite = new URLSearchParams(location.search).get('invite') || peekPendingInviteRef();
+  const code = new URLSearchParams(location.search).get('code');
   if(invite && !recovery) url.searchParams.set('invite', invite);
+  if(code && !recovery) url.searchParams.set('code', code);
   if(recovery) url.searchParams.set('recover', '1');
   return url.toString();
 }
@@ -120,6 +173,32 @@ async function submitAccountAuth(mode, email, password, remember){
   return '';
 }
 
+function readSavedDashboardOrgIds(){
+  try{
+    const parsed = JSON.parse(localStorage.getItem('operate_dashboard_orgs') || 'null');
+    return Array.isArray(parsed) ? parsed.map(id => String(id || '').trim()).filter(Boolean) : [];
+  }catch(e){
+    return [];
+  }
+}
+
+/* One cloud load for the organisations the user last chose to view. */
+async function bootCloudWorkspace(){
+  await ensureOrgForUser();
+  const orgs = await listOrganisationsForUser();
+  const names = {};
+  orgs.forEach(o => { names[o.id] = o.name; });
+  const saved = readSavedDashboardOrgIds().filter(id => names[id]);
+  if(saved.length > 1){
+    await loadMergedOrganisations(saved, names);
+    return;
+  }
+  await bootstrapRemoteData();
+  if(typeof startRealtime === 'function') startRealtime(currentOrgId);
+  if(typeof syncSetStatus === 'function') syncSetStatus('synced');
+  if(typeof syncMarkLastSync === 'function') syncMarkLastSync();
+}
+
 async function devHardwireBoot(){
   hideAuthSheet();
   authUser = null;
@@ -127,10 +206,7 @@ async function devHardwireBoot(){
     await ensureDevHardwireAnonSession();
   }
   try{
-    await bootstrapRemoteData();
-    startRealtime(currentOrgId);
-    syncSetStatus('synced');
-    syncMarkLastSync();
+    await bootCloudWorkspace();
     if(!store){
       const saved = db.read();
       if(saved && saved.events){ store = saved; if(store.tab == null) store.tab = 'home'; migrate(); }
@@ -145,23 +221,34 @@ async function devHardwireBoot(){
 }
 
 async function completeAccountSetup(input){
+  if(input.pin && (!/^\d{4}$/.test(input.pin) || input.pin !== input.pinConfirm)) throw new Error('Enter and confirm the same 4-digit PIN.');
   const sb = getSupabase();
   const action = input.action;
+  const airportRaw = String(input.airport || '').trim().toUpperCase();
   const { data, error } = await sb.rpc('complete_account_setup', {
     p_name: String(input.name || '').trim(),
+    p_artist_name: String(input.artistName || '').trim(),
     p_action: action,
     p_organisation_name: String(input.organisation || '').trim(),
     p_account_type: input.accountType || 'dj',
-    p_airport: String(input.airport || '').toUpperCase(),
+    p_airport: airportRaw || null,
     p_currency: String(input.currency || '').toUpperCase(),
-    p_invite_token: action === 'join' ? String(input.code || '').trim() : null
+    p_invite_ref: action === 'join' ? String(input.code || '').trim() : null
   });
   if(error) throw new Error(error.message || 'Could not complete setup.');
+  if(action === 'join') clearPendingInviteRef();
   setStoredOrgId(data);
-  await onSignedIn(authUser);
+  await onSignedIn(authUser, { setupPin:input.pin || '' });
+  if(accountSetupPreview() && authUser){
+    OperateReact?.chromeShowAuth?.({
+      mode: 'setup',
+      msg: 'Saved for this login. If it already has an organisation, that one is kept. You can try the form again.',
+      msgKind: 'ok',
+    });
+  }
 }
 
-async function onSignedIn(user, opts?: { sessionRestored?: boolean }){
+async function onSignedIn(user, opts?: { sessionRestored?: boolean; setupPin?: string }){
   const sessionRestored = opts?.sessionRestored === true;
   if(await rejectWrongUser(user)){
     bootApp();
@@ -171,23 +258,39 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean }){
   authUser = user;
   if(typeof OperateReact?.chromeSetAuthLoading === 'function') OperateReact.chromeSetAuthLoading(true);
   try{
+    const profile = await getSupabase().from('profiles').select('display_name,account_type,setup_completed_at').eq('id',user.id).maybeSingle();
+    if(profile.error) throw profile.error;
+    authProfile = profile.data;
+    if(!authProfile?.setup_completed_at){
+      bootApp();
+      OperateReact?.chromeShowAuth?.({ mode:'setup', msg:'' });
+      return;
+    }
     // Accept an invite link (?invite=token) before loading data so the joined
     // org is picked up. Never let this break sign-in.
     try{
-      const inviteToken = new URLSearchParams(location.search).get('invite');
-      if(inviteToken){ await acceptInvite(inviteToken); history.replaceState({}, '', location.pathname); }
+      const inviteRef = peekPendingInviteRef();
+      if(inviteRef){
+        await ensureWorkspaceSaved();
+        const joined = await acceptInvite(inviteRef);
+        if(joined) setStoredOrgId(joined);
+      }
     }catch(e){}
     const membership = await getSupabase().from('organisation_members').select('organisation_id')
       .eq('user_id', user.id).limit(1);
     if(membership.error) throw membership.error;
     if(!membership.data?.length){
+      bootApp();
       OperateReact?.chromeShowAuth?.({ mode: 'setup', msg: '' });
       return;
     }
-    await bootstrapRemoteData();
-    startRealtime(currentOrgId);
-    syncSetStatus('synced');
-    syncMarkLastSync();
+    await bootCloudWorkspace();
+    if(opts?.setupPin){
+      store.settings.security = { ...(store.settings.security || {}), enabled:true, pin:await securePinHash(opts.setupPin), scope:'app' };
+      session.appUnlocked = true;
+      session.financeUnlocked = true;
+      persist('user_preferences');
+    }
     if(!store){
       const saved = db.read();
       if(saved && saved.events){ store = saved; if(store.tab == null) store.tab = 'home'; migrate(); }
@@ -195,9 +298,10 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean }){
     }
     bootApp();
     hideAuthSheet();
+    if(!sessionRestored && !accountSetupPreview()) OperateReact?.nav?.goTab?.('home', { replace:true });
     if(!sessionRestored){
       const welcome = () => {
-        const name = String(store?.settings?.artistName || '').trim();
+        const name = String(authProfile?.display_name || store?.settings?.artistName || '').trim();
         const label = name && name !== 'You' ? ', ' + name : '';
         toast('Welcome back' + label + '!', 'check');
       };
@@ -206,6 +310,7 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean }){
     }else if(appLockActive()){
       requireUnlock('app', () => render());
     }
+    showAccountSetupPreview();
   }catch(e){
     console.error('bootstrap', e);
     if(e.message === 'not_linked_to_dev_org') toast('Not linked to dev org — run seed SQL','x');
@@ -227,52 +332,257 @@ function bootApp(){
 async function acceptInvite(token){
   const sb = getSupabase();
   if(!sb || !token) return null;
-  const { data, error } = await sb.rpc(V2_RPC.acceptInvite, { p_invite_token: token });
+  const { data, error } = await sb.rpc(V2_RPC.acceptInvite, { p_invite_ref: token });
   if(error){
     const msg = error.message || '';
     toast(msg.includes('different email') ? 'That invite is for a different email' : 'Invite invalid or already used', 'x');
     return null;
   }
-  setStoredOrgId(data);
-  if(typeof noteOrgChoicePersisted === 'function') noteOrgChoicePersisted(data);
-  toast('Joined the tour', 'check');
+  clearPendingInviteRef();
+  toast('Joined the organisation', 'check');
   return data;
 }
-async function createInvite(email, role){
+async function createOrganisationInvite(email, role, orgIdIn?){
   const sb = getSupabase();
-  if(!sb || !currentOrgId){ toast('Sign in first', 'x'); return null; }
-  const { data, error } = await sb.from(V2_TABLES.invites)
-    .insert({
-      organisation_id: currentOrgId,
-      email_address: (email||'').trim().toLowerCase(),
-      invited_role: role === 'manager' ? 'manager' : 'crew',
-      created_by_user_id: authUser?.id
-    })
-    .select('invite_token').single();
-  if(error){ toast('Could not create invite (owner/manager only)', 'x'); return null; }
-  return location.origin + location.pathname + '?invite=' + data.invite_token;
+  const orgId = String(orgIdIn || manageOrgId || currentOrgId || '').trim();
+  if(!sb || !orgId) throw new Error('Sign in and choose an organisation first.');
+  const { data, error } = await sb.rpc(V2_RPC.createInvite, {
+    p_organisation_id: orgId,
+    p_email: String(email || '').trim().toLowerCase(),
+    p_role: 'crew'
+  });
+  if(error){
+    const msg = error.message || '';
+    if(/create_organisation_invite_v2/i.test(msg) && /could not find|does not exist/i.test(msg)){
+      throw new Error('Invites are not set up on this database yet. Run supabase/migrations/033_organisation_invite_codes.sql in the Supabase SQL editor, then try again.');
+    }
+    throw new Error(msg || 'Could not create invite (owner or admin only).');
+  }
+  const token = data.invite_token;
+  const code = data.invite_code;
+  return {
+    invite_token: token,
+    organisationId: orgId,
+    invite_code: code,
+    email_address: data.email_address,
+    invited_role: data.invited_role,
+    expires_at: data.expires_at,
+    link: inviteAppUrl('invite', token),
+    codeLink: inviteAppUrl('code', code)
+  };
 }
-function sheetInviteCrew(){
-  openSheetReact('Invite crew', 'auth.invite', {});
+function inviteEmailDraft(payload){
+  const to = String(payload && payload.to || '').trim();
+  const code = String(payload && payload.inviteCode || '').trim().toUpperCase();
+  const link = String(payload && payload.inviteLink || '').trim();
+  const org = String(payload && payload.organisationName || 'your organisation').trim() || 'your organisation';
+  const subject = `You're invited to ${org} on Operate`;
+  const lines = [
+    `You've been invited to join ${org} on Operate.`,
+    '',
+    `Sign in with ${to}.`,
+    `Invite code: ${code}`
+  ];
+  if(link && !/localhost|127\.0\.0\.1/i.test(link)){
+    lines.push('', `Or open this link: ${link}`);
+  }
+  lines.push('', 'This invite expires in 7 days.');
+  const text = lines.join('\n');
+  return {
+    to,
+    code,
+    mailto: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`
+  };
+}
+
+function openMailto(url){
+  const a = document.createElement('a');
+  a.href = url;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function sendOrganisationInviteEmail(payload){
+  if(!payload?.inviteToken || !payload?.organisationId) throw new Error('Create the invite first.');
+  const token = await getAccessToken();
+  if(!token) throw new Error('Sign in to send an invitation.');
+  const base = String(OPERATE_CONFIG.SUPABASE_URL).replace(/\/$/, '');
+  const res = await fetch(`${base}/functions/v1/send-invite`, {
+    method:'POST', headers:{ Authorization:`Bearer ${token}`, apikey:OPERATE_CONFIG.SUPABASE_ANON_KEY, 'Content-Type':'application/json' },
+    body:JSON.stringify({ inviteToken:payload.inviteToken, organisationId:payload.organisationId })
+  });
+  const result = await res.json().catch(() => ({}));
+  if(!res.ok || result.sent !== true){
+    if(result.error === 'email_not_configured') throw new Error('Automatic email is not configured yet. Copy the invite or draft it in your email app.');
+    throw new Error(result.error === 'rate_limited' ? 'Too many invitations today. Try again tomorrow.' : 'The invite email was not sent. Please retry.');
+  }
+  return 'Invite email sent.';
+}
+function draftOrganisationInviteEmail(payload){ openMailto(inviteEmailDraft(payload).mailto); }
+function orgRoleLabel(role){
+  if(role === 'owner') return 'Owner';
+  if(role === 'manager' || role === 'admin') return 'Admin';
+  return 'Member';
+}
+
+function activeOrganisationId(){
+  const id = (store && store.organisationId) || currentOrgId || '';
+  return String(id || '').trim();
+}
+
+let manageOrgId = '';
+let manageOrgName = '';
+
+function rememberManageOrg(orgId, orgName){
+  manageOrgId = String(orgId || '').trim();
+  manageOrgName = String(orgName || '').trim();
+}
+
+async function listOrganisationPeople(orgIdIn?){
+  const sb = getSupabase();
+  const orgId = String(orgIdIn || manageOrgId || activeOrganisationId() || '').trim();
+  if(!sb || !orgId) return { people: [], organisationName: '' };
+  let orgName = manageOrgName;
+  if(!orgName || manageOrgId !== orgId){
+    const orgs = await listOrganisationsForUser();
+    const match = orgs.find(o => o.id === orgId);
+    orgName = (match && match.name) || orgName || '';
+  }
+  const membersRes = await sb.from('organisation_members')
+    .select('organisation_id, user_id, member_role, joined_at')
+    .eq('organisation_id', orgId);
+  if(membersRes.error) throw new Error(membersRes.error.message || 'Could not load people.');
+  const members = (membersRes.data || []).filter(m => String(m.organisation_id) === orgId);
+  const ids = members.map(m => m.user_id).filter(Boolean);
+  let profiles = [];
+  if(ids.length){
+    const profileRes = await sb.from('profiles').select('id, display_name, email_address').in('id', ids);
+    if(!profileRes.error) profiles = profileRes.data || [];
+  }
+  const byId = {};
+  profiles.forEach(p => { if(ids.includes(p.id)) byId[p.id] = p; });
+  const people = members.map(m => {
+    const profile = byId[m.user_id] || {};
+    return {
+      kind: 'member',
+      id: m.user_id,
+      name: profile.display_name || profile.email_address || 'Joined teammate',
+      email: profile.email_address || '',
+      role: orgRoleLabel(m.member_role),
+      status: 'Joined'
+    };
+  });
+
+  let inviteRes = await sb.from('organisation_invites')
+    .select('id, organisation_id, email_address, invited_role, invite_token, invite_code, expires_at, accepted_at, revoked_at')
+    .eq('organisation_id', orgId)
+    .order('created_at', { ascending: false });
+  if(inviteRes.error && /invite_code/i.test(inviteRes.error.message || '')){
+    inviteRes = await sb.from('organisation_invites')
+      .select('id, organisation_id, email_address, invited_role, invite_token, expires_at, accepted_at, revoked_at')
+      .eq('organisation_id', orgId)
+      .order('created_at', { ascending: false });
+  }
+  const now = Date.now();
+  const invites = (inviteRes.error ? [] : (inviteRes.data || []))
+    .filter(row => String(row.organisation_id) === orgId && !row.accepted_at && !row.revoked_at)
+    .filter(row => !row.expires_at || new Date(row.expires_at).getTime() >= now)
+    .map(row => ({
+      kind: 'invite',
+      id: row.id,
+      name: row.email_address,
+      email: row.email_address,
+      role: orgRoleLabel(row.invited_role),
+      status: 'Invited',
+      code: row.invite_code || '',
+      link: row.invite_token ? inviteAppUrl('invite', row.invite_token) : ''
+    }));
+  const rank = { Joined: 0, Invited: 1 };
+  const me = members.find(m => m.user_id === authUser?.id);
+  return {
+    organisationName: orgName,
+    canManage: !!(me && (me.member_role === 'owner' || me.member_role === 'manager')),
+    isOwner: me?.member_role === 'owner',
+    currentUserId: authUser?.id || '',
+    people: people.concat(invites).sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9))
+  };
+}
+
+function normalizeInviteRef(raw){
+  const s = String(raw || '').trim();
+  if(!s) return '';
+  try{
+    const u = new URL(s);
+    return (u.searchParams.get('invite') || u.searchParams.get('code') || s).trim();
+  }catch(_){
+    return s;
+  }
+}
+
+function sheetOrganisation(){
+  openSheetReact('Organisation management', 'auth.organisation', {});
+}
+
+function sheetOrgView(){
+  openSheetReact('Organisations to view', 'auth.orgView', {});
+}
+
+function sheetOrganisationPeople(orgId?, orgName?){
+  const id = String(orgId || manageOrgId || '').trim();
+  const name = String(orgName || (id && id === manageOrgId ? manageOrgName : '') || '').trim();
+  if(id) rememberManageOrg(id, name);
+  openSheetReact(name || 'People', 'auth.people', { orgId: id, orgName: name });
+}
+
+function sheetInviteCrew(orgId?, orgName?){
+  const id = String(orgId || manageOrgId || '').trim();
+  const name = String(orgName || (id && id === manageOrgId ? manageOrgName : '') || '').trim();
+  if(id) rememberManageOrg(id, name);
+  openSheetReact(name ? 'Invite to ' + name : 'Invite teammate', 'auth.invite', { orgId: id, orgName: name });
+}
+
+async function revokeOrganisationInvite(inviteId){
+  const sb = getSupabase();
+  if(!sb) throw new Error('Supabase is not configured.');
+  const { error } = await sb.rpc('revoke_organisation_invite_v2', { p_invite_id: inviteId });
+  if(error) throw new Error(error.message || 'Could not cancel that invite.');
+  toast('Invite cancelled', 'check');
+  sheetOrganisationPeople();
+}
+
+async function removeOrganisationMember(userId, orgIdIn?){
+  const sb = getSupabase();
+  const orgId = String(orgIdIn || manageOrgId || activeOrganisationId() || '').trim();
+  if(!sb || !orgId) throw new Error('Choose an organisation first.');
+  const { error } = await sb.rpc('remove_organisation_member_v2', {
+    p_organisation_id: orgId,
+    p_user_id: userId
+  });
+  if(error) throw new Error(error.message || 'Could not remove that person.');
+  toast('Removed from the organisation', 'check');
+  sheetOrganisationPeople();
+}
+async function setOrganisationMemberRole(userId, role, orgIdIn?){
+  const orgId = String(orgIdIn || manageOrgId || currentOrgId || '');
+  const { error } = await getSupabase().rpc('set_organisation_member_role', {
+    p_organisation_id:orgId,p_user_id:userId,p_role:role
+  });
+  if(error) throw new Error(error.message || 'Could not update this role.');
+  sheetOrganisationPeople(orgId);
 }
 function confirmDeleteCloudData(){
   confirmSheet('Delete all cloud data?', 'Organisation deletion is not yet available in the V2 schema. Sign out to stop syncing, or contact support to remove cloud data.', 'OK', ()=>{}, false);
 }
 async function doCreateInvite(){
-  const email = val('inv-email');
-  if(!email){ toast('Enter an email', 'x'); return; }
-  const role = getSeg('inv-role') || 'crew';
-  const link = await createInvite(email, role);
-  if(!link) return;
-  const out = document.getElementById('inv-out');
-  if(out) out.innerHTML = `<div class="hint" style="text-align:left;padding:0 2px 8px">Send this link to ${esc(email)} — they sign in with this email to join:</div>
-    <div class="card" style="word-break:break-all;font-size:12.5px;color:var(--text-2);padding:12px">${esc(link)}</div>
-    <button class="btn secondary" style="margin-top:10px" onclick="copyText('${jsAttr(link)}');toast('Link copied','check')">${ICON.copy(16)} Copy link</button>`;
+  sheetInviteCrew();
 }
 
 function clearSignedInView(){
   const wasSignedIn = !!authUser;
   authUser = null;
+  authProfile = null;
   syncTeardown();
   signedUrlCache.clear();
   try{ localStorage.removeItem(ORG_KEY); }catch(e){}
@@ -303,6 +613,8 @@ async function authBoot(){
   if(authBootDone) return;
   authBootDone = true;
 
+  stashInviteFromUrl();
+
   const sb = getSupabase();
   if(sb && /^#(?:access_token=|error=)/.test(location.hash)) await sb.auth.getSession();
 
@@ -310,8 +622,18 @@ async function authBoot(){
     bootApp();
     return;
   }
+  const savedOrgView = readSavedDashboardOrgIds();
+  let cachedMatchesOrgView = false;
+  try{
+    const cached = typeof db !== 'undefined' && db.read ? db.read() : null;
+    const cachedIds = (cached && cached.viewOrgIds || []).map(id => String(id));
+    cachedMatchesOrgView = !!(cached && cached.multiOrgView && savedOrgView.length > 1
+      && cachedIds.length === savedOrgView.length
+      && savedOrgView.every(id => cachedIds.includes(id)));
+  }catch(e){}
+  const holdUntilOrgView = savedOrgView.length > 1 && !cachedMatchesOrgView;
   if(isDevHardwireMode()){
-    bootApp();
+    if(!holdUntilOrgView) bootApp();
     await devHardwireBoot();
     return;
   }
@@ -339,7 +661,10 @@ async function authBoot(){
         if(recoveryMode()){ showAuthSheet(); return; }
         const user = currentSession?.user;
         if(user) await tryOpenSignedIn(user, true);
-        else if(isAuthRequired()) showAuthSheet();
+        else {
+          if(holdUntilOrgView) bootApp();
+          if(isAuthRequired()) showAuthSheet();
+        }
         return;
       }
       if(event !== 'SIGNED_IN' && event !== 'PASSWORD_RECOVERY') return;
@@ -348,14 +673,17 @@ async function authBoot(){
     }, 0);
   });
 
-  bootApp();
+  if(!holdUntilOrgView) bootApp();
 
   const { data: { session } } = await sb.auth.getSession();
   if(!authGateResolved){
     authGateResolved = true;
     if(recoveryMode()) showAuthSheet();
     else if(session?.user) await tryOpenSignedIn(session.user, true);
-    else if(isAuthRequired()) showAuthSheet();
+    else {
+      if(holdUntilOrgView) bootApp();
+      if(isAuthRequired()) showAuthSheet();
+    }
   }
 }
 
@@ -368,19 +696,103 @@ async function listOrganisationsForUser(){
   const user = authUser || (typeof getAuthUser === 'function' ? await getAuthUser() : null);
   if(!sb || !user) return [];
   const { data, error } = await sb.from(V2_TABLES.members)
-    .select('organisation_id, organisations(organisation_name)')
+    .select('organisation_id, member_role, organisations(organisation_name)')
     .eq('user_id', user.id);
   if(error || !data) return [];
   return data.map(row => ({
     id: row.organisation_id,
-    name: (row.organisations && row.organisations.organisation_name) || 'Organisation'
+    name: (row.organisations && row.organisations.organisation_name) || 'Organisation',
+    role: orgRoleLabel(row.member_role)
   })).filter(o => o.id).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function switchOrganisation(orgId){
+let quietOrgLoad = false;
+function orgLoadShouldStayQuiet(){ return quietOrgLoad; }
+
+let pendingOrganisationAction = null;
+function chooseOrganisationForEdit(action, entity?){
+  if(!store?.multiOrgView) return false;
+  pendingOrganisationAction = action;
+  const names = store._orgNames || {};
+  openSheetReact('Choose an organisation', 'auth.chooseOrg', {
+    organisations: (store.viewOrgIds || []).filter(id => !entity?.organisationId || entity.organisationId === id)
+      .map(id => ({ id, name: names[id] || 'Organisation' }))
+  });
+  return true;
+}
+async function selectOrganisationForEdit(id){
+  if(!pendingOrganisationAction || !store?.viewOrgIds?.includes(id)) throw new Error('Choose an available organisation.');
+  const action = pendingOrganisationAction;
+  const name = store._orgNames?.[id] || '';
+  await loadOrganisationWorkspace(id, name);
+  store.viewOrgIds = [id];
+  dashboardViewRestore = null;
+  pendingOrganisationAction = null;
+  closeSheet(true);
+  await action();
+}
+
+async function prepareEntityWorkspace(type, id){
+  if(!store?.multiOrgView || !id) return;
+  if(type === 'event') return prepareShowEditWorkspace(id);
+  const collection = { trip: 'trips', idea: 'ideas', note: 'notes', noteFolder: 'noteFolders', invoice: 'invoices' }[type];
+  const row = collection && (store[collection] || []).find(item => item.id === id);
+  if(!row?.organisationId) return;
+  const names = store._orgNames || {};
+  await loadOrganisationWorkspace(row.organisationId, row.organisationName || names[row.organisationId]);
+  store.viewOrgIds = [row.organisationId];
+}
+
+async function loadOrganisationWorkspace(nextId, name, opts?){
+  await ensureWorkspaceSaved();
+  const previousStore = store;
+  const previousOrgId = currentOrgId;
+  if(typeof syncTeardown === 'function') syncTeardown();
+  if(typeof clearDirty === 'function') clearDirty();
+  if(typeof syncDirty !== 'undefined') syncDirty = false;
+  if(store) store._forceFullSync = false;
+  setStoredOrgId(nextId);
+  if(typeof noteOrgChoicePersisted === 'function') noteOrgChoicePersisted(nextId);
+  try{ await loadFromSupabase(nextId); }
+  catch(e){
+    store = previousStore;
+    setStoredOrgId(previousOrgId);
+    if(previousStore?.multiOrgView) startRealtimeMulti(previousStore.viewOrgIds);
+    else if(previousOrgId) startRealtime(previousOrgId);
+    throw e;
+  }
+  if(store){
+    store.multiOrgView = false;
+    if(name) store.organisationName = name;
+  }
+  if(typeof clearDirty === 'function') clearDirty();
+  if(typeof syncDirty !== 'undefined') syncDirty = false;
+  if(typeof startRealtime === 'function') startRealtime(nextId);
+  if(typeof syncSetStatus === 'function') syncSetStatus('synced');
+  if(typeof syncMarkLastSync === 'function') syncMarkLastSync();
+  if(opts && opts.quiet) return;
+  if(typeof renderView === 'function') renderView();
+  if(typeof notifyStore === 'function') notifyStore();
+}
+
+async function joinOrganisationWithCode(raw){
+  await ensureWorkspaceSaved();
+  const ref = normalizeInviteRef(raw);
+  if(!ref) throw new Error('Enter an invite code or link.');
+  const orgId = await acceptInvite(ref);
+  if(!orgId) return false;
+  const orgs = await listOrganisationsForUser();
+  const match = orgs.find(o => o.id === orgId);
+  await loadOrganisationWorkspace(orgId, match && match.name);
+  sheetOrganisation();
+  return true;
+}
+
+async function switchOrganisation(orgId, opts){
   const nextId = String(orgId || '').trim();
   if(!nextId) return;
-  if(nextId === String(currentOrgId || '')) return;
+  if(nextId === String(currentOrgId || '') && !(store && store.multiOrgView)) return;
+  const quiet = !!(opts && opts.quiet);
 
   const orgs = await listOrganisationsForUser();
   const match = orgs.find(o => o.id === nextId);
@@ -390,37 +802,270 @@ async function switchOrganisation(orgId){
   }
 
   try{
-    if(typeof flushDirtyNow === 'function' && typeof syncActive === 'function' && syncActive()){
-      await flushDirtyNow();
+    if(!quiet) toast('Switching to ' + match.name + '…');
+    await loadOrganisationWorkspace(nextId, match.name);
+    if(!quiet){
+      if(typeof isDevHardwireMode === 'function' && isDevHardwireMode()) sheetAccount();
+      else sheetOrganisation();
     }
-  }catch(e){
-    console.warn('flush before org switch', e);
-  }
-
-  if(typeof syncTeardown === 'function') syncTeardown();
-  /* Drop any leftover dirty from the previous org before loading the next. */
-  if(typeof clearDirty === 'function') clearDirty();
-  if(typeof syncDirty !== 'undefined') syncDirty = false;
-  if(store) store._forceFullSync = false;
-  setStoredOrgId(nextId);
-  if(typeof noteOrgChoicePersisted === 'function') noteOrgChoicePersisted(nextId);
-
-  try{
-    toast('Switching to ' + match.name + '…');
-    await loadFromSupabase(nextId);
-    if(store) store.organisationName = match.name;
-    if(typeof clearDirty === 'function') clearDirty();
-    if(typeof syncDirty !== 'undefined') syncDirty = false;
-    if(typeof startRealtime === 'function') startRealtime(nextId);
-    if(typeof syncSetStatus === 'function') syncSetStatus('synced');
-    if(typeof syncMarkLastSync === 'function') syncMarkLastSync();
-    if(typeof renderView === 'function') renderView();
-    sheetAccount();
     toast('Showing ' + match.name, 'check');
   }catch(e){
     console.error('switchOrganisation', e);
     toast('Could not switch organisation', 'x');
   }
+}
+
+function dashboardToday(){
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + m + '-' + day;
+}
+
+async function listUpcomingShowsForOrganisations(orgIds){
+  const sb = getSupabase();
+  const orgs = await listOrganisationsForUser();
+  const allowed = {};
+  orgs.forEach(o => { allowed[o.id] = o.name; });
+  const ids = (Array.isArray(orgIds) ? orgIds : []).map(id => String(id || '').trim()).filter(id => allowed[id]);
+  if(!sb || !ids.length) return [];
+  const { data, error } = await sb.from(V2_TABLES.shows)
+    .select('id, organisation_id, event_name, venue_name, show_date, show_status')
+    .in('organisation_id', ids)
+    .is('deleted_at', null)
+    .gte('show_date', dashboardToday())
+    .neq('show_status', 'cancelled')
+    .order('show_date', { ascending: true })
+    .limit(24);
+  if(error) throw new Error(error.message || 'Could not load those shows.');
+  return (data || []).map(row => ({
+    id: row.id,
+    organisationId: row.organisation_id,
+    organisationName: allowed[row.organisation_id] || '',
+    eventName: row.event_name || row.venue_name || 'Show',
+    venue: row.event_name ? (row.venue_name || '') : '',
+    date: row.show_date
+  }));
+}
+
+/* Survives store replacement when a show opens one organisation for editing. */
+let dashboardViewRestore = null;
+let showEditGeneration = 0;
+
+function snapshotMergedLists(){
+  if(!store) return null;
+  return {
+    viewOrgIds: (store.viewOrgIds || []).slice(),
+    names: Object.assign({}, store._orgNames || {}),
+    organisationId: store.organisationId,
+    settings: store.settings,
+    events: (store.events || []).slice(),
+    trips: (store.trips || []).slice(),
+    ideas: (store.ideas || []).slice(),
+    notes: (store.notes || []).slice(),
+    noteFolders: (store.noteFolders || []).slice(),
+    contacts: (store.contacts || []).slice(),
+    invoices: (store.invoices || []).slice(),
+    itineraries: (store.itineraries || []).slice(),
+    artists: (store.artists || []).slice()
+  };
+}
+
+function paintMergedSnapshot(snap){
+  if(!store || !snap) return;
+  if(typeof hasPendingDirtySync === 'function' && hasPendingDirtySync()) return false;
+  const ids = snap.viewOrgIds || [];
+  store.multiOrgView = true;
+  store.viewOrgIds = ids.slice();
+  store._orgNames = Object.assign({}, snap.names || {});
+  store.organisationId = snap.organisationId;
+  store.organisationName = ids.length + ' organisations';
+  store.settings = snap.settings || store.settings;
+  store.events = snap.events || [];
+  store.trips = snap.trips || [];
+  store.ideas = snap.ideas || [];
+  store.notes = snap.notes || [];
+  store.noteFolders = snap.noteFolders || [];
+  store.contacts = snap.contacts || [];
+  store.invoices = snap.invoices || [];
+  store.itineraries = snap.itineraries || [];
+  store.artists = snap.artists || [];
+  store.v2 = null;
+  store._forceFullSync = false;
+  store._seq = (store._seq || 0) + 1;
+  if(typeof clearDirty === 'function') clearDirty();
+  if(typeof syncDirty !== 'undefined') syncDirty = false;
+  if(typeof startRealtimeMulti === 'function') startRealtimeMulti(ids.slice());
+  if(typeof notifyStore === 'function') notifyStore();
+}
+
+function stitchShowIntoSnapshot(snap, showId){
+  if(!snap || !showId || !store) return;
+  const live = (store.events || []).find(e => e && e.id === showId);
+  if(!live) return;
+  const idx = (snap.events || []).findIndex(e => e && e.id === showId);
+  if(idx < 0) return;
+  const prev = snap.events[idx];
+  snap.events = snap.events.slice();
+  snap.events[idx] = Object.assign({}, live, {
+    organisationId: prev.organisationId,
+    organisationName: prev.organisationName
+  });
+}
+
+let dashboardOrgQueued = null;
+let dashboardOrgPump = null;
+
+async function applyDashboardOrganisations(ids){
+  dashboardOrgQueued = Array.isArray(ids) ? ids.slice() : ids;
+  if(!dashboardOrgPump) dashboardOrgPump = pumpDashboardOrganisations();
+  const run = dashboardOrgPump;
+  await run;
+  if(dashboardOrgQueued) return applyDashboardOrganisations(dashboardOrgQueued);
+}
+
+async function pumpDashboardOrganisations(){
+  try{
+    while(dashboardOrgQueued){
+      const batch = dashboardOrgQueued;
+      dashboardOrgQueued = null;
+      await runDashboardOrganisations(batch);
+    }
+  }finally{
+    dashboardOrgPump = null;
+  }
+}
+
+async function runDashboardOrganisations(ids){
+  await ensureWorkspaceSaved();
+  dashboardViewRestore = null;
+  showEditGeneration++;
+  if(store && store._dashboardViewRestore) delete store._dashboardViewRestore;
+  const orgs = await listOrganisationsForUser();
+  const names = {};
+  orgs.forEach(o => { names[o.id] = o.name; });
+  const next = [];
+  (Array.isArray(ids) ? ids : []).forEach(id => {
+    const key = String(id || '').trim();
+    if(names[key] && !next.includes(key)) next.push(key);
+  });
+  if(!next.length) return;
+  const wasMulti = !!(store && store.multiOrgView);
+  const currentView = (store && store.viewOrgIds) || [];
+  const same = currentView.length === next.length && next.every(id => currentView.includes(id));
+  if(same && (next.length > 1 ? wasMulti : !wasMulti)) return;
+
+  if(next.length === 1){
+    const only = next[0];
+    if(String(currentOrgId || '') === only && !wasMulti){
+      if(store) store.viewOrgIds = next.slice();
+      return;
+    }
+    if(String(currentOrgId || '') === only && wasMulti){
+      await loadFromSupabase(only);
+      if(store){
+        store.viewOrgIds = next.slice();
+        store.multiOrgView = false;
+        store.organisationName = names[only] || store.organisationName;
+      }
+      if(typeof startRealtime === 'function') startRealtime(only);
+      if(typeof notifyStore === 'function') notifyStore();
+      if(typeof renderView === 'function') renderView();
+      return;
+    }
+    await switchOrganisation(only, { quiet: true });
+    if(store){
+      store.viewOrgIds = next.slice();
+      store.multiOrgView = false;
+    }
+    return;
+  }
+
+  await loadMergedOrganisations(next, names);
+}
+
+function queueShowEditWorkspace(showId){
+  void prepareShowEditWorkspace(showId).catch(e => toast(e.message || 'Could not open this organisation.', 'x'));
+}
+
+async function prepareShowEditWorkspace(showId){
+  const sid = String(showId || '').trim();
+  if(!sid || !store) return;
+  if(dashboardViewRestore && dashboardViewRestore.showId === sid) return;
+  if(!store.multiOrgView) return;
+  const ev = typeof sel !== 'undefined' && sel.event ? sel.event(sid) : null;
+  const orgId = String((ev && ev.organisationId) || store.organisationId || currentOrgId || '').trim();
+  if(!orgId) return;
+  const gen = ++showEditGeneration;
+  const savedView = (store.viewOrgIds || []).slice();
+  const showBefore = ev ? JSON.stringify(ev) : '';
+  const snap = snapshotMergedLists();
+  dashboardViewRestore = {
+    viewOrgIds: savedView.length ? savedView : [orgId],
+    multi: true,
+    showId: sid,
+    names: Object.assign({}, store._orgNames || {}),
+    snap
+  };
+  const orgName = (ev && ev.organisationName) || (store._orgNames && store._orgNames[orgId]) || '';
+  quietOrgLoad = true;
+  try{
+    await loadOrganisationWorkspace(orgId, orgName, { quiet: true });
+  }finally{
+    quietOrgLoad = false;
+  }
+  if(gen !== showEditGeneration){
+    stitchShowIntoSnapshot(snap, sid);
+    paintMergedSnapshot(snap);
+    return;
+  }
+  const loaded = store && (store.events || []).find(e => e && e.id === sid);
+  const remembered = snap && (snap.events || []).find(e => e && e.id === sid);
+  if(loaded && remembered && showBefore && JSON.stringify(remembered) !== showBefore){
+    Object.assign(loaded, remembered, {
+      organisationId: loaded.organisationId || remembered.organisationId,
+      organisationName: remembered.organisationName
+    });
+    if(typeof markDirty === 'function') markDirty('shows', sid);
+    if(typeof flushDirtyNow === 'function') flushDirtyNow();
+  }
+  if(store && dashboardViewRestore){
+    store.viewOrgIds = dashboardViewRestore.viewOrgIds.slice();
+    store.multiOrgView = false;
+    store._seq = (store._seq || 0) + 1;
+    if(typeof notifyStore === 'function') notifyStore();
+  }
+}
+
+async function restoreDashboardViewIfNeeded(){
+  const pending = dashboardViewRestore;
+  if(!pending || !pending.multi) return;
+  try{ await ensureWorkspaceSaved(); }
+  catch(e){ toast(e.message || 'Your edits are still waiting to save.', 'x'); return; }
+  if(dashboardViewRestore !== pending) return;
+  const ids = (pending.viewOrgIds || []).slice();
+  const names = pending.names || (store && store._orgNames) || {};
+  const snap = pending.snap;
+  showEditGeneration++;
+  dashboardViewRestore = null;
+  if(snap && ids.length > 1){
+    stitchShowIntoSnapshot(snap, pending.showId);
+    paintMergedSnapshot(snap);
+    if(typeof reloadMergedOrganisationsQuiet === 'function'){
+      void reloadMergedOrganisationsQuiet(ids, names);
+    }
+    return;
+  }
+  if(ids.length > 1) void loadMergedOrganisations(ids, names);
+}
+
+async function openDashboardShow(orgId, showId){
+  if(typeof prepareShowEditWorkspace === 'function') await prepareShowEditWorkspace(showId);
+  else {
+    const nextId = String(orgId || '').trim();
+    if(nextId && nextId !== String(currentOrgId || '')) await switchOrganisation(nextId, { quiet: true });
+  }
+  if(typeof openView === 'function') openView('event', showId);
 }
 
 function sheetAccount(){

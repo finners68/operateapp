@@ -19,6 +19,10 @@ import {
   SettingsAccountTypeSheet, SettingsHomeAirportSheet, SettingsProfileNameSheet, SettingsCurrencySheet, SettingsCurrencyAddSheet,
   SettingsHeaderFrameSheet, SettingsPackingSheet, AuthInviteSheet, AuthAccountSheet,
 } from './settings/SettingsSheets.jsx';
+import { OrgPeopleSheet } from './settings/OrgPeopleSheet.jsx';
+import { ChooseOrgSheet } from './settings/ChooseOrgSheet.jsx';
+import { OrgHomeSheet } from './settings/OrgHomeSheet.jsx';
+import { OrgViewSheet } from './settings/OrgViewSheet.jsx';
 import {
   IdeaShowPickerSheet, IdeaTripPickerSheet, IdeaAttachSheet, IdeaEditSheet,
   NoteAddChoiceSheet, NoteMoveFolderSheet, TripTimelineOptionsSheet,
@@ -31,6 +35,7 @@ import TripContactsSheet from './trip/TripContactsSheet.jsx';
 import HomeWidgetsSheet from './home/HomeWidgetsSheet.jsx';
 
 export const SHEET_KINDS = Object.freeze({
+  'auth.chooseOrg': ChooseOrgSheet,
   'common.confirm': ConfirmSheetBody,
   'common.holdConfirm': HoldConfirmSheetBody,
   'common.prompt': PromptSheetBody,
@@ -81,6 +86,9 @@ export const SHEET_KINDS = Object.freeze({
   'settings.currencyAdd': SettingsCurrencyAddSheet,
   'settings.packing': SettingsPackingSheet,
   'auth.invite': AuthInviteSheet,
+  'auth.people': OrgPeopleSheet,
+  'auth.organisation': OrgHomeSheet,
+  'auth.orgView': OrgViewSheet,
   'auth.account': AuthAccountSheet,
 
   'idea.showPicker': IdeaShowPickerSheet,

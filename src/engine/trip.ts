@@ -762,6 +762,7 @@ function toggleLegDone(runKey, showId){
    TRIP — create / edit
    ============================================================ */
 function sheetTrip(tid){
+  if(chooseOrganisationForEdit(() => sheetTrip(tid), (store.trips || []).find(row => row.id === tid))) return;
   const t = tid? sel.trip(tid):null;
   const swatches = Object.entries(CATS).map(([k,v])=>`<div class="sw" style="background:${v}" data-cat="${k}" onclick="pickCat(this)"></div>`).join('');
   openSheetReact(tid?'Edit trip':'New trip', 'trip.edit', { tid, trip: t });

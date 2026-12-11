@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useEffect, useRef, useState } from 'react';
+import { useSyncExternalStore, useEffect, useRef, useState, useLayoutEffect, useCallback } from 'react';
 import { call, getContentTabState, getIdeaTypes, getPrio, getSel, getSelectedIdeaId, getStore, notifyStore, pad, subscribeStore, timeAgo } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 
@@ -14,6 +14,27 @@ function contentState(){
   const fn = getContentTabState;
   if(typeof fn === 'function') return fn();
   return { mode: 'ideas', ideaFilter: 'all', noteSearch: '', selectedIdeaId: null };
+}
+
+const CONTENT_MODE_CROSSFADE_MS = 130;
+
+/** Fade + slide when flipping Ideas ↔ Notes (header copy and panel body) — same as Shows ↔ Tours. */
+function useContentModeCrossfade(mode: 'ideas' | 'notes'){
+  const [shown, setShown] = useState(mode);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    if(mode === shown) return undefined;
+    setVisible(false);
+    const swap = window.setTimeout(() => {
+      setShown(mode);
+      requestAnimationFrame(() => setVisible(true));
+    }, CONTENT_MODE_CROSSFADE_MS);
+    return () => window.clearTimeout(swap);
+  }, [mode, shown]);
+  return {
+    shown,
+    fadeClass: visible ? 'is-visible' : 'is-leaving',
+  };
 }
 
 function PageIntro({ id, title, body }: Record<string, any>){
@@ -143,12 +164,12 @@ function IdeasControls({ filter }: Record<string, any>){
         title="Capture content ideas"
         body="Reels, hooks and captions live here. Tap ＋ to add one, then open it to link it to a show."
       />
-      <div className="chips" style={{ marginTop: 2 }}>
+      <div className="chips shows-filter-chips" style={{ marginTop: 2 }}>
         {chips.map((c: any) => (
           <button
             key={c.k}
             type="button"
-            className={`chip ${filter === c.k ? 'on' : ''}`}
+            className={`chip cta-filter-chip ${filter === c.k ? 'on' : ''}`}
             onClick={() => call('setIdeaFilter', c.k)}
           >
             {c.l}
@@ -276,13 +297,77 @@ function NotesControls({ search, onSearch }: Record<string, any>){
   );
 }
 
+/** Same sliding outline toggle as Shows / Tours — tap anywhere to flip. */
+function ContentModeToggle({ mode }: { mode: 'ideas' | 'notes' }){
+  const value = mode === 'notes' ? 'notes' : 'ideas';
+  const trackRef = useRef<HTMLButtonElement>(null);
+  const optRefs = useRef<Record<string, HTMLSpanElement | null>>({});
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
+  const [thumbReady, setThumbReady] = useState(false);
+
+  const measure = useCallback(() => {
+    const el = optRefs.current[value];
+    if(el) setThumb({ x: el.offsetLeft, w: el.offsetWidth });
+  }, [value]);
+
+  useLayoutEffect(measure, [measure]);
+  useEffect(() => {
+    const t = window.setTimeout(() => setThumbReady(true), 32);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if(ro && trackRef.current) ro.observe(trackRef.current);
+    return () => {
+      window.clearTimeout(t);
+      ro?.disconnect();
+    };
+  }, [measure]);
+
+  const flip = () => call('setContentMode', value === 'notes' ? 'ideas' : 'notes');
+
+  return (
+    <button
+      ref={trackRef}
+      type="button"
+      id="content-mode-seg"
+      className={`tour-mode-seg shows-mode-seg-icons${thumbReady ? ' is-ready' : ''}`}
+      aria-label={value === 'notes' ? 'Notes — tap for ideas' : 'Ideas — tap for notes'}
+      onClick={flip}
+    >
+      {thumb ? (
+        <span
+          className="tour-mode-seg-thumb"
+          aria-hidden="true"
+          style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }}
+        />
+      ) : null}
+      <span
+        ref={(n) => { optRefs.current.ideas = n; }}
+        className={`tour-mode-seg-opt${value === 'ideas' ? ' active' : ''}`}
+        aria-hidden="true"
+      >
+        <Icon name="idea" size={15} />
+      </span>
+      <span
+        ref={(n) => { optRefs.current.notes = n; }}
+        className={`tour-mode-seg-opt${value === 'notes' ? ' active' : ''}`}
+        aria-hidden="true"
+      >
+        <Icon name="note" size={15} />
+      </span>
+    </button>
+  );
+}
+
 export default function ContentTabPage(){
   useStoreTick();
   const { mode, ideaFilter, noteSearch } = contentState();
   const isNotes = mode === 'notes';
+  const modeKey = isNotes ? 'notes' : 'ideas';
+  const { shown: shownMode, fadeClass } = useContentModeCrossfade(modeKey);
+  const shownNotes = shownMode === 'notes';
+  const title = shownNotes ? 'Notes' : 'Ideas';
   let sub = '';
   try{
-    sub = isNotes ? (call('notesSub') || '') : (call('ideasSub') || '');
+    sub = shownNotes ? (call('notesSub') || '') : (call('ideasSub') || '');
   }catch(err){
     console.error('content tab subtitle', err);
   }
@@ -307,47 +392,41 @@ export default function ContentTabPage(){
     <div className="tab-page" id="content-mode-page">
       <div className="tab-page-sticky">
         <div className="lg-header">
-          <div>
-            <div className="lg-title">Ideas / Notes</div>
+          <div className={`shows-mode-crossfade ${fadeClass}`}>
+            <div className="lg-title" id="content-mode-title">{title}</div>
             <div className="lg-sub" id="content-mode-sub">{sub}</div>
           </div>
-          <div id="content-mode-actions">
+          <div id="content-mode-actions" className="shows-header-actions">
+            <ContentModeToggle mode={isNotes ? 'notes' : 'ideas'} />
             <button
               type="button"
-              className="header-btn"
+              className="btn cta shows-header-add shows-header-add-icon"
+              aria-label={isNotes ? 'Add note' : 'Add idea'}
               onClick={() => isNotes ? call('sheetNoteAddChoice') : call('sheetIdea')}
             >
               <Icon name="plus" size={22} />
             </button>
           </div>
         </div>
-        <div className="hub-bar">
-          <div className="seg hub-seg" id="content-mode-seg">
-            <button type="button" data-v="ideas" className={isNotes ? '' : 'on'} onClick={() => call('setContentMode', 'ideas')}>
-              <Icon name="idea" size={15} /> Ideas
-            </button>
-            <button type="button" data-v="notes" className={isNotes ? 'on' : ''} onClick={() => call('setContentMode', 'notes')}>
-              <Icon name="note" size={15} /> Notes
-            </button>
-          </div>
-        </div>
       </div>
       <div className="screen-pad tab-page-body" id="content-mode-panel">
-        {isNotes ? (
-          <>
-            <NotesControls search={noteSearch} onSearch={onSearch} />
-            <div id="notes-list-body" style={{ marginTop: 8 }}>
-              <NotesBody search={noteSearch} />
-            </div>
-          </>
-        ) : (
-          <>
-            <IdeasControls filter={ideaFilter} />
-            <div className="section" style={{ marginTop: 8 }}>
-              <IdeasBody filter={ideaFilter} />
-            </div>
-          </>
-        )}
+        <div className={`shows-mode-crossfade ${fadeClass}`}>
+          {shownNotes ? (
+            <>
+              <NotesControls search={noteSearch} onSearch={onSearch} />
+              <div id="notes-list-body" style={{ marginTop: 8 }}>
+                <NotesBody search={noteSearch} />
+              </div>
+            </>
+          ) : (
+            <>
+              <IdeasControls filter={ideaFilter} />
+              <div className="section" style={{ marginTop: 8 }}>
+                <IdeasBody filter={ideaFilter} />
+              </div>
+            </>
+          )}
+        </div>
         <div className="spacer" />
       </div>
     </div>

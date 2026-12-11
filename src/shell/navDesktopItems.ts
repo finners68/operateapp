@@ -22,5 +22,6 @@ export function buildDesktopSidebarItems(tabs: TabRow[]): SidebarNavItem[] {
 
 export const SIDEBAR_FOOTER: SidebarNavItem[] = [
   { id: 'search', label: 'Search', icon: 'search' },
+  { id: 'orgView', label: 'View', icon: 'users' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];

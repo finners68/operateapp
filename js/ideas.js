@@ -55,6 +55,9 @@ function refreshContentTabView() {
     }
     return false;
 }
+function flipContentMode() {
+    setContentMode(contentMode === 'notes' ? 'ideas' : 'notes');
+}
 function setContentMode(m) {
     if (contentMode === m)
         return;
@@ -78,8 +81,9 @@ function contentModeMeta() {
         ? (inFolder ? `sheetNoteAddChoice('${overlay.id}')` : 'sheetNoteAddChoice()')
         : 'sheetIdea()';
     return {
+        title: isNotes ? 'Notes' : 'Ideas',
         sub: isNotes ? notesSub() : ideasSub(),
-        headBtn: `<button class="header-btn" onclick="${addAction}">${ICON.plus(22)}</button>`
+        headBtn: `<button type="button" class="btn cta shows-header-add shows-header-add-icon" aria-label="${isNotes ? 'Add note' : 'Add idea'}" onclick="${addAction}">${ICON.plus(22)}</button>`
     };
 }
 function contentModePanelInner() {
@@ -89,16 +93,51 @@ function contentModePanelInner() {
     }
     return `${ideasControls()}<div class="section" style="margin-top:8px">${ideasListBody()}</div>`;
 }
+function syncContentModeSegThumb() {
+    const seg = document.getElementById('content-mode-seg');
+    if (!seg || !seg.classList.contains('tour-mode-seg'))
+        return;
+    const isNotes = contentMode === 'notes';
+    const opts = seg.querySelectorAll('.tour-mode-seg-opt');
+    opts.forEach((el, i) => { el.classList.toggle('active', isNotes ? i === 1 : i === 0); });
+    const active = opts[isNotes ? 1 : 0];
+    let thumb = seg.querySelector('.tour-mode-seg-thumb');
+    if (!thumb) {
+        thumb = document.createElement('span');
+        thumb.className = 'tour-mode-seg-thumb';
+        thumb.setAttribute('aria-hidden', 'true');
+        seg.insertBefore(thumb, seg.firstChild);
+    }
+    if (active && thumb) {
+        thumb.style.transform = `translateX(${active.offsetLeft}px)`;
+        thumb.style.width = `${active.offsetWidth}px`;
+    }
+    seg.classList.add('is-ready');
+    seg.setAttribute('aria-label', isNotes ? 'Notes — tap for ideas' : 'Ideas — tap for notes');
+}
+function contentModeSegHtml() {
+    const isNotes = contentMode === 'notes';
+    return `<button type="button" class="tour-mode-seg shows-mode-seg-icons" id="content-mode-seg" aria-label="${isNotes ? 'Notes — tap for ideas' : 'Ideas — tap for notes'}" onclick="flipContentMode()">
+    <span class="tour-mode-seg-opt ${isNotes ? '' : 'active'}">${ICON.idea(15)}</span>
+    <span class="tour-mode-seg-opt ${isNotes ? 'active' : ''}">${ICON.note(15)}</span>
+  </button>`;
+}
+function contentHeaderActionsHtml() {
+    return `<div class="shows-header-actions">${contentModeSegHtml()}${contentModeMeta().headBtn}</div>`;
+}
 function refreshContentModeChrome() {
     const meta = contentModeMeta();
+    const title = document.getElementById('content-mode-title');
     const sub = document.getElementById('content-mode-sub');
     const actions = document.getElementById('content-mode-actions');
+    if (title)
+        title.textContent = meta.title;
     if (sub)
         sub.textContent = meta.sub;
     if (actions)
-        actions.innerHTML = meta.headBtn;
-    if (typeof syncSeg === 'function')
-        syncSeg('content-mode-seg', contentMode);
+        actions.innerHTML = contentHeaderActionsHtml();
+    requestAnimationFrame(() => { if (typeof syncContentModeSegThumb === 'function')
+        syncContentModeSegThumb(); });
 }
 function swapContentModePanel() {
     if (reactOwnsView() || reactAppLive())
@@ -116,18 +155,13 @@ function swapContentModePanel() {
 function viewContentTab() {
     deselectIdea();
     const meta = contentModeMeta();
-    const isNotes = contentMode === 'notes';
     return `
   <div class="tab-page" id="content-mode-page">
     <div class="tab-page-sticky">
       <div class="lg-header">
-        <div><div class="lg-title">Ideas / Notes</div><div class="lg-sub" id="content-mode-sub">${esc(meta.sub)}</div></div>
-        <div id="content-mode-actions">${meta.headBtn}</div>
+        <div><div class="lg-title" id="content-mode-title">${esc(meta.title)}</div><div class="lg-sub" id="content-mode-sub">${esc(meta.sub)}</div></div>
+        <div id="content-mode-actions">${contentHeaderActionsHtml()}</div>
       </div>
-      <div class="hub-bar"><div class="seg hub-seg" id="content-mode-seg">
-        <button type="button" data-v="ideas" class="${isNotes ? '' : 'on'}" onclick="setContentMode('ideas')">${ICON.idea(15)} Ideas</button>
-        <button type="button" data-v="notes" class="${isNotes ? 'on' : ''}" onclick="setContentMode('notes')">${ICON.note(15)} Notes</button>
-      </div></div>
     </div>
     <div class="screen-pad tab-page-body" id="content-mode-panel">${contentModePanelInner()}<div class="spacer"></div></div>
   </div>`;
@@ -137,12 +171,12 @@ function ideaChips() {
     const all = sel.ideas();
     const typesPresent = [...new Set(all.map(i => i.type).filter(Boolean))];
     const chips = [{ k: 'all', l: 'All ' + all.length }, { k: 'active', l: 'To use' }, { k: 'done', l: 'Done' }, ...typesPresent.map(t => ({ k: t, l: (IDEA_TYPES[t] || IDEA_TYPES.other || { label: t }).label }))];
-    return chips.map(c => `<button class="chip ${ideaFilter === c.k ? 'on' : ''}" onclick="setIdeaFilter('${c.k}')">${esc(c.l)}</button>`).join('');
+    return chips.map(c => `<button type="button" class="chip cta-filter-chip ${ideaFilter === c.k ? 'on' : ''}" onclick="setIdeaFilter('${c.k}')">${esc(c.l)}</button>`).join('');
 }
 function ideasControls() {
     return `
     ${pageIntro('ideas', 'Capture content ideas', 'Reels, hooks and captions live here. Tap ＋ to add one, then open it to link it to a show.')}
-    <div class="chips" style="margin-top:2px">${ideaChips()}</div>`;
+    <div class="chips shows-filter-chips" style="margin-top:2px">${ideaChips()}</div>`;
 }
 function ideasListBody() {
     deselectIdea();
@@ -437,6 +471,8 @@ function attachIdeaPickForEvent(eid) {
    IDEA — create / edit
    ============================================================ */
 function sheetIdea(iid) {
+    if (chooseOrganisationForEdit(() => sheetIdea(iid), (store.ideas || []).find(row => row.id === iid)))
+        return;
     const i = iid ? store.ideas.find(x => x.id === iid) : null;
     openSheetReact(iid ? 'Edit idea' : 'New idea', 'idea.edit', { iid, idea: i });
 }

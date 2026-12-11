@@ -4,14 +4,16 @@ let reloadTimer = null;
 let localRebuildTimer = null;
 let fullReconcileTimer = null;
 let realtimeChannel = null;
+let realtimeChannels = [];
+let mergedOrgRefreshTimers = {};
 let syncStatus = 'off';
 let syncLastSync = 0;
 let lastRemotePullAt = 0;
 let focusListenersBound = false;
 /* Skip focus cloud pulls when we already synced recently — realtime covers live edits. */
 const FOCUS_PULL_MIN_MS = 45000;
-function syncActive() {
-    if (!isSupabaseConfigured() || !currentOrgId)
+function syncAuthOk() {
+    if (!isSupabaseConfigured())
         return false;
     if (isDevHardwireMode())
         return true;
@@ -23,7 +25,39 @@ function syncActive() {
         return false;
     return true;
 }
+/* Push dirty local edits to cloud — only in a single-org workspace. */
+function syncActive() {
+    if (store && store.multiOrgView)
+        return false;
+    if (!syncAuthOk() || !currentOrgId)
+        return false;
+    return true;
+}
+/* Pull + realtime — single org or every org in the multi-org view. */
+function syncReceiveActive() {
+    if (!syncAuthOk())
+        return false;
+    if (store && store.multiOrgView) {
+        return !!(store.viewOrgIds && store.viewOrgIds.length);
+    }
+    return !!currentOrgId;
+}
+function syncNoteRemotePull() { lastRemotePullAt = Date.now(); }
 function syncStatusLabel() {
+    if (store && store.multiOrgView) {
+        const n = (store.viewOrgIds && store.viewOrgIds.length) || 0;
+        if (!syncReceiveActive())
+            return 'Viewing ' + n + ' organisations';
+        if (syncStatus === 'syncing')
+            return 'Syncing ' + n + ' organisations…';
+        if (syncStatus === 'error')
+            return 'Sync error · ' + n + ' organisations';
+        if (syncStatus === 'offline')
+            return 'Offline · will retry';
+        if (syncStatus === 'synced' && syncLastSync)
+            return n + ' organisations · ' + timeAgo(syncLastSync);
+        return n + ' organisations · connected';
+    }
     if (!isSupabaseConfigured())
         return 'Local only';
     const orgLabel = (typeof getHardcodedOrgName === 'function' && currentOrgId)
@@ -141,12 +175,27 @@ function bindSyncRetry() {
         kick(); });
 }
 function stopRealtime() {
-    if (realtimeChannel) {
-        const sb = getSupabase();
-        if (sb)
-            sb.removeChannel(realtimeChannel);
-        realtimeChannel = null;
+    const sb = typeof getSupabase === 'function' ? getSupabase() : null;
+    if (sb) {
+        realtimeChannels.forEach(ch => {
+            try {
+                sb.removeChannel(ch);
+            }
+            catch (_) { }
+        });
+        if (realtimeChannel) {
+            try {
+                sb.removeChannel(realtimeChannel);
+            }
+            catch (_) { }
+        }
     }
+    realtimeChannels = [];
+    realtimeChannel = null;
+    Object.keys(mergedOrgRefreshTimers).forEach(k => {
+        clearTimeout(mergedOrgRefreshTimers[k]);
+        delete mergedOrgRefreshTimers[k];
+    });
 }
 function editingInline() {
     const el = document.activeElement;
@@ -193,19 +242,91 @@ function retryLocalRealtimeSoon() {
     clearTimeout(localRebuildTimer);
     localRebuildTimer = setTimeout(() => scheduleLocalRealtimeRefresh(), 700);
 }
+function scheduleMergedOrgRefresh(orgId) {
+    if (!store?.multiOrgView || !orgId)
+        return;
+    const key = String(orgId);
+    clearTimeout(mergedOrgRefreshTimers[key]);
+    mergedOrgRefreshTimers[key] = setTimeout(() => {
+        delete mergedOrgRefreshTimers[key];
+        if (typeof refreshOrgInMergedView === 'function')
+            refreshOrgInMergedView(key);
+    }, 650);
+}
+function cancelScheduledReloads() {
+    clearTimeout(reloadTimer);
+    clearTimeout(localRebuildTimer);
+    clearTimeout(fullReconcileTimer);
+    reloadTimer = null;
+    localRebuildTimer = null;
+    fullReconcileTimer = null;
+}
+function focusPullTooSoon() {
+    const sincePull = Date.now() - (lastRemotePullAt || 0);
+    const sinceSync = Date.now() - (syncLastSync || 0);
+    return sincePull < FOCUS_PULL_MIN_MS && sinceSync < FOCUS_PULL_MIN_MS;
+}
+function scheduleMergedRemoteReload(opts) {
+    opts = opts || {};
+    if (!store?.multiOrgView || !(store.viewOrgIds && store.viewOrgIds.length))
+        return;
+    if (Date.now() - lastPushAt < PUSH_ECHO_MS)
+        return;
+    if (opts.reason === 'focus' && focusPullTooSoon())
+        return;
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(async () => {
+        if (!store?.multiOrgView || !store.viewOrgIds?.length)
+            return;
+        if (dbRemoteLoading || dbSyncInProgress || uiBusyForQuietSync()) {
+            scheduleMergedRemoteReload(opts);
+            return;
+        }
+        if (Date.now() - lastPushAt < PUSH_ECHO_MS)
+            return;
+        if (opts.reason === 'focus' && focusPullTooSoon())
+            return;
+        const ui = captureQuietUi();
+        const before = storeSnapshot();
+        syncSetStatus('syncing');
+        try {
+            const ok = typeof reloadMergedOrganisationsQuiet === 'function'
+                ? await reloadMergedOrganisationsQuiet(store.viewOrgIds, store._orgNames)
+                : false;
+            if (ok)
+                syncNoteRemotePull();
+            if (uiBusyForQuietSync()) {
+                if (typeof applySavedNavToStore === 'function')
+                    applySavedNavToStore();
+                return;
+            }
+            if (ok && storeSnapshot() !== before)
+                renderAfterQuietSync(ui);
+            else if (typeof applySavedNavToStore === 'function')
+                applySavedNavToStore();
+            syncSetStatus('synced');
+            syncMarkLastSync();
+        }
+        catch (e) {
+            syncSetStatus('error');
+        }
+    }, 1400);
+}
 /* Full network pull — used on focus (throttled) and when a local rebuild is unsafe. */
 function scheduleRemoteReload(opts) {
     opts = opts || {};
+    if (store && store.multiOrgView) {
+        scheduleMergedRemoteReload(opts);
+        return;
+    }
     if (Date.now() - lastPushAt < PUSH_ECHO_MS)
         return;
-    if (opts.reason === 'focus') {
-        const sincePull = Date.now() - (lastRemotePullAt || 0);
-        const sinceSync = Date.now() - (syncLastSync || 0);
-        if (sincePull < FOCUS_PULL_MIN_MS && sinceSync < FOCUS_PULL_MIN_MS)
-            return;
-    }
+    if (opts.reason === 'focus' && focusPullTooSoon())
+        return;
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(async () => {
+        if (store && store.multiOrgView)
+            return;
         if (!currentOrgId)
             return;
         if (dbRemoteLoading || dbSyncInProgress || uiBusyForQuietSync()) {
@@ -214,12 +335,10 @@ function scheduleRemoteReload(opts) {
         }
         if (Date.now() - lastPushAt < PUSH_ECHO_MS)
             return;
-        if (opts.reason === 'focus') {
-            const sincePull = Date.now() - (lastRemotePullAt || 0);
-            const sinceSync = Date.now() - (syncLastSync || 0);
-            if (sincePull < FOCUS_PULL_MIN_MS && sinceSync < FOCUS_PULL_MIN_MS)
-                return;
-        }
+        if (store && store.multiOrgView)
+            return;
+        if (opts.reason === 'focus' && focusPullTooSoon())
+            return;
         const ui = captureQuietUi();
         const before = storeSnapshot();
         try {
@@ -246,6 +365,8 @@ function scheduleRemoteReload(opts) {
    so the current tab/detail cannot jump). Fall back to full pull if dirty or rebuild fails.
    A slower full reconcile catches any patch drift. */
 function scheduleLocalRealtimeRefresh() {
+    if (store && store.multiOrgView)
+        return;
     if (Date.now() - lastPushAt < PUSH_ECHO_MS)
         return;
     clearTimeout(localRebuildTimer);
@@ -292,7 +413,9 @@ function scheduleLocalRealtimeRefresh() {
 function scheduleFullReconcile() {
     clearTimeout(fullReconcileTimer);
     fullReconcileTimer = setTimeout(() => {
-        if (!syncActive() || !currentOrgId)
+        if (!syncReceiveActive())
+            return;
+        if (!store?.multiOrgView && !currentOrgId)
             return;
         /* Skip if a cloud pull already landed recently. */
         if (Date.now() - (lastRemotePullAt || 0) < 30000)
@@ -305,62 +428,73 @@ function bindFocusReload() {
         return;
     focusListenersBound = true;
     document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && syncActive())
+        if (!document.hidden && syncReceiveActive())
             scheduleRemoteReload({ reason: 'focus' });
     });
     window.addEventListener('focus', () => {
-        if (syncActive())
+        if (syncReceiveActive())
             scheduleRemoteReload({ reason: 'focus' });
     });
 }
-function startRealtime(orgId) {
-    stopRealtime();
-    const sb = getSupabase();
-    if (!sb || !orgId)
+const REALTIME_TABLES = [
+    'shows', 'journeys', 'schedule_items', 'checklist_items', 'tours',
+    'organisation_settings', 'files', 'travel_tickets', 'show_files',
+    'hotel_bookings', 'ideas', 'notes', 'contacts', 'venues', 'hotels',
+    'show_advances', 'show_contacts', 'hotel_booking_shows', 'pending_show_imports',
+    'itinerary_submissions', 'itinerary_submission_files',
+    'journey_flight_details', 'journey_rail_details', 'journey_ground_details',
+    'journey_ferry_details', 'journey_coach_details', 'journey_passengers'
+];
+function onRealtimePostgresChange(orgId, table, payload) {
+    if (store?.multiOrgView) {
+        scheduleMergedOrgRefresh(orgId);
         return;
-    /* V2 entity tables — patch locally, then quiet-rebuild (throttled full pull on focus). */
-    const tables = [
-        'shows', 'journeys', 'schedule_items', 'checklist_items', 'tours',
-        'organisation_settings', 'files', 'travel_tickets', 'show_files',
-        'hotel_bookings', 'ideas', 'notes', 'contacts', 'venues', 'hotels',
-        'show_advances', 'show_contacts', 'hotel_booking_shows', 'pending_show_imports',
-        'itinerary_submissions', 'itinerary_submission_files',
-        'journey_flight_details', 'journey_rail_details', 'journey_ground_details',
-        'journey_ferry_details', 'journey_coach_details', 'journey_passengers'
-    ];
-    realtimeChannel = sb.channel('operate:' + orgId);
-    tables.forEach(table => {
-        realtimeChannel.on('postgres_changes', {
-            event: '*', schema: 'public', table,
-            filter: `organisation_id=eq.${orgId}`
-        }, (payload) => {
-            try {
-                if (table === 'pending_show_imports') {
-                    const row = payload.new || payload.old;
-                    if (row && row.show_id && typeof onPendingShowImportRealtime === 'function') {
-                        onPendingShowImportRealtime(row);
-                    }
-                }
-                else {
-                    const row = payload.new || payload.old;
-                    if (payload.eventType === 'DELETE') {
-                        const gone = payload.old || row;
-                        if (gone?.id)
-                            v2RepoRemoveLocal(table, gone.id);
-                        else if (gone?.journey_id && store?.v2 && Array.isArray(store.v2[table])) {
-                            store.v2[table] = store.v2[table].filter(r => r && r.journey_id !== gone.journey_id);
-                        }
-                    }
-                    else if (row) {
-                        v2RepoPatchLocal(table, row);
-                    }
+    }
+    if (String(store?.organisationId || currentOrgId || '') !== String(orgId || ''))
+        return;
+    try {
+        if (table === 'pending_show_imports') {
+            const row = payload.new || payload.old;
+            if (row && row.show_id && typeof onPendingShowImportRealtime === 'function') {
+                onPendingShowImportRealtime(row);
+            }
+        }
+        else {
+            const row = payload.new || payload.old;
+            if (payload.eventType === 'DELETE') {
+                const gone = payload.old || row;
+                if (gone?.id)
+                    v2RepoRemoveLocal(table, gone.id);
+                else if (gone?.journey_id && store?.v2 && Array.isArray(store.v2[table])) {
+                    store.v2[table] = store.v2[table].filter(r => r && r.journey_id !== gone.journey_id);
                 }
             }
-            catch (e) { }
-            scheduleLocalRealtimeRefresh();
-        });
+            else if (row) {
+                v2RepoPatchLocal(table, row);
+            }
+        }
+    }
+    catch (e) { }
+    scheduleLocalRealtimeRefresh();
+}
+function subscribeOrgRealtime(sb, orgId) {
+    const channel = sb.channel('operate:' + orgId);
+    REALTIME_TABLES.forEach(table => {
+        channel.on('postgres_changes', {
+            event: '*', schema: 'public', table,
+            filter: `organisation_id=eq.${orgId}`
+        }, (payload) => onRealtimePostgresChange(orgId, table, payload));
     });
-    realtimeChannel.subscribe();
+    channel.subscribe();
+    realtimeChannels.push(channel);
+}
+function startRealtimeMulti(orgIds) {
+    stopRealtime();
+    const sb = getSupabase();
+    const ids = (Array.isArray(orgIds) ? orgIds : []).map(id => String(id || '').trim()).filter(Boolean);
+    if (!sb || !ids.length || !syncReceiveActive())
+        return;
+    ids.forEach(orgId => subscribeOrgRealtime(sb, orgId));
     bindFocusReload();
     bindSyncRetry();
     if (typeof resumeItineraryUploadWatchers === 'function') {
@@ -370,23 +504,55 @@ function startRealtime(orgId) {
         catch (_) { } }, 800);
     }
 }
+function startRealtime(orgId) {
+    if (Array.isArray(orgId))
+        return startRealtimeMulti(orgId);
+    startRealtimeMulti(orgId ? [orgId] : []);
+}
 async function syncPullNow(opts) {
     opts = opts || {};
+    if (typeof syncReceiveActive === 'function' && !syncReceiveActive()) {
+        if (!opts.quiet)
+            toast('Cloud sync isn’t available right now', 'x');
+        return false;
+    }
+    if (store?.multiOrgView) {
+        const ui = captureQuietUi();
+        syncSetStatus('syncing');
+        try {
+            const ok = typeof reloadMergedOrganisationsQuiet === 'function'
+                ? await reloadMergedOrganisationsQuiet(store.viewOrgIds, store._orgNames)
+                : false;
+            if (!ok)
+                throw new Error('merge reload failed');
+            syncNoteRemotePull();
+            if (typeof applySavedNavToStore === 'function')
+                applySavedNavToStore();
+            renderAfterQuietSync(ui);
+            syncSetStatus('synced');
+            syncMarkLastSync();
+            if (!opts.quiet)
+                toast('Updated from cloud', 'check');
+            return true;
+        }
+        catch (e) {
+            console.error('syncPullNow multi', e);
+            syncSetStatus('error');
+            if (!opts.quiet)
+                toast('Cloud refresh failed — try again', 'x');
+            return false;
+        }
+    }
     if (!currentOrgId) {
         if (!opts.quiet)
             toast('Nothing to refresh — pick an organisation first', 'x');
-        return false;
-    }
-    if (typeof syncActive === 'function' && !syncActive()) {
-        if (!opts.quiet)
-            toast('Cloud sync isn’t available right now', 'x');
         return false;
     }
     const ui = captureQuietUi();
     syncSetStatus('syncing');
     try {
         await loadFromSupabase(currentOrgId);
-        lastRemotePullAt = Date.now();
+        syncNoteRemotePull();
         if (typeof applySavedNavToStore === 'function')
             applySavedNavToStore();
         renderAfterQuietSync(ui);
@@ -410,9 +576,14 @@ async function refreshFromCloud(opts) {
     opts = opts || {};
     if (syncRefreshInFlight)
         return false;
-    if (!currentOrgId || (typeof syncActive === 'function' && !syncActive())) {
+    if (typeof syncReceiveActive === 'function' && !syncReceiveActive()) {
         if (!opts.quiet)
             toast('Cloud sync isn’t available right now', 'x');
+        return false;
+    }
+    if (!store?.multiOrgView && !currentOrgId) {
+        if (!opts.quiet)
+            toast('Nothing to refresh — pick an organisation first', 'x');
         return false;
     }
     syncRefreshInFlight = true;
@@ -420,7 +591,7 @@ async function refreshFromCloud(opts) {
     document.querySelectorAll('.nav-refresh').forEach(el => el.classList.add('spinning'));
     syncSetStatus('syncing');
     try {
-        if (typeof flushDirtyNow === 'function') {
+        if (typeof syncActive === 'function' && syncActive() && typeof flushDirtyNow === 'function') {
             try {
                 await flushDirtyNow();
             }
