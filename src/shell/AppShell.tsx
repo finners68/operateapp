@@ -79,6 +79,7 @@ export function NavBar(){
   const store = getStore();
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
   const onOrgMenuOpenChange = useCallback((open: boolean) => setOrgMenuOpen(open), []);
+  const dismissOrgMenu = useCallback(() => setOrgMenuOpen(false), []);
   const orgNavProps = {
     currentId: String(store?.organisationId || ''),
     viewKey: (store?.viewOrgIds || []).join('|'),
@@ -96,9 +97,13 @@ export function NavBar(){
         footer={SIDEBAR_FOOTER}
         activeId={activeNavId}
         collapsed={collapsed}
-        onCollapsedChange={(c) => call('toggleSidebar', c)}
+        onCollapsedChange={(c) => {
+          dismissOrgMenu();
+          call('toggleSidebar', c);
+        }}
         onNavigate={(id) => {
           if(id === 'orgView') return;
+          dismissOrgMenu();
           if(id === 'settings') call('openView', 'settings');
           else if(id === 'search') call('openSearch');
           else call('go', id);
@@ -141,7 +146,7 @@ export function NavBar(){
           type="button"
           className={`nav-item ${active === t.id ? 'active' : ''}`}
           title={t.hint || ''}
-          onPointerDown={(e) => { if(e.button === 0) call('go', t.id); }}
+          onPointerDown={(e) => { if(e.button === 0) { dismissOrgMenu(); call('go', t.id); } }}
         >
           <span className="ic"><Icon name={t.icon} size={22} /></span>
           <span className="nav-item-label">{t.label}</span>
@@ -154,7 +159,7 @@ export function NavBar(){
             type="button"
             className={`nav-item${utilActiveSearch ? ' active' : ''}`}
             title="Search"
-            onPointerDown={(e) => { if(e.button === 0) call('openSearch'); }}
+            onPointerDown={(e) => { if(e.button === 0) { dismissOrgMenu(); call('openSearch'); } }}
           >
             <span className="ic"><Icon name="search" size={22} /></span>
             <span className="nav-item-label">Search</span>
@@ -164,7 +169,7 @@ export function NavBar(){
             type="button"
             className={`nav-item${utilActiveSettings ? ' active' : ''}`}
             title="Settings"
-            onPointerDown={(e) => { if(e.button === 0) call('openView', 'settings'); }}
+            onPointerDown={(e) => { if(e.button === 0) { dismissOrgMenu(); call('openView', 'settings'); } }}
           >
             <span className="ic"><Icon name="settings" size={22} /></span>
             <span className="nav-item-label">Settings</span>

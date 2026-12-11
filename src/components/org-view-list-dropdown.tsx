@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../show/ui.jsx';
 
@@ -22,10 +22,15 @@ export function OrgViewListDropdown({
   onClose,
 }: Props){
   const menuId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef(anchor);
+  const onCloseRef = useRef(onClose);
+  anchorRef.current = anchor;
+  onCloseRef.current = onClose;
 
   useLayoutEffect(() => {
     if(!open || !anchor) return;
-    const panel = document.getElementById(menuId);
+    const panel = panelRef.current;
     if(!panel) return;
     const r = anchor.getBoundingClientRect();
     const width = 220;
@@ -36,33 +41,30 @@ export function OrgViewListDropdown({
     if(top + maxH > window.innerHeight - 12) top = Math.max(12, window.innerHeight - 12 - maxH);
     panel.style.top = `${top}px`;
     panel.style.left = `${left}px`;
-  }, [open, anchor, menuId, orgs.length]);
+  }, [open, anchor, orgs.length]);
 
   useEffect(() => {
     if(!open) return;
-    const onKey = (e: KeyboardEvent) => { if(e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    let onDoc: ((e: MouseEvent) => void) | null = null;
-    const timer = window.setTimeout(() => {
-      onDoc = (e: MouseEvent) => {
-        const t = e.target as Node;
-        if(anchor?.contains(t)) return;
-        if(document.getElementById(menuId)?.contains(t)) return;
-        onClose();
-      };
-      document.addEventListener('mousedown', onDoc);
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-      if(onDoc) document.removeEventListener('mousedown', onDoc);
-      window.removeEventListener('keydown', onKey);
+    const onKey = (e: KeyboardEvent) => { if(e.key === 'Escape') onCloseRef.current(); };
+    const onPointer = (e: PointerEvent) => {
+      if(e.button !== 0) return;
+      const t = e.target as Node;
+      if(anchorRef.current?.contains(t)) return;
+      if(panelRef.current?.contains(t)) return;
+      onCloseRef.current();
     };
-  }, [open, anchor, menuId, onClose]);
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, [open]);
 
   if(!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div id={menuId} className="org-view-menu" role="menu" aria-label="Organisations">
+    <div ref={panelRef} id={menuId} className="org-view-menu" role="menu" aria-label="Organisations">
       {orgs.map((org) => {
         const on = selected.includes(org.id);
         const onlyOne = on && selected.length === 1;
