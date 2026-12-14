@@ -1,7 +1,3 @@
-/* Global search — on-device only, structured records with relevance ranking.
-   The database still has global_search_v1 for a future "search older records"
-   option, but the app no longer calls it: everything it searches is already local. */
-var SEARCH_DEBOUNCE_MS = 150;
 var SEARCH_FILTER_CHIPS = [
     { id: 'all', label: 'All' },
     { id: 'show', label: 'Shows' },
@@ -619,72 +615,6 @@ function globalSearch(q, opts) {
     });
     return { query, results: finalized, total: finalized.length };
 }
-/* Legacy grouped buckets (HTML fallbacks) */
-function globalSearchResults(q) {
-    const { results } = globalSearch(q, { category: 'all' });
-    if (!results.length)
-        return null;
-    const out = { shows: [], tours: [], flights: [], venues: [], bookings: [] };
-    results.forEach(r => {
-        const ev = r.showId && sel.event ? sel.event(r.showId) : null;
-        if (r.type === 'show' && ev)
-            out.shows.push(ev);
-        else if (r.type === 'venue' && ev)
-            out.venues.push(ev);
-        else if (r.type === 'tour') {
-            const run = (typeof runs === 'function' ? runs() : []).find(x => x.key === r.id);
-            if (run)
-                out.tours.push(run);
-        }
-        else if (r.type === 'flight') {
-            out.flights.push({
-                showId: r.showId,
-                flightId: r.flightId,
-                route: r.title,
-                code: '',
-                show: ev
-            });
-        }
-        else if (r.type === 'hotel' || r.type === 'stay' || r.type === 'ground' || r.type === 'contact' || r.type === 'invoice') {
-            out.bookings.push({
-                kind: r.type === 'stay' ? 'stay' : r.type,
-                id: r.id,
-                showId: r.showId,
-                contactId: r.contactId,
-                invoiceId: r.invoiceId,
-                title: r.title,
-                sub: r.subtitle
-            });
-        }
-    });
-    return out;
-}
-function globalSearchTotal(res) {
-    if (Array.isArray(res && res.results))
-        return res.results.length;
-    if (!res)
-        return 0;
-    return (res.shows || []).length + (res.tours || []).length + (res.flights || []).length
-        + (res.venues || []).length + (res.bookings || []).length;
-}
-function searchResultRow(hit) {
-    if (!hit)
-        return '';
-    const typeLabel = searchTypeLabel(hit.type);
-    const iconName = searchTypeIcon(hit.type);
-    const icFn = ICON && ICON[iconName];
-    const ic = icFn ? icFn(17) : '';
-    const col = hit.color && typeof CATS !== 'undefined' ? (CATS[hit.color] || CATS.purple) : null;
-    const icStyle = col
-        ? `background:${col}22;color:${col}`
-        : 'background:var(--card-2);color:var(--text)';
-    const rawKey = hit.recordKey || hit.id || '';
-    const attrKey = typeof jsAttr === 'function' ? jsAttr(rawKey) : esc(rawKey);
-    return `<div class="row search-hit-row" data-search-key="${esc(rawKey)}" onclick="searchOpenResult(searchHitByKey('${attrKey}'))">`
-        + `<div class="ic" style="${icStyle}">${ic}</div>`
-        + `<div class="body"><b>${esc(hit.title)}</b><span><span class="tag" style="margin-right:6px;font-size:10px;padding:2px 7px">${esc(typeLabel)}</span>${esc(hit.subtitle || '')}</span></div>`
-        + `<div class="trail">${ICON.chevR(15)}</div></div>`;
-}
 var __searchHitIndex = {};
 function indexSearchHits(pack) {
     __searchHitIndex = {};
@@ -709,35 +639,6 @@ function globalSearchWithIndex(q, opts) {
 /* Kept for callers that still await search: it is on-device and returns at once. */
 async function globalSearchWithIndexAsync(q, opts) {
     return globalSearchWithIndex(q, opts);
-}
-function searchHitByKey(key) {
-    return __searchHitIndex[key] || null;
-}
-function searchFlightRow(hit) { return searchResultRow(hit); }
-function searchVenueRow(e) {
-    const hit = {
-        type: 'venue',
-        recordKey: 'venue:' + e.id,
-        id: e.id,
-        showId: e.id,
-        title: typeof cleanVenue === 'function' ? cleanVenue(e.venue) : e.venue,
-        subtitle: [e.city, typeof relDay === 'function' ? relDay(e.date) : e.date].filter(Boolean).join(' · '),
-        color: e.color
-    };
-    return searchResultRow(hit);
-}
-function searchBookingRow(row) {
-    const hit = {
-        type: row.kind || 'hotel',
-        recordKey: (row.kind || 'hotel') + ':' + (row.id || row.showId),
-        id: row.id,
-        showId: row.showId,
-        contactId: row.contactId,
-        invoiceId: row.invoiceId,
-        title: row.title,
-        subtitle: row.sub
-    };
-    return searchResultRow(hit);
 }
 function filterShowsList(list, q) {
     const tokens = searchTokens(q);

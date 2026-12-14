@@ -1,20 +1,4 @@
-/* V2 ↔ store mapping helpers (legacy_id prefixes, journey types, settings) */
 
-const V2_LEGACY_PREFIXES = [
-  'show_flight:', 'show_primary_flight:', 'logistics:', 'logistics_marker:',
-  'logistics_stay:', 'show_hotel:', 'show_timeline:', 'show_checklist:',
-  'show_driver_journey:', 'tour_timeline:', 'tour_checklist:'
-];
-
-function v2StripLegacyId(raw){
-  if(!raw) return raw;
-  for(const p of V2_LEGACY_PREFIXES){
-    if(raw.startsWith(p)) return raw.slice(p.length);
-  }
-  return raw;
-}
-
-function v2PrefixedLegacy(prefix, id){ return prefix + id; }
 
 const V2_ICON_TO_JOURNEY = {
   plane: 'flight', train: 'rail', car: 'ground_transfer', ferry: 'ferry',
@@ -108,33 +92,12 @@ function v2NormalizeJourneyTimes(departureAt, arrivalAt){
   };
 }
 
-function v2BuildLegacyMap(rows, idField){
-  const m = {};
-  (rows || []).forEach(r => {
-    if(r.legacy_id) m[v2StripLegacyId(r.legacy_id)] = r[idField || 'id'];
-    m[r[idField || 'id']] = r[idField || 'id'];
-  });
-  return m;
-}
-
-function v2BuildUuidToLegacy(rows){
-  const m = {};
-  (rows || []).forEach(r => {
-    if(r.legacy_id) m[r.id] = v2StripLegacyId(r.legacy_id);
-  });
-  return m;
-}
-
 function v2CanManageFinance(role){
   return role === 'owner' || role === 'manager';
 }
 
 function v2StoragePathShow(orgId, showLegacyId, fileLegacyId, ext){
   return `${orgId}/shows/${showLegacyId}/documents/${fileLegacyId}.${ext}`;
-}
-
-function v2StoragePathJourney(orgId, journeyLegacyId, fileLegacyId, ext){
-  return `${orgId}/journeys/${journeyLegacyId}/tickets/${fileLegacyId}.${ext}`;
 }
 
 /* Dedicated folder for boarding passes (images, PDFs, .pkpass).

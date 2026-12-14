@@ -174,43 +174,6 @@ function v2ResolvedId(table, id){
   if(!id) return id;
   return _v2IdRemaps.get(table + ':' + id) || id;
 }
-function v2RemapLocalEntityId(table, oldId, newId){
-  if(!store || !oldId || !newId || oldId === newId) return;
-  _v2IdRemaps.set(table + ':' + oldId, newId);
-  if(table === 'shows'){
-    (store.events || []).forEach(e => {
-      if(e && e.id === oldId) e.id = newId;
-    });
-    (store.itineraries || []).forEach(it => {
-      if(it && it.showId === oldId) it.showId = newId;
-    });
-    if(store.activeShowId === oldId) store.activeShowId = newId;
-    if(typeof overlay !== 'undefined' && overlay && overlay.type === 'event' && overlay.id === oldId) overlay.id = newId;
-    if(store._dirty && store._dirty.shows instanceof Set){
-      if(store._dirty.shows.has(oldId)){
-        store._dirty.shows.delete(oldId);
-        store._dirty.shows.add(newId);
-      }
-    }
-  }
-  if(table === 'venues'){
-    if(store.v2 && Array.isArray(store.v2.shows)){
-      store.v2.shows.forEach(sh => {
-        if(sh && sh.venue_id === oldId) sh.venue_id = newId;
-      });
-    }
-    (store.events || []).forEach(e => {
-      if(e && e._venueId === oldId) e._venueId = newId;
-    });
-  }
-  if(table === 'tours'){
-    (store.trips || []).forEach(t => { if(t && t.id === oldId) t.id = newId; });
-    (store.events || []).forEach(e => { if(e && e.tripId === oldId) e.tripId = newId; });
-  }
-  if(table === 'artists'){
-    (store.artists || []).forEach(a => { if(a && a.id === oldId) a.id = newId; });
-  }
-}
 
 /* Drop FKs that don't belong to this org — otherwise PostgREST returns 409. */
 async function v2OrgScopedFk(sb, table, orgId, id){
@@ -312,10 +275,6 @@ async function v2UpsertById(sb, table, orgId, rowOrRows){
     return data || [];
   }
 }
-
-async function v2UpsertByLegacy(sb, table, orgId, rowOrRows){
-  return v2UpsertById(sb, table, orgId, rowOrRows);
-}
 async function v2UpsertOneByLegacy(sb, table, orgId, row){
   const rows = await v2UpsertById(sb, table, orgId, row);
   return rows[0] || null;
@@ -365,9 +324,6 @@ function v2UniversalFromTo(fromVal, toVal, extras){
     departure_location_name: from,
     arrival_location_name: to
   };
-}
-async function v2LoadLegacyIds(_sb, _table, _orgId){
-  return {};
 }
 
 async function v2UpsertFile(sb, orgId, att, storagePath, mime){
@@ -653,7 +609,106 @@ async function pushItinerarySubmissions(sb, orgId, itineraries, deletedIds){
   deletedIds.forEach(id => forgetGone('itinerary_submissions', id));
 }
 
+/* ---------- Newest wins ----------
+   Before saving, ask the server whether anyone edited the same items more
+   recently. Those items are not saved: the newer server copy is loaded
+   instead and the person is told. Everything else saves as normal. */
+const NEWEST_WINS_TABLES = ['shows', 'ideas', 'notes', 'note_folders', 'invoices', 'contacts', 'tours', 'journeys'];
+
+function newestWinsItems(dirty){
+  const items = [];
+  NEWEST_WINS_TABLES.forEach(table => {
+    const ids = dirtyIds(dirty, table);
+    if(!ids) return; /* whole-table or full sync: nothing to compare per item */
+    ids.forEach(id => {
+      if(!isUuid(id)) return;
+      const t = editTimeOf(table, id);
+      items.push({ table, id, edited_at: new Date(t || Date.now()).toISOString() });
+    });
+  });
+  return items;
+}
+
+async function claimNewestEdits(sb, items){
+  if(!items.length || !sb || typeof sb.rpc !== 'function') return null;
+  try{
+    const { data, error } = await sb.rpc('claim_edits', { p_items: items });
+    if(error || !data) return null; /* not set up yet, or no permission: save as before */
+    return {
+      conflicts: Array.isArray(data.conflicts) ? data.conflicts : [],
+      missing: Array.isArray(data.missing) ? data.missing : []
+    };
+  }catch(e){
+    return null;
+  }
+}
+
+function newestWinsLabel(table, id){
+  if(table === 'shows'){
+    const s = (store.events || []).find(e => e && e.id === id);
+    if(s && typeof showTitle === 'function') return showTitle(s);
+    return s ? (s.eventName || s.venue || 'A show') : 'A show';
+  }
+  const named = { ideas: store.ideas, notes: store.notes, contacts: store.contacts, invoices: store.invoices, tours: store.trips, note_folders: store.noteFolders };
+  const row = (named[table] || []).find(r => r && r.id === id);
+  const name = row && (row.title || row.name || row.number || row.text);
+  if(name) return String(name).slice(0, 40);
+  return ({ ideas: 'An idea', notes: 'A note', contacts: 'A contact', invoices: 'An invoice', tours: 'A tour', note_folders: 'A folder', journeys: 'A journey' })[table] || 'An item';
+}
+
+/* Edit times are only needed while an item is waiting to be saved. */
+function pruneEditTimes(){
+  const map = store && store._editedAt;
+  if(!map) return;
+  Object.keys(map).forEach(key => {
+    const i = key.indexOf(':');
+    if(i < 0 || !isDirty(key.slice(0, i), key.slice(i + 1))) delete map[key];
+  });
+}
+
+function dropDirtyId(dirty, table, id){
+  const d = dirty && dirty[table];
+  if(d instanceof Set) d.delete(id);
+}
+
 async function pushToSupabaseV2(orgId, dirtyIn){
+  const sb = getSupabase();
+  if(!sb || !orgId || !store) return null;
+  const dirty = dirtyIn ? cloneDirty(dirtyIn) : cloneDirty(store._dirty);
+  if(isEmptyDirty(dirty)) return null;
+
+  pruneEditTimes();
+  const claim = await claimNewestEdits(sb, newestWinsItems(dirty));
+  const conflicts = claim ? claim.conflicts : [];
+  conflicts.forEach(c => {
+    dropDirtyId(dirty, c.table, c.id);
+    dropDirtyId(store._dirty, c.table, c.id);
+    forgetEditTime(c.table, c.id);
+  });
+
+  const result = isEmptyDirty(dirty) ? null : await pushToSupabaseV2Rows(orgId, dirty);
+
+  /* New items only exist after the save, so record their edit time now. */
+  if(claim && claim.missing.length){
+    const again = claim.missing
+      .map(m => ({ table: m.table, id: m.id, edited_at: new Date(Date.now()).toISOString() }));
+    claimNewestEdits(sb, again);
+  }
+
+  if(conflicts.length){
+    const first = newestWinsLabel(conflicts[0].table, conflicts[0].id);
+    const msg = conflicts.length === 1
+      ? `${first} was changed on another device more recently. Kept the newer version.`
+      : `${conflicts.length} items were changed on another device more recently. Kept the newer versions.`;
+    if(typeof toast === 'function') toast(msg, 'refresh');
+    setTimeout(() => {
+      if(typeof loadFromSupabase === 'function') loadFromSupabase(orgId).catch(()=>{});
+    }, 0);
+  }
+  return result;
+}
+
+async function pushToSupabaseV2Rows(orgId, dirtyIn){
   const sb = getSupabase();
   if(!sb || !orgId || !store) return null;
   v2ClearIdRemaps();

@@ -211,20 +211,6 @@ function swapShowsModePanel() {
     setFab();
     return true;
 }
-function viewShows() {
-    const meta = showsModeMeta();
-    const isTours = showsMode === 'tours';
-    return `
-  <div class="tab-page${isTours ? ' shows-tours-view' : ''}" id="shows-mode-page">
-    <div class="tab-page-sticky">
-      <div class="lg-header">
-        <div><div class="lg-title" id="shows-mode-title">${esc(meta.title)}</div><div class="lg-sub" id="shows-mode-sub">${esc(meta.sub)}</div></div>
-        <div id="shows-mode-actions">${showsHeaderActionsHtml()}</div>
-      </div>
-    </div>
-    <div class="screen-pad tab-page-body" id="shows-mode-panel">${showsModePanelInner()}<div class="spacer"></div></div>
-  </div>`;
-}
 function setShowFilter(k) {
     showFilter = k;
     haptic();
@@ -295,157 +281,6 @@ function showListRow(e) {
         : `<div class="ic show-date-ic" style="background:${col}22;color:${col}">—</div>`;
     return `<div class="row show-row">${dateIc}<div class="show-row-wash show-row-card" style="--show-row-accent:${stripe}" onclick="openView('event','${e.id}')"><div class="body"><b>${showListTitleHtml(e, statusTag)}</b><span>${detail}</span></div><button type="button" class="header-btn show-row-edit" onclick="event.stopPropagation();eventMenu('${e.id}')" title="Edit show">${ICON.edit(16)}</button><div class="trail"><span style="font-size:12px;font-weight:400">${esc(relDay(e.date))}</span>${ICON.chevR(15)}</div></div></div>`;
 }
-/* ============================================================
-   HOME
-   ============================================================ */
-function viewHome() {
-    const e = sel.nextEvent();
-    const greeting = (() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; })();
-    let hero = '';
-    if (e) {
-        const flight = (e.flights || []).find(f => typeof flightHasDetails !== 'function' || flightHasDetails(f));
-        const flightMs = flight && flight.dep ? parseDT(...String(flight.dep).split(' '))?.getTime() : null;
-        const setMs = setStartMs(e.date, e.setTime);
-        const cF = flightMs ? countdown(flightMs) : null;
-        const cS = setMs ? countdown(setMs) : null;
-        const flightPass = (e.flights || []).map(f => {
-            const passes = typeof flightAllPasses === 'function' ? flightAllPasses(f) : (f.passes || []);
-            return passes.length ? { f, p: passes[0] } : null;
-        }).filter(Boolean)[0];
-        const hasContacts = !!(e.promoter && (e.promoter.phone || e.promoter.whatsapp)) || (e.contacts || []).some(c => c.phone || c.whatsapp);
-        const hasTransport = showDrivers(e).length > 0;
-        const liaisonReach = e.promoter && (e.promoter.phone || e.promoter.whatsapp);
-        const hasRem = (store.reminders || []).some(r => r.showId === e.id && !r.fired && (r.kind || 'manual') !== 'usb');
-        hero = `
-      <div class="hero tap nextshow" onclick="openView('event','${e.id}')">
-        <div class="hero-label">${ICON.music(14)} Next show · ${esc(relDay(e.date))}</div>
-        <div class="hero-venue">${esc(e.venue)}</div>
-        <div class="hero-city">${ICON.pin(14)} ${esc(e.city)}${e.country ? ', ' + esc(e.country) : ''}</div>
-        <div class="count-row">
-          <div class="count"><div class="count-k">${ICON.music(12)} Set time</div><div class="count-v" style="font-size:19px">${e.setTime ? esc(e.setTime) : 'TBA'}${e.endTime ? `<small> – ${esc(e.endTime)}</small>` : ''}</div></div>
-          <div class="count"><div class="count-k">${ICON.clock(12)} Starts in</div><div class="count-v"${setMs ? ` data-countdown-ms="${setMs}"` : ''}><span class="cd-txt">${cS && !cS.done ? cS.txt : '—'}</span><small class="cd-unit">${cS && !cS.done ? cS.unit : ''}</small></div></div>
-          ${flight ? `<div class="count"><div class="count-k">${ICON.plane(12)} Flight</div><div class="count-v"${flightMs ? ` data-countdown-ms="${flightMs}" data-countdown-off="Off"` : ''}><span class="cd-txt">${cF.done ? 'Off' : cF.txt}</span><small class="cd-unit">${cF.done ? '' : cF.unit}</small></div></div>` : ''}
-        </div>
-        <div class="hero-links">
-          <button type="button" class="hero-link" style="background:rgba(255,159,10,0.2);border-color:rgba(255,159,10,0.42);color:var(--text)" onclick="event.stopPropagation();sheetReminder('${e.id}')">${ICON.reminder(14)} ${hasRem ? 'Reminder on' : 'Set reminder'}</button>
-          ${flightPass ? `<button type="button" class="hero-link" onclick="event.stopPropagation();openPassByRef('${e.id}','${flightPass.p.id}','${flightPass.f.id}')">${ICON.ticket(14)} Boarding pass</button>` : ''}
-          ${hasContacts ? `<button type="button" class="hero-link" onclick="event.stopPropagation();openTourContacts('${e.id}')">${ICON.users(14)} Key contacts</button>` : ''}
-          ${hasTransport ? `<button type="button" class="hero-link" onclick="event.stopPropagation();showTransport('${e.id}')">${ICON.car(14)} Transport</button>` : ''}
-          ${liaisonReach ? `<button type="button" class="hero-link" onclick="event.stopPropagation();contactPromoter('${e.id}')">${ICON.chat(14)} Liaison</button>` : ''}
-          ${e.hotel ? `<button type="button" class="hero-link" onclick="event.stopPropagation();openMaps('${jsAttr(hotelMapQuery(e))}')">${ICON.bed(14)} ${esc(e.hotel.name || 'Accommodation')}</button>` : ''}
-          <button type="button" class="hero-link" onclick="event.stopPropagation();openMaps('${jsAttr(venueMapQuery(e))}')">${ICON.pin(14)} Venue</button>
-          <button type="button" class="hero-link" onclick="event.stopPropagation();shareDaySheet('${e.id}')">${ICON.share(14)} Day sheet</button>
-        </div>
-      </div>`;
-    }
-    else {
-        hero = `<div class="empty"><div class="ic">${ICON.calendar(28)}</div><b>No upcoming shows</b><span>Your next show appears here with countdowns and travel info.</span><button class="btn" style="margin-top:16px;max-width:260px" onclick="sheetEvent()">${ICON.plus(18)} Add your first show</button></div>`;
-    }
-    // Today's checklist = next event's checklist
-    const todayChecklist = e && e.checklist && e.checklist.length ? e.checklist : [];
-    const ideasWaiting = sel.ideas().filter(i => !i.done).slice(0, 2);
-    const recentNotes = sel.notes().slice(0, 2);
-    const today0 = new Date();
-    today0.setHours(0, 0, 0, 0);
-    const trips = runs().filter(r => parseDT(r.end) >= today0).slice(0, 2);
-    const nameBit = store.settings.artistName && store.settings.artistName !== 'You' ? ', ' + esc(store.settings.artistName) : '';
-    const photo = store.settings._homeHeaderUrl || store.settings.homeHeader;
-    const header = photo ? `
-  <div class="home-hero" style="background-image:url('${photo}');background-position:${typeof homeHeaderPositionCss === 'function' ? homeHeaderPositionCss() : 'center'}">
-    <div class="home-hero-actions">
-      <button class="header-btn glass" onclick="openSearch()">${ICON.search(20)}</button>
-      <button class="header-btn glass" onclick="openView('settings')">${ICON.settings(20)}</button>
-    </div>
-    <div class="home-hero-text"><div class="hero-hello">${greeting}${nameBit}</div><div class="hero-home">Home</div><div class="hero-date">${esc(typeof homePersonaBlurb === 'function' ? homePersonaBlurb() : 'your tour dashboard')}</div></div>
-  </div>` : `
-  <header class="home-greet-header screen-pad">
-    <div class="home-hero-actions">
-      <button class="header-btn" onclick="openSearch()">${ICON.search(20)}</button>
-      <button class="header-btn" onclick="openView('settings')">${ICON.settings(20)}</button>
-    </div>
-    <div class="home-greet-copy"><div class="hero-hello">${greeting}${nameBit}</div><div class="hero-date">${esc(typeof homePersonaBlurb === 'function' ? homePersonaBlurb() : 'your tour dashboard')}</div></div>
-  </header>`;
-    const st = computeStats();
-    const statsBlock = st.shows ? `
-    <div class="home-panel tap" onclick="openView('stats')">
-      <div class="home-panel-head home-panel-head-flex">
-        <span>Schedule snapshot</span>
-        <span class="home-panel-link">All stats</span>
-      </div>
-      <div class="home-stat-grid">
-        ${homeStat(ICON.music(14), 'var(--accent-2)', st.upcoming, 'Shows')}
-        ${homeStat(ICON.plane(14), 'var(--blue)', st.flightHrs + 'h', 'Flight time')}
-        ${homeStat(ICON.trips(14), 'var(--green)', st.daysAway, 'Days away')}
-        ${homeStat(ICON.globe(14), 'var(--pink)', st.cities, 'Cities')}
-      </div>
-    </div>` : '';
-    const feedPanels = [
-        statsBlock,
-        todayChecklist.length ? homePanel('Today\'s checklist', `<button type="button" class="home-panel-link" onclick="openView('event','${e.id}')">Open show</button>`, `<div class="card flush home-inset">${todayChecklist.slice(0, 4).map(i => checkRow(i, `toggleEventCheck('${e.id}','${i.id}')`)).join('')}</div>`) : '',
-        ideasWaiting.length ? homePanel('Ideas', `<button type="button" class="home-panel-link" onclick="go('ideas')">All</button>`, `<div class="card flush home-inset">${ideasWaiting.map(homeIdeaRow).join('')}</div>`) : '',
-        trips.length ? homePanel('Upcoming tours', `<button type="button" class="home-panel-link" onclick="goToursList()">All</button>`, `<div class="card flush home-inset">${trips.map(runRow).join('')}</div>`) : '',
-        recentNotes.length ? homePanel('Recent notes', `<button type="button" class="home-panel-link" onclick="goNotes()">All</button>`, `<div class="card flush home-inset">${recentNotes.map(noteRow).join('')}</div>`) : '',
-    ].filter(Boolean).join('');
-    return `
-  <div class="tab-page">
-  ${header}
-  <div class="screen-pad home-screen tab-page-body stagger"${photo ? ' style="margin-top:12px"' : ''}>
-    <section class="home-focus">${hero}</section>
-
-    <div class="home-actions">
-      <button type="button" class="home-action" onclick="sheetEvent()">${ICON.plus(15)} Add show</button>
-      <button type="button" class="home-action is-strong" onclick="sheetItineraryStart()">${ICON.file(15)} Upload itinerary</button>
-      <button type="button" class="home-action is-strong" onclick="sheetCalendarUpload()">${ICON.calendar(15)} Upload calendar</button>
-      <div class="home-create">
-        <button type="button" class="home-action" onclick="event.stopPropagation();this.nextElementSibling.hidden=!this.nextElementSibling.hidden">${ICON.plus(15)} Create</button>
-        <div class="home-create-menu" hidden>
-          <button type="button" onclick="sheetEvent()">New show</button>
-          <button type="button" onclick="sheetIdea()">New idea</button>
-          <button type="button" onclick="sheetNote()">New note</button>
-          <button type="button" onclick="pickEventForInvoice()">New invoice</button>
-          <button type="button" onclick="sheetContact()">New contact</button>
-        </div>
-      </div>
-    </div>
-    <div class="home-layout">
-      ${feedPanels ? `<div class="home-feed">${feedPanels}</div>` : ''}
-    </div>
-
-    <div class="spacer"></div>
-  </div>
-  </div>`;
-}
-function homePanel(title, linkHTML, bodyHTML) {
-    return `<div class="home-panel">
-    <div class="home-panel-head home-panel-head-flex"><span>${esc(title)}</span>${linkHTML || ''}</div>
-    ${bodyHTML}
-  </div>`;
-}
-function homeShortcut(onclick, iconHTML, color, label) {
-    return `<button type="button" class="home-sc" onclick="${onclick}"><span class="ic" style="background:${color}22;color:${color}">${iconHTML}</span><span>${esc(label)}</span></button>`;
-}
-function homeIdeaRow(i) {
-    const t = IDEA_TYPES[i.type] || IDEA_TYPES.other;
-    return `<div class="home-mini-row" onclick="openView('idea','${i.id}')">
-    <span class="home-mini-dot" style="background:${t.color}"></span>
-    <span class="home-mini-t">${esc(i.title)}</span>
-    <span class="home-mini-meta">${esc(t.label)}</span>
-    ${ICON.chevR(14)}
-  </div>`;
-}
-function homeStat(icon, color, value, label) {
-    return `<div class="home-stat">
-    <div class="home-stat-k" style="color:${color}">${icon} ${esc(label)}</div>
-    <div class="home-stat-v">${value}</div>
-  </div>`;
-}
-/* Shared small components */
-function checkRow(i, onclick) {
-    return `<div class="check ${i.done ? 'done' : ''}" data-id="${esc(i.id)}" onclick="${onclick}">
-    <div class="box">${ICON.check(15)}</div>
-    <div class="lbl">${esc(i.label)}</div>
-  </div>`;
-}
 function ideaCard(i) {
     const t = IDEA_TYPES[i.type] || IDEA_TYPES.other;
     const link = ideaLinkLabel(i);
@@ -470,24 +305,6 @@ function ideaLinkLabel(i) {
             return t.name;
     }
     return '';
-}
-function tripRow(t) {
-    const evs = sel.tripEvents(t.id);
-    const p = sel.tripProgress(t);
-    const active = store.activeTripId === t.id;
-    return `<div class="row" onclick="openView('trip','${t.id}')">
-    <div class="ic" style="background:${CATS[t.color] || CATS.purple}22;color:${CATS[t.color] || CATS.purple}">${ICON.bag(19)}</div>
-    <div class="body"><b>${esc(t.name)} ${active ? '<span class="tag confirmed" style="margin-left:4px">Active</span>' : ''}</b>
-      <span>${evs.length} show${evs.length !== 1 ? 's' : ''} · ${t.startDate ? fmtDate(t.startDate) : 'No dates'}${t.archived ? ' · Archived' : ''}</span></div>
-    <div class="trail">${p.pct}%${ICON.chevR(16)}</div>
-  </div>`;
-}
-function noteRow(n) {
-    const preview = (n.body || '').split('\n').filter(Boolean)[0] || 'No additional text';
-    return `<div class="note-row" onclick="openView('note','${n.id}')">
-    <b>${esc(n.title || 'Untitled')}</b>
-    <span class="meta"><span class="dt">${timeAgo(n.updated)}</span> · ${esc(preview.slice(0, 50))}</span>
-  </div>`;
 }
 /* ============================================================
    EVENT DETAIL — grouped panels
@@ -521,10 +338,6 @@ function showAdvancingStatus(e) {
         stateLabel: complete ? 'Complete' : 'In progress',
     };
 }
-function showAdvancingStatusHtml(e) {
-    const s = showAdvancingStatus(e);
-    return `<div class="show-hero-advancing is-${esc(s.state)}" aria-label="Show advancing: ${esc(s.stateLabel)}"><span class="show-hero-advancing-k">Show advancing</span><span class="show-hero-advancing-v">${esc(s.stateLabel)}</span></div>`;
-}
 function travelLegsGroupSummary(e) {
     const flightLegs = showLegs(e.id).filter(x => x.kind === 'travel' && (x.icon || 'plane') === 'plane').length;
     const manualFlights = (e.flights && e.flights.length) || 0;
@@ -556,7 +369,6 @@ function travelLegsGroupSummary(e) {
         parts.push(typeCounts.cycle + ' cycle' + (typeCounts.cycle > 1 ? 's' : ''));
     return parts.length ? parts.join(' · ') : 'Add travel';
 }
-function travelGroupSummary(e) { return travelLegsGroupSummary(e); }
 function stayGroupSummary(e) {
     const stayLegs = showLegs(e.id).filter(x => x.kind === 'stay').length;
     const h = e.hotel;
@@ -609,18 +421,6 @@ function dealGroupSummary(e) {
     if (!c.gross)
         return 'Add the fee or mark as not disclosed';
     return fmtMoney(c.gross, c.cur) + (c.paid ? ' · paid' : ' · unpaid');
-}
-function flightsSubsection(e) {
-    const legs = showLegs(e.id).filter(x => x.kind === 'travel' && (x.icon || 'plane') === 'plane');
-    const manual = (e.flights || []).filter(f => typeof flightHasDetails !== 'function' || flightHasDetails(f));
-    const cards = (typeof sortJourneysChrono === 'function' ? sortJourneysChrono : (list) => list.slice())([
-        ...legs.map(l => ({ id: 'leg-' + l.id, _kind: 'leg', date: l.date, start: l.start, time: l.time, dep: l.dep, trueDate: l.trueDate, data: l })),
-        ...manual.map(f => ({ id: 'flt-' + f.id, _kind: 'flight', date: e.date, dep: f.dep, data: f }))
-    ], e.date);
-    if (!cards.length)
-        return '';
-    const body = cards.map(card => `<div class="card flush flight-card-wrap">${card._kind === 'leg' ? travelLegCard(card.data) : flightLine(e.id, card.data)}</div>`).join('');
-    return showSubsection('ss-' + e.id + '-flights', 'Flights', `<button type="button" class="add" onclick="sheetFlight('${e.id}','__new__')">Add</button>`, body, false, true);
 }
 /* A UK show — UK postcodes are granular (a postcode ≈ a building) so they land
    exactly; postcodes elsewhere cover a wide area and Maps resolves them to the
@@ -675,63 +475,6 @@ function hotelMapQuery(e) {
         return false; seen.add(k); return true; })
         .join(', ');
 }
-function hotelStayCardHtml(e) {
-    const h = e.hotel;
-    if (!h)
-        return '';
-    const addr = typeof formatHotelAddress === 'function'
-        ? formatHotelAddress(h)
-        : [h.address, h.postcode].filter(Boolean).join(', ');
-    const conf = typeof hotelBookingRef === 'function' ? hotelBookingRef(h) : (h.conf || h.bookingRef || '');
-    const mapQ = hotelMapQuery(e);
-    const inn = h.checkin ? fmtDate(h.checkin) : (h.checkin || '');
-    const out = h.checkout ? fmtDate(h.checkout) : (h.checkout || '');
-    const dates = [inn, out].filter(Boolean).join(' → ');
-    const nameHtml = h.name ? `<div class="show-stay-name">${esc(h.name)}</div>` : '';
-    const addrHtml = addr ? `<div class="show-stay-addr">${esc(addr)}</div>` : '';
-    const datesHtml = dates ? `<div class="show-stay-meta">${esc(dates)}</div>` : '';
-    const confHtml = conf ? `<div class="show-stay-meta">Ref ${esc(conf)}</div>` : '';
-    const mapsBtn = mapQ
-        ? `<button type="button" class="show-stay-maps" title="Open in Maps" onclick="event.stopPropagation();openMaps('${jsAttr(mapQ)}')">${ICON.map(16)} Maps</button>`
-        : '';
-    const phoneHtml = h.phone
-        ? `<div class="show-stay-extra" onclick="event.stopPropagation();callNumber('${jsAttr(h.phone)}')">${esc(h.phone)}</div>`
-        : '';
-    const emailHtml = h.email
-        ? `<div class="show-stay-extra" onclick="event.stopPropagation();copyText('${jsAttr(h.email)}')">${esc(h.email)}</div>`
-        : '';
-    const notesHtml = noteItemsHas(h.notes)
-        ? `<div class="show-stay-notes" onclick="event.stopPropagation()">${noteItemsReadHtml('Room notes', h.notes)}</div>`
-        : '';
-    return `<div class="card flush show-stay-card" onclick="sheetHotel('${e.id}')">
-    <div class="show-stay-head">
-      <span class="show-stay-head-ic" aria-hidden="true">${ICON.bed(18)}</span>
-      <span class="show-stay-head-title">Accommodation</span>
-    </div>
-    <div class="show-stay-main">
-      <div class="show-stay-body">${nameHtml}${addrHtml}${datesHtml}${confHtml}</div>
-      ${mapsBtn}
-    </div>
-    ${phoneHtml}${emailHtml}${notesHtml}
-  </div>`;
-}
-function hotelStayBody(e) {
-    const legs = showLegs(e.id).filter(x => x.kind === 'stay').sort(legSort);
-    let body = '';
-    if (legs.length)
-        body += `<div class="card flush">${legs.map(journeyRow).join('')}</div>`;
-    if (e.hotel)
-        body += hotelStayCardHtml(e);
-    if (!body) {
-        body = `<div class="show-compact-row" onclick="sheetHotel('${e.id}')"><span>There is currently no accommodation</span><button type="button" class="add" onclick="event.stopPropagation();sheetHotel('${e.id}')">Add</button></div>`;
-    }
-    return body;
-}
-function hotelSubsection(e) {
-    const has = !!(showLegs(e.id).filter(x => x.kind === 'stay').length || e.hotel);
-    const headAct = has ? `<button type="button" class="add" onclick="sheetHotel('${e.id}')">${e.hotel ? 'Edit' : 'Add'}</button>` : '';
-    return showSubsection('ss-' + e.id + '-hotel', 'Accommodation', headAct, hotelStayBody(e), !has);
-}
 /* Chronological rank for a driver by its journey: arrival → set → departure.
    Only used when no date/time is available. */
 function driverJourneyRank(j) {
@@ -782,30 +525,6 @@ function groundArrangeSummary(d) {
 }
 window.groundPreferredKey = groundPreferredKey;
 window.groundArrangeSummary = groundArrangeSummary;
-/* Resolve a journey's DESTINATION (arrival location) to a Maps query. */
-function driverDestMapQuery(e, d) {
-    ensureDriverLocations(d);
-    if (typeof resolveJourneyEndpoint === 'function') {
-        const q = resolveJourneyEndpoint(d, 'to', e, (e && e.city) || '', 'destination', (d && d.date) || (e && e.date));
-        if (q)
-            return q;
-    }
-    const destRaw = (d && (d.toName || d.to)) || '';
-    const j = destRaw || ((d && d.journey) || '');
-    const parts = j.split(/→|->|>|–|-/);
-    const dest = (destRaw || (parts.length > 1 ? parts[parts.length - 1] : (parts[0] || ''))).trim().toLowerCase();
-    if (/venue/.test(dest))
-        return venueMapQuery(e);
-    if (/hotel/.test(dest))
-        return hotelMapQuery(e);
-    if (/airport/.test(dest)) {
-        const code = (typeof transferAirportCode === 'function') ? transferAirportCode(e, false, e.date) : null;
-        return code ? code + ' airport' : ((e.city ? e.city + ' ' : '') + 'airport');
-    }
-    if (dest)
-        return dest + (e.city && !dest.includes(e.city.toLowerCase()) ? ' ' + e.city : '');
-    return '';
-}
 function travelRouteFromPlaces(from, to, mode, fromName, toName) {
     if (!(from || to || fromName || toName))
         return '';
@@ -994,18 +713,6 @@ function driverCard(eid, d, idx) {
     </div>
   </div>`;
 }
-function driverSubsection(e) {
-    const legs = showLegs(e.id).filter(x => x.kind === 'travel' && isDriverItem(x));
-    const ordered = orderedDrivers(e);
-    const cards = (typeof sortJourneysChrono === 'function' ? sortJourneysChrono : (list) => list.slice())([
-        ...legs.map(l => ({ id: 'leg-' + l.id, _kind: 'leg', date: l.date, start: l.start, time: l.time, dep: l.dep, trueDate: l.trueDate, data: l })),
-        ...ordered.map(o => ({ id: 'drv-' + (o.d.id || o.idx), _kind: 'driver', date: o.d.date, time: o.d.time, start: o.d.start, dep: o.d.dep, data: o }))
-    ], e.date);
-    if (!cards.length)
-        return '';
-    const body = cards.map(card => `<div class="card flush flight-card-wrap">${card._kind === 'leg' ? travelLegCard(card.data) : driverCard(e.id, card.data.d, card.data.idx)}</div>`).join('');
-    return showSubsection('ss-' + e.id + '-driver', 'Ground transport', `<button type="button" class="add" onclick="sheetDriver('${e.id}')">Add</button>`, body, false, true);
-}
 const TRAVEL_TYPE_SECTIONS = [
     { key: 'train', icon: 'train', title: 'Trains', mode: 'train' },
     { key: 'coach', icon: 'bus', title: 'Coaches', mode: 'coach' },
@@ -1037,10 +744,6 @@ function travelTypeKey(l) {
     if (/cycle|bike/.test(t))
         return 'cycle';
     return 'coach';
-}
-function travelLegsOfType(e, key) {
-    const list = showLegs(e.id).filter(x => travelTypeKey(x) === key);
-    return typeof sortJourneysChrono === 'function' ? sortJourneysChrono(list, e.date) : list.sort(legSort);
 }
 function travelLegSupportsTickets(l) {
     const icon = (l && l.icon) || 'train';
@@ -1134,22 +837,10 @@ function travelLegCard(l) {
     </div>
   </div>`;
 }
-function travelTypeSubsection(e, spec) {
-    const legs = travelLegsOfType(e, spec.key);
-    if (!legs.length)
-        return '';
-    return showSubsection('ss-' + e.id + '-' + spec.key, spec.title, `<button type="button" class="add" onclick="sheetTravelLeg('${e.id}','${spec.mode}')">Add</button>`, legs.map(l => `<div class="card flush flight-card-wrap">${travelLegCard(l)}</div>`).join(''), false, true);
-}
-function travelTypeSubsections(e) {
-    return TRAVEL_TYPE_SECTIONS.map(spec => travelTypeSubsection(e, spec)).join('');
-}
 window.travelTypeKey = travelTypeKey;
 window.travelLegCard = travelLegCard;
 window.driverCard = driverCard;
 window.TRAVEL_TYPE_SECTIONS = TRAVEL_TYPE_SECTIONS;
-function addTravelModeBtn(eid, key, icon, title, sub) {
-    return `<button type="button" class="edit-section-btn add-travel-mode-btn" onclick="addTravelMode('${eid}','${key}')"><span class="ic">${(ICON[icon] || ICON.plane)(16)}</span><span><b>${title}</b><small>${sub}</small></span></button>`;
-}
 function closeAddTravelOtherMenu(from) {
     const wrap = from && from.closest && from.closest('.add-travel-other-wrap');
     if (!wrap)
@@ -1181,149 +872,6 @@ function toggleAddTravelOther(btn) {
 }
 window.toggleAddTravelOther = toggleAddTravelOther;
 window.closeAddTravelOtherMenu = closeAddTravelOtherMenu;
-function addTravelOtherMenuRow(eid, key, icon, title, sub) {
-    return `<button type="button" role="menuitem" class="add-travel-other-menu-row" onclick="addTravelMode('${eid}','${key}');closeAddTravelOtherMenu(this)"><span class="add-travel-other-menu-ic">${(ICON[icon] || ICON.plane)(16)}</span><span class="add-travel-other-menu-txt"><b>${title}</b><small>${sub}</small></span></button>`;
-}
-function addTravelPickerHtml(eid) {
-    const primary = [
-        ['flight', 'plane', 'Flight', 'Number, times, passengers and boarding passes'],
-        ['ground', 'car', 'Drive', 'Pre-arranged or arrange at time'],
-        ['train', 'train', 'Train', 'Stations, times and service number'],
-    ];
-    const other = [
-        ['coach', 'bus', 'Coach', 'Service and times'],
-        ['ferry', 'ferry', 'Ferry', 'Ports and times'],
-        ['walk', 'walk', 'Walk', 'On foot between places'],
-        ['cycle', 'cycle', 'Cycle', 'Bike between places'],
-    ];
-    const otherMenu = other.map(([key, icon, title, sub]) => addTravelOtherMenuRow(eid, key, icon, title, sub)).join('');
-    const otherToggle = `<button type="button" class="edit-section-btn add-travel-mode-btn add-travel-other-toggle" aria-expanded="false" onclick="toggleAddTravelOther(this)"><span class="ic">${ICON.bag(16)}</span><span><b>Other</b><small>Coach, ferry, walk, cycle</small></span><span class="add-travel-other-chev" aria-hidden="true">${ICON.chevDown(16)}</span></button>`;
-    return `<div class="block-title" style="margin:2px 2px 8px">Add travel</div><div class="add-travel-picker"><div class="edit-section-grid add-travel-mode-grid" style="margin-bottom:12px">${primary.map(([key, icon, title, sub]) => addTravelModeBtn(eid, key, icon, title, sub)).join('')}<div class="add-travel-other-wrap add-travel-other-drop">${otherToggle}<div class="card flush add-travel-other-menu" role="menu" aria-label="Other travel">${otherMenu}</div></div></div></div>`;
-}
-function travelSectionWhen(items, date) {
-    return typeof earliestJourneyMs === 'function' ? earliestJourneyMs(items, date) : Number.POSITIVE_INFINITY;
-}
-function travelGroupBody(e) {
-    const flightItems = showLegs(e.id).filter(x => x.kind === 'travel' && (x.icon || 'plane') === 'plane')
-        .concat((e.flights || []).filter(f => typeof flightHasDetails !== 'function' || flightHasDetails(f)));
-    const groundItems = showLegs(e.id).filter(x => x.kind === 'travel' && isDriverItem(x)).concat(showDrivers(e));
-    const blocks = [
-        { when: travelSectionWhen(flightItems, e.date), html: flightsSubsection(e) },
-        ...TRAVEL_TYPE_SECTIONS.map(spec => ({
-            when: travelSectionWhen(travelLegsOfType(e, spec.key), e.date),
-            html: travelTypeSubsection(e, spec)
-        })),
-        { when: travelSectionWhen(groundItems, e.date), html: driverSubsection(e) }
-    ].filter(b => b.html);
-    blocks.sort((a, b) => a.when - b.when);
-    return blocks.length
-        ? (`<div class="show-travel-types">${blocks.map(b => b.html).join('')}</div><div class="show-travel-add-footer"><button type="button" class="quiet-add quiet-add-text" onclick="sheetAddTravel('${e.id}')">Add travel</button></div>`)
-        : addTravelPickerHtml(e.id);
-}
-function stayGroupBody(e) { return hotelStayBody(e); }
-function contactsBodyInner(e) {
-    const cs = e.contacts || [];
-    const p = e.promoter;
-    const has = !!(p || cs.length);
-    if (!has) {
-        return `<div class="show-compact-row" onclick="sheetEventContact('${e.id}')"><span>Add a key contact</span><button type="button" class="add" onclick="event.stopPropagation();sheetEventContact('${e.id}')">Add</button></div>`;
-    }
-    const liaisonRow = p ? `<div class="info-line info-line-stacked show-venue-row is-block">
-    <div class="ic">${ICON.user(16)}</div>
-    <div class="tx" style="flex:1;min-width:0" onclick="sheetPromoter('${e.id}')">${detailParts('Artist Liaison', esc(p.name || 'Liaison'), p.phone ? esc(p.phone) : '')}</div>
-    ${p.phone ? `<button class="show-venue-action" onclick="callNumber('${jsAttr(p.phone)}')">${ICON.phone(15)}</button>` : ''}
-    ${(p.whatsapp || p.phone) ? `<button class="show-venue-action" onclick="whatsapp('${jsAttr(p.whatsapp || p.phone)}')">${ICON.chat(15)}</button>` : ''}
-  </div>` : '';
-    const otherRows = cs.map(ct => `<div class="info-line info-line-stacked show-venue-row is-block">
-    <div class="ic">${ICON.user(16)}</div>
-    <div class="tx" style="flex:1;min-width:0" onclick="sheetEventContact('${e.id}','${ct.id}')">${detailParts(ct.role ? esc(showContactRoleLabel(ct.role)) : 'Contact', esc(ct.name || 'Contact'), ct.phone ? esc(ct.phone) : '')}</div>
-    ${ct.phone ? `<button class="show-venue-action" onclick="callNumber('${jsAttr(ct.phone)}')">${ICON.phone(15)}</button>` : ''}
-    ${(ct.whatsapp || ct.phone) ? `<button class="show-venue-action" onclick="whatsapp('${jsAttr(ct.whatsapp || ct.phone)}')">${ICON.chat(15)}</button>` : ''}
-  </div>`).join('');
-    return `<div class="show-venue-stack">${liaisonRow}${otherRows}</div><div style="padding:8px 2px 0"><button type="button" class="quiet-add" onclick="sheetKeyContacts('${e.id}')">Edit contacts</button></div>`;
-}
-function contactsGroupBody(e) { return contactsBodyInner(e); }
-function attachmentsThumbBody(e) {
-    return `<div class="thumb-row">
-    ${(e.attachments || []).map(a => attachThumb(e.id, a)).join('')}
-    <label class="thumb thumb-add">${ICON.plus(22)}<span>Add</span><input type="file" accept="image/*,application/pdf" style="display:none" onchange="uploadAttachment('${e.id}',this)"></label>
-  </div>`;
-}
-function attachmentsGroupBody(e) {
-    const n = (e.attachments || []).length;
-    if (!n)
-        return `<label class="show-compact-row"><span>Attachments</span><span class="add">Add</span><input type="file" accept="image/*,application/pdf" style="display:none" onchange="uploadAttachment('${e.id}',this)"></label>`;
-    return attachmentsThumbBody(e);
-}
-function venueSubsection(e) {
-    const addr = formatVenueAddress(e);
-    const addrDisplay = addr || (e.city ? [e.city, e.country].filter(Boolean).join(', ') : '') || 'Tap to add';
-    const mapQ = venueMapQuery(e);
-    const body = `<div class="show-venue-stack">
-    <div class="info-line show-venue-row is-block">
-      <div class="ic">${ICON.pin(16)}</div>
-      ${fieldTx('Address', `<span>${esc(addrDisplay)}</span>`)}
-      ${mapQ ? `<button type="button" class="show-venue-action" onclick="openMaps('${jsAttr(mapQ)}')" title="Open in Maps">${ICON.map(16)}</button>` : ''}
-      <button type="button" class="header-btn show-venue-edit" onclick="sheetVenueAddr('${e.id}')" title="Edit venue">${ICON.edit(15)}</button>
-    </div>
-  </div>`;
-    return showSubsection('ss-' + e.id + '-venue', 'Venue', '', body, false);
-}
-function advanceSubsection(e) {
-    const a = e.advance || {};
-    const sched = (a.schedule || []).filter(s => (s.time || s.label || s.title));
-    const schedHTML = sched.length ? `<div class="ro-list">${sched.map(s => `<div class="ro-row"><div class="ro-lab">${esc(s.label || s.title || '')}</div><div class="ro-time">${esc(s.time || '')}</div></div>`).join('')}</div>` : '';
-    const navExtra = a.navAddr ? `<button class="show-venue-action" onclick="openMaps('${jsAttr(a.navAddr)}')">${ICON.map(16)}</button>` : '';
-    const hasAny = countAdvanceFields(a) > 0;
-    const editBtn = `<button type="button" class="add" onclick="sheetAdvance('${e.id}')">${hasAny ? 'Edit' : 'Add'}</button>`;
-    if (!hasAny) {
-        return showSubsection('ss-' + e.id + '-advancing', 'Show-day details', editBtn, `<div class="show-venue-empty"><div class="card tap" onclick="sheetAdvance('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.checkList(20)} Add show-day details<div style="margin-top:4px;font-size:12px;font-weight:400">Access, soundcheck, running order, wifi…</div></div></div>`);
-    }
-    const scheduleRows = [advRow(ICON.pin(16), 'Stage / area', a.stage), schedHTML ? `<div class="info-line show-venue-row is-block" style="align-items:flex-start"><div class="ic">${ICON.clock(16)}</div><div class="tx" style="width:100%"><div class="k">Running order</div>${schedHTML}</div></div>` : ''].filter(Boolean).join('');
-    const accessRows = [advRow(ICON.planeUp(16), 'Access / arrival', a.access), advRow(ICON.music(16), 'Sound check', a.soundcheck), advRow(ICON.clock(16), 'Curfew', a.curfew), advRow(ICON.pin(16), 'Navigation address', a.navAddr, navExtra)].filter(Boolean).join('');
-    const backstageRows = [advRow(ICON.face(16), 'Dressing room', a.dressingRoom), advRow(ICON.users(16), 'Guest list', a.guestlist), advRow(ICON.bag(16), 'Catering / rider', a.catering), advRow(ICON.car(16), 'Parking', a.parking), advRow(ICON.globe(16), 'WiFi', a.wifi)].filter(Boolean).join('');
-    const otherRows = advRow(ICON.note(16), 'Remarks', a.remarks);
-    const mini = (title, rows) => rows ? `<div class="show-adv-mini"><div class="show-adv-mini-head">${esc(title)}</div><div class="show-venue-stack">${rows}</div></div>` : '';
-    const body = mini('Schedule', scheduleRows) + mini('Access', accessRows) + mini('Backstage', backstageRows) + mini('Other', otherRows);
-    return showSubsection('ss-' + e.id + '-advancing', 'Show-day details', editBtn, body, false);
-}
-function contactsSubsection(e) {
-    const cs = e.contacts || [];
-    const p = e.promoter;
-    const has = !!(p || cs.length);
-    const headBtn = has
-        ? `<button type="button" class="add" onclick="sheetKeyContacts('${e.id}')">Edit</button>`
-        : `<button type="button" class="add" onclick="sheetEventContact('${e.id}')">Add</button>`;
-    const body = has
-        ? contactsBodyInner(e).replace(/^<div style="padding:0 2px 8px">[\s\S]*?<\/div>/, '')
-        : `<div class="show-venue-empty"><div class="card tap" onclick="sheetEventContact('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.users(20)} Add a key contact</div></div>`;
-    return showSubsection('ss-' + e.id + '-contacts', 'Key contacts', headBtn, body, false);
-}
-function venueGroupBody(e) {
-    return venueSubsection(e) + advanceSubsection(e);
-}
-function contentSubsection(e) {
-    const linked = store.ideas.filter(x => x.eventId === e.id);
-    const addBtn = `<button type="button" class="add" onclick="attachIdeaPickForEvent('${e.id}')">Add idea</button>`;
-    let body = '';
-    if (e.content)
-        body += `<div class="card show-content-plan" style="margin:0 0 8px"><div class="show-content-plan-text">${esc(e.content)}</div></div>`;
-    if (linked.length)
-        body += `<div class="card flush">${linked.map(i => { const t = IDEA_TYPES[i.type] || IDEA_TYPES.other; return `<div class="row" onclick="openView('idea','${i.id}')"><div class="ic" style="background:${t.color}22;color:${t.color}">${ICON[t.icon](16)}</div><div class="body"><b>${esc(i.title)}</b><span>${t.label}${i.done ? ' · done' : ''}</span></div>${ICON.chevR(15)}</div>`; }).join('')}</div>`;
-    if (!body)
-        body = `<div class="card tap" onclick="sheetEvent('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600;margin:10px">${ICON.camera(20)} Set what to film / capture</div>`;
-    const has = !!(e.content || linked.length);
-    return showSubsectionFlat('ss-' + e.id + '-content', 'Content To Capture', addBtn, body);
-}
-function checklistSubsection(e) {
-    const cp = sel.eventChecklistProgress(e);
-    const addBtn = `<button type="button" class="add" onclick="sheetShowChecklist('${e.id}')">Add</button>`;
-    const title = cp.total ? `Checklist · ${cp.done}/${cp.total}` : 'Checklist';
-    const body = e.checklist && e.checklist.length
-        ? `<div class="card flush show-prep-checklist">${e.checklist.map(i => `<div class="check show-prep-check ${i.done ? 'done' : ''}" data-id="${esc(i.id)}"><div class="box" onclick="toggleEventCheck('${e.id}','${i.id}')">${ICON.check(15)}</div><div class="lbl" onclick="toggleEventCheck('${e.id}','${i.id}')">${esc(i.label)}</div><button class="del" onclick="delEventCheck('${e.id}','${i.id}')">${ICON.x(16)}</button></div>`).join('')}</div>`
-        : `<div class="card tap" onclick="sheetShowChecklist('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.checkList(20)} Add a checklist item</div>`;
-    return showSubsectionFlat('ss-' + e.id + '-checklist', title, addBtn, body);
-}
 function timelineStepRow(e, s, opts = {}) {
     const eid = e.id;
     const editable = !s.auto && opts.edit;
@@ -1358,330 +906,10 @@ function timelineAutoOpen(eid, s) {
         return `sheetAdvance('${eid}')`;
     return '';
 }
-function timelineIconName(kind, icon) {
-    const ic = String(icon || '').toLowerCase();
-    if (kind === 'flight' || ic === 'planetop' || ic === 'plane')
-        return 'planeTop';
-    if (kind === 'hotel' || ic === 'bed')
-        return 'bed';
-    if (ic === 'train' || ic === 'rail')
-        return 'train';
-    if (ic === 'ferry' || ic === 'boat')
-        return 'ferry';
-    if (ic === 'walk')
-        return 'walk';
-    if (kind === 'transport' || ic === 'car')
-        return 'car';
-    if (kind === 'arrival' || ic === 'pin')
-        return 'pin';
-    if (kind === 'set' || ic === 'music')
-        return 'music';
-    if (kind === 'advance' || ic === 'clock')
-        return 'clock';
-    return icon || 'clock';
-}
-function timelinePreviewTier(s) {
-    if (s.kind === 'set')
-        return 'performance';
-    if (s.kind === 'arrival' || s.kind === 'advance')
-        return 'milestone';
-    const t = String(s.title || '').toLowerCase();
-    if (s.kind === 'custom' && /sound\s*check|meet\s*(&|and)?\s*greet|deadline|curfew|load[\s-]?in|doors|press|interview|performance|\bshow\b/.test(t))
-        return 'milestone';
-    return 'logistics';
-}
-function timelinePreviewTime(s) {
-    if (s.time)
-        return s.time;
-    const sub = String(s.sub || '').trim();
-    if (s.kind === 'advance' && /^\d{1,2}:\d{2}\b/.test(sub))
-        return sub.slice(0, 5);
-    return '';
-}
-function timelinePreviewSecondary(s) {
-    const sub = String(s.sub || '').trim();
-    if (s.kind === 'set')
-        return { text: s.endTime ? ('until ' + s.endTime) : '', hasNote: false };
-    if (!sub)
-        return { text: '', hasNote: false };
-    if (s.kind === 'transport') {
-        if (sub === 'No grounds' || /^Arrange at time/.test(sub))
-            return { text: sub === 'No grounds' ? 'Uber / taxi' : sub, hasNote: false };
-        const parts = sub.split(' · ');
-        const operator = (parts[0] || '').trim();
-        const rest = parts.slice(1).join(' · ').trim();
-        const opOk = operator.length > 0 && operator.length <= 42;
-        return { text: opOk ? operator : '', hasNote: !!rest || (!!operator && !opOk) };
-    }
-    if (s.kind === 'flight')
-        return sub.length <= 48 ? { text: sub, hasNote: false } : { text: '', hasNote: true };
-    if (s.kind === 'advance') {
-        const t = timelinePreviewTime(s);
-        if (t && (sub === t || sub.startsWith(t)))
-            return { text: '', hasNote: false };
-    }
-    if (sub.length > 48 || sub.includes('\n'))
-        return { text: '', hasNote: true };
-    return { text: sub, hasNote: false };
-}
-function compactShowTimelineIds(tl) {
-    const n = tl.length;
-    if (n <= 8)
-        return { ids: tl.map(s => s.id), hidden: 0 };
-    const keep = new Set();
-    const setIdx = tl.findIndex(s => s.kind === 'set');
-    tl.forEach((s, i) => {
-        if (timelinePreviewTier(s) !== 'logistics' || s.kind === 'flight' || s.kind === 'hotel')
-            keep.add(i);
-    });
-    const focus = setIdx >= 0 ? setIdx : tl.findIndex(s => timelinePreviewTier(s) === 'milestone');
-    if (focus >= 0) {
-        for (let i = Math.max(0, focus - 2); i <= Math.min(n - 1, focus + 2); i++)
-            keep.add(i);
-    }
-    if (keep.size > 9) {
-        const extras = [...keep].filter(i => {
-            const s = tl[i];
-            return timelinePreviewTier(s) === 'logistics' && s.kind !== 'flight' && s.kind !== 'hotel';
-        }).sort((a, b) => {
-            const origin = focus >= 0 ? focus : 0;
-            return Math.abs(b - origin) - Math.abs(a - origin);
-        });
-        for (const i of extras) {
-            if (keep.size <= 9)
-                break;
-            keep.delete(i);
-        }
-    }
-    const ids = [...keep].sort((a, b) => a - b).map(i => tl[i].id);
-    return { ids, hidden: n - ids.length };
-}
 function showTimelineOverviewCopy(tl) {
     if (!tl.length)
         return 'Builds from flights, hotel, transport and set time';
     return tl.length + ' timeline item' + (tl.length === 1 ? '' : 's') + ' · Travel, stay and show details update automatically';
-}
-function dayOverviewDayHead(g) {
-    return `<div class="tl-day-banner-row${g.today ? ' today' : ''}"><div class="tl-day-date-pill"><span class="tl-day-date-text">${esc(g.label)}</span></div></div>`;
-}
-function dayOverviewStepRow(e, s, live) {
-    const eid = e.id;
-    const openAuto = s.auto ? timelineAutoOpen(eid, s) : '';
-    const labelClick = s.auto && openAuto
-        ? `onclick="${openAuto}"`
-        : (!s.auto ? `onclick="sheetShowTimelineStep('${eid}','${s.id}')"` : '');
-    const icName = timelineIconName(s.kind, s.icon);
-    const icFn = ICON[icName] || ICON.clock;
-    const hasRoute = (s.kind === 'flight' || s.kind === 'transport') && (s.from || s.to);
-    const tier = timelinePreviewTier(s);
-    const bits = timelinePreviewSecondary(s);
-    const time = timelinePreviewTime(s);
-    let titleHtml = `<b>${esc(s.title || 'Step')}</b>`;
-    if (s.kind === 'flight' && (s.from || s.to) && typeof flightRouteHtml === 'function') {
-        titleHtml = `<div class="tl-route">${flightRouteHtml(s.from, s.to)}</div>`;
-    }
-    else if (s.kind === 'transport' && (s.from || s.to) && typeof groundRouteHtml === 'function') {
-        titleHtml = `<div class="tl-route">${groundRouteHtml(s.from, s.to, s.icon || 'car')}</div>`;
-    }
-    const note = bits.hasNote ? `<span class="tl-note">${ICON.note(11)} Note</span>` : '';
-    const sub = bits.text ? `<span class="tl-sub">${esc(bits.text)}</span>` : '';
-    const typeIc = hasRoute ? '' : `<div class="tl-type-ic">${icFn(tier === 'performance' ? 16 : 13)}</div>`;
-    const isNow = live && live.activeId === s.id;
-    const isBefore = live && (live.beforeIds || []).indexOf(s.id) >= 0;
-    const nowCls = `${isNow ? ' is-now' : ''}${isBefore ? ' is-before-now' : ''}`;
-    const nowStyle = isNow && live && live.progress ? ` style="--tl-now-progress:${live.progress}"` : '';
-    return `<div class="tl-item is-${tier}${s.done ? ' done' : ''}${nowCls}" data-id="${esc(s.id)}"${nowStyle}>
-    <div class="tl-time">${esc(time)}</div>
-    <div class="tl-rail"><span class="tl-node" role="presentation"></span></div>
-    <div class="tl-content is-${tier}${hasRoute ? ' has-route' : ''}" ${labelClick}>
-      ${typeIc}
-      <div class="tl-body">${titleHtml}${sub}${note}</div>
-    </div>
-  </div>`;
-}
-function dayOverviewBlock(e) {
-    const tl = typeof showDayTimeline === 'function' ? showDayTimeline(e) : (e.timeline || []);
-    const addBtn = `<button type="button" class="add" onclick="sheetShowTimeline('${e.id}')">${tl.length ? 'Edit' : 'Add'}</button>`;
-    const grouped = typeof groupShowTimelineByDay === 'function' ? groupShowTimelineByDay(e, tl) : { multi: false, groups: [{ steps: tl }] };
-    const body = tl.length
-        ? `<div class="timeline show-day-timeline tl-preview">${(grouped.groups || []).map(g => {
-            const steps = g.steps || [];
-            if (!steps.length)
-                return '';
-            const head = g.label ? dayOverviewDayHead(g) : '';
-            return head + steps.map(s => dayOverviewStepRow(e, s, null)).join('');
-        }).join('')}</div>`
-        : `<div class="card tap" onclick="sheetShowTimeline('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.clock(20)} Add show details — this overview fills in automatically</div>`;
-    return `<section class="show-day-overview is-embedded">${showSubsection('ss-' + e.id + '-timeline', 'Show timeline', addBtn, body, true)}</section>`;
-}
-function timelineSubsection(e) {
-    const tl = typeof showDayTimeline === 'function' ? showDayTimeline(e) : (e.timeline || []);
-    const addBtn = `<button type="button" class="add" onclick="sheetShowTimeline('${e.id}')">${tl.length ? 'Edit' : 'Add'}</button>`;
-    if (!tl.length) {
-        return showSubsection('ss-' + e.id + '-timeline', 'Day timeline', addBtn, `<div class="card tap" onclick="sheetShowTimeline('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.clock(20)} Add show details — timeline fills in automatically</div>`);
-    }
-    const body = `<div class="card flush">${tl.map(s => timelineStepRow(e, s)).join('')}</div>
-    <div class="hint" style="text-align:left;padding:8px 4px 0">Flights, hotel, transport and set time appear here automatically. Tap Edit to add custom steps.</div>`;
-    return showSubsection('ss-' + e.id + '-timeline', 'Day timeline', addBtn, body, false);
-}
-function attachmentsSubsection(e) {
-    const has = !!(e.attachments || []).length;
-    const body = has ? attachmentsThumbBody(e) : '';
-    return showSubsection('ss-' + e.id + '-attachments', 'Attachments', '', body, has);
-}
-function remindersSubsection(e) {
-    const manual = typeof reminderFor === 'function' ? reminderFor(e.id) : null;
-    const usb = (store.reminders || []).find(r => r.showId === e.id && !r.fired && (r.kind || '') === 'usb');
-    const rows = [];
-    if (manual)
-        rows.push(manual);
-    if (usb && (!manual || usb.id !== manual.id))
-        rows.push(usb);
-    const has = rows.length > 0;
-    const addBtn = `<button type="button" class="add" onclick="sheetReminder('${e.id}')">${has ? 'Edit' : 'Add'}</button>`;
-    const fmtWhen = at => {
-        try {
-            return new Date(at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        }
-        catch (err) {
-            return '';
-        }
-    };
-    const rowHtml = r => {
-        const title = r.kind === 'usb' ? "Don't forget your USB" : (r.label || 'Reminder');
-        const when = r.at ? fmtWhen(r.at) : '';
-        return `<div class="row" onclick="sheetReminder('${e.id}')"><div class="ic" style="background:var(--orange-soft);color:var(--orange)">${ICON.reminder(16)}</div><div class="body"><b>${esc(title)}</b>${when ? `<span>${esc(when)}</span>` : ''}</div>${ICON.chevR(15)}</div>`;
-    };
-    const body = has
-        ? `<div class="card flush">${rows.map(rowHtml).join('')}</div>`
-        : `<div class="card tap" onclick="sheetReminder('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.reminder(20)} Set a show reminder<div style="margin-top:4px;font-size:12px;font-weight:400">Before set time or on the morning of the show</div></div>`;
-    return showSubsectionFlat('ss-' + e.id + '-reminders', 'Reminders', addBtn, body);
-}
-function notesSubsection(e) {
-    const has = typeof noteItemsHas === 'function' ? noteItemsHas(e.notes) : !!(e.notes && String(e.notes).trim());
-    const items = (typeof parseNoteItems === 'function' ? parseNoteItems(e.notes) : []);
-    const rows = (items.length ? items : [{ id: 'draft', text: '' }]).map(n => `
-    <div class="note-item" data-note-id="${esc(n.id)}">
-      <textarea class="textarea note-item-text" placeholder="Anything to remember about this show…" onblur="saveEventNotes('${e.id}', collectNoteItems('show-notes-${e.id}'))">${esc(n.text || '')}</textarea>
-      <button type="button" class="note-item-del" onclick="removeNoteItemRow(this);saveEventNotes('${e.id}', collectNoteItems('show-notes-${e.id}'))" aria-label="Remove note">${ICON.x(16)}</button>
-    </div>`).join('');
-    const body = `<div class="note-items" data-note-list="show-notes-${e.id}">${rows}
-    <button type="button" class="btn secondary note-items-add" onclick="addNoteItemRow(this,'Anything to remember about this show…')">${ICON.plus(15)} Add note</button>
-  </div>`;
-    const notesAdd = has
-        ? `<button type="button" class="add" onclick="addNoteItemRow(document.querySelector('[data-note-list=\\'show-notes-${e.id}\\'] .note-items-add'),'Anything to remember about this show…')">Add</button>`
-        : `<button type="button" class="add" onclick="sheetShowNotes('${e.id}')">Add</button>`;
-    return showSubsectionFlat('ss-' + e.id + '-notes', 'Internal notes', notesAdd, body);
-}
-function prepGroupBody(e) {
-    return remindersSubsection(e) + checklistSubsection(e) + contentSubsection(e) + notesSubsection(e);
-}
-function moneyGroupBody(e) {
-    if (e.finance && e.finance.notDisclosed) {
-        return `<div class="card tap deal-card" onclick="sheetFinance('${e.id}')" style="padding:15px 16px;display:flex;align-items:center;gap:12px">
-      <div class="deal-card-ic">${ICON.coins(17)}</div>
-      <div class="deal-card-body"><span class="deal-card-k">Deal</span><span class="deal-card-v">Not disclosed</span></div>
-      ${ICON.chevR(15)}
-    </div>`;
-    }
-    const c = money.eventCalc(e);
-    const base = store.settings.baseCurrency;
-    const showBase = c.cur !== base;
-    if (!c.gross) {
-        return `<div class="card tap" onclick="sheetFinance('${e.id}')" style="text-align:center;color:var(--text-3);padding:16px">${ICON.money(22)}<div style="margin-top:6px;font-weight:600">Add the deal / fee</div></div>`;
-    }
-    return `<div class="card" style="padding:14px 16px">
-    <div class="deal-head">
-      <div>
-        <div class="deal-k">${esc((e.finance.dealType) || 'Fee')}${e.finance.estimated ? ' · est.' : ''}</div>
-        <div class="deal-amount">${fmtMoney(c.gross, c.cur)}</div>
-        ${showBase ? `<div class="deal-meta">≈ ${fmtBase(c.grossBase)}</div>` : ''}
-      </div>
-      <div class="deal-head-actions">
-        <span class="tag ${c.paid ? 'confirmed' : 'hold'}">${c.paid ? 'Paid' : 'Unpaid'}</span>
-        <button class="header-btn" style="width:38px;height:38px;${c.paid ? 'background:var(--green-soft);color:var(--green)' : ''}" onclick="togglePaid('${e.id}')">${ICON.check2(19)}</button>
-      </div>
-    </div>
-    <div class="divi" style="margin:13px 0"></div>
-    <div class="deal-rows">
-      <div class="deal-row"><span class="deal-row-k">Fee</span><span class="deal-row-v">${fmtMoney(c.gross, c.cur)}</span></div>
-      ${c.commissionAmt ? `<div class="deal-row"><span class="deal-row-k">Agent commission (${e.finance.commission}%)</span><span class="deal-row-v neg">− ${fmtMoney(c.commissionAmt, c.cur)}</span></div>` : ''}
-      ${c.expenses ? `<div class="deal-row"><span class="deal-row-k">Expenses</span><span class="deal-row-v neg">− ${fmtMoney(c.expenses, c.cur)}</span></div>` : ''}
-      ${c.perDiem ? `<div class="deal-row"><span class="deal-row-k">Per diem</span><span class="deal-row-v pos">+ ${fmtMoney(c.perDiem, c.cur)}</span></div>` : ''}
-      <div class="divi" style="margin:4px 0"></div>
-      <div class="deal-row deal-row-total"><span class="deal-row-k">Net take-home</span><span class="deal-row-v">${fmtMoney(c.net, c.cur)}</span></div>
-      ${showBase ? `<div class="deal-row"><span class="deal-row-k"></span><span class="deal-meta">≈ ${fmtBase(c.netBase)}</span></div>` : ''}
-    </div>
-    ${(e.finance.expenses || []).length ? `<div class="deal-expenses">${e.finance.expenses.map(x => `<div class="deal-row"><span class="deal-row-k">${esc(x.label || 'Expense')}</span><span class="deal-row-v">${fmtMoney(x.amount, c.cur)} <button class="del" style="opacity:.6;padding:0 4px" onclick="delExpense('${e.id}','${x.id}')">${ICON.x(13)}</button></span></div>`).join('')}</div>` : ''}
-    <div class="btn-row" style="margin-top:12px">
-      <button class="btn secondary" style="padding:11px" onclick="sheetFinance('${e.id}')">${ICON.edit(15)} Edit deal</button>
-      <button class="btn secondary" style="padding:11px" onclick="createInvoiceFromEvent('${e.id}')">${ICON.receipt(15)} Invoice</button>
-    </div>
-  </div>`;
-}
-function viewEvent(id) {
-    const e = sel.event(id);
-    if (!e)
-        return backStub();
-    if (typeof migrateShowFlightInfo === 'function')
-        migrateShowFlightInfo(e);
-    const c = CATS[e.color] || CATS.purple;
-    const titleColor = e.textColor && CATS[e.textColor] ? CATS[e.textColor] : '';
-    const trip = e.tripId ? sel.trip(e.tripId) : null;
-    return `
-  <div class="detail-top">
-    <div class="detail-bar">
-      <button class="back-btn" onclick="back()">${ICON.chevL(20)} ${(typeof window !== 'undefined' && window.__navReturn && window.__navReturn.label) ? esc(window.__navReturn.label) : (trip ? esc(trip.name) : overlayBackLabel())}</button>
-      <div style="display:flex;gap:8px">
-        <button class="header-btn" style="width:36px;height:36px" onclick="shareDaySheet('${e.id}')">${ICON.share(17)}</button>
-        <button class="header-btn" style="width:36px;height:36px" onclick="eventMenu('${e.id}')">${ICON.edit(18)}</button>
-      </div>
-    </div>
-    ${typeof itineraryFullUploadBanner === 'function' ? itineraryFullUploadBanner(e.id) : ''}
-  </div>
-  <div class="screen-pad stagger show-detail${titleColor ? ' show-title-toned' : ''}" style="--show-color:${c}${titleColor ? `;--show-title:${titleColor}` : ''}">
-    <div class="dhero show-hero">
-      <div class="cat-bar" style="background:${c}"></div>
-      <div class="show-hero-head">
-        <div class="show-hero-top">
-          <span class="tag ${e.status}">${e.status}</span>
-          ${trip ? `<span class="tag" style="background:${c}22;color:${c}" onclick="openView('trip','${trip.id}')">${esc(trip.name)}</span>` : ''}
-        </div>
-        ${showAdvancingStatusHtml(e)}
-      </div>
-      <div class="show-hero-eyebrow">${ICON.music(12)} Show · ${esc(relDay(e.date))}</div>
-      <h1 class="show-hero-title">${esc(e.eventName || e.venue || 'Untitled show')}</h1>
-      ${e.eventName && e.venue ? `<div class="show-hero-venue-line">${ICON.pin(14)} ${esc(e.venue)}</div>` : ''}
-      <div class="show-hero-location">${ICON.pin(14)} ${esc(e.city || 'City TBA')}${e.country ? ', ' + esc(e.country) : ''}</div>
-      <div class="show-stats">
-        <div class="show-stat"><span class="show-stat-k">Date</span><span class="show-stat-v">${esc(fmtDate(e.date))}</span></div>
-        <div class="show-stat"><span class="show-stat-k">Set time</span><span class="show-stat-v">${e.setTime ? esc(e.setTime) + (e.endTime ? ' – ' + esc(e.endTime) : '') : 'TBA'}</span></div>
-        ${e.arrival ? `<div class="show-stat"><span class="show-stat-k">Arrival</span><span class="show-stat-v">${esc(e.arrival)}</span></div>` : ''}
-      </div>
-    </div>
-
-    <div class="show-detail-quick">
-      <div class="block-title">Quick access</div>
-      ${showQuickLinks(e)}
-    </div>
-
-    ${dayOverviewBlock(e)}
-
-    <div class="show-groups">
-      ${showGroup('sg-' + e.id + '-travel', 'Travel', ICON.plane(20), travelLegsGroupSummary(e), travelGroupBody(e))}
-      ${showGroup('sg-' + e.id + '-stay', 'Stay', ICON.bed(20), stayGroupSummary(e), stayGroupBody(e))}
-      ${showGroup('sg-' + e.id + '-venue', 'Show & Venue', ICON.pin(20), venueGroupSummary(e), venueGroupBody(e), false, 'show-venue-panel')}
-      ${showGroup('sg-' + e.id + '-contacts', 'Contacts', ICON.users(20), contactsGroupSummary(e), contactsGroupBody(e))}
-      ${showGroup('sg-' + e.id + '-prep', 'Day prep', ICON.checkList(20), prepGroupSummary(e), prepGroupBody(e))}
-      ${showGroup('sg-' + e.id + '-attachments', 'Attachments', ICON.file(20), attachmentsGroupSummary(e), attachmentsGroupBody(e))}
-      ${showGroup('sg-' + e.id + '-deal', 'Fee & deal', ICON.coins(20), dealGroupSummary(e), moneyGroupBody(e))}
-    </div>
-
-    <div class="show-detail-foot">
-    <div class="section"><button class="btn danger" onclick="confirmDeleteEvent('${e.id}')">${ICON.trash(17)} Delete show</button></div>
-    </div>
-    <div class="spacer"></div><div class="spacer"></div>
-  </div>`;
 }
 function flightLine(eid, f) {
     if (typeof ensureFlightPassengers === 'function')
@@ -1765,11 +993,6 @@ function flightPaxLine(eid, f, pax) {
     <div class="flight-pax-refcell">${refDisplay}</div>
   </div>`;
 }
-function attachThumb(eid, a) {
-    const inner = a.kind === 'image' ? `<img src="${a.data}">` : `<div class="pdf">${ICON.file(26)}<span>${esc(a.name || 'File')}</span></div>`;
-    return `<div class="thumb" onclick="${a.kind === 'image' ? `openViewer('${a.data}')` : `toast('PDF saved','file')`}">${inner}<div class="del-badge" onclick="event.stopPropagation();delAttachment('${eid}','${a.id}')">${ICON.x(13)}</div></div>`;
-}
-function backStub() { setTimeout(back, 0); return '<div class="empty"><b>Gone</b></div>'; }
 /* ============================================================
    EVENT — create / edit
    ============================================================ */
@@ -1878,22 +1101,6 @@ function getSeg(id) {
     return el ? el.dataset.v : '';
 }
 function getCat(id) { const el = document.querySelector('#' + id + ' .sw.on'); return el ? el.dataset.cat : 'purple'; }
-function getTextCat(id) {
-    const el = document.querySelector('#' + id + ' .sw.on');
-    if (!el)
-        return null;
-    const cat = el.dataset.cat;
-    return cat ? cat : null;
-}
-function applyEventSheetTextColor(cat) {
-    const title = document.getElementById('ev-preview-venue');
-    if (!title)
-        return;
-    if (cat && CATS[cat])
-        title.style.color = CATS[cat];
-    else
-        title.style.color = '';
-}
 function saveEvent(eid) {
     if (store?.multiOrgView) {
         toast('Choose one organisation before saving this show.', 'x');
@@ -1958,7 +1165,6 @@ function saveEvent(eid) {
     if (btn)
         btn.disabled = false;
 }
-function offerAssign(eid) { }
 /* ============================================================
    Sub-entity sheets: hotel / flight / driver / promoter / timeline / emergency
    ============================================================ */
@@ -2328,33 +1534,6 @@ function openFlightFromList(eid, fid) {
     sheetReturnStack.push({ kind: 'showFlights', id: eid });
     sheetFlight(eid, fid);
 }
-function flightSheetPaxRow(pax, idx, eid, fid) {
-    const pid = pax.id || uid('pax');
-    const passThumbs = (pax.passes && pax.passes.length && fid)
-        ? `<div class="thumb-row" style="margin-top:8px">${pax.passes.map(p => passThumb(eid, p, passEditable() ? `delFlightPass('${eid}','${fid}','${p.id}','${pid}')` : null, fid)).join('')}</div>`
-        : '';
-    const upload = fid
-        ? `<label class="chip cta-filter-chip fl-pass-chip">${ICON.ticket(15)} Boarding pass<input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadPass('${eid}','${fid}',this,'${pid}')"></label>`
-        : `<div class="hint" style="padding:6px 2px 0">Save the flight first to attach boarding passes.</div>`;
-    return `<div class="fl-pax-row" data-pax-id="${esc(pid)}" style="border:1px solid var(--stroke);border-radius:12px;padding:12px;margin-bottom:8px">
-    <div class="row-2">
-      <div class="field" style="margin:0"><label>Name</label><input class="input fl-pax-name" value="${esc(pax.name || '')}" placeholder="Passenger name"></div>
-      <div class="field" style="margin:0"><label>Seat</label><input class="input fl-pax-seat" value="${esc(pax.seat || '')}" placeholder="4A"></div>
-    </div>
-    <div class="field" style="margin-top:8px"><label>Booking reference</label><input class="input fl-pax-ref" value="${esc(pax.booking_reference || pax.bookingRef || '')}" placeholder="ABC123"></div>
-    ${upload}
-    ${passThumbs}
-    <button type="button" class="btn danger" style="margin-top:8px" onclick="removeFlightPaxFromSheet(this,'${eid}','${fid || ''}','${pid}')">${ICON.trash(14)} Remove person</button>
-  </div>`;
-}
-function addFlightPaxRow(eid, fid) {
-    const list = document.getElementById('fl-pax-list');
-    if (!list)
-        return;
-    const pax = { id: uid('pax'), name: '', seat: '', booking_reference: '', passes: [] };
-    list.insertAdjacentHTML('beforeend', flightSheetPaxRow(pax, list.children.length, eid, fid || ''));
-    haptic();
-}
 /* Read name/seat typed in the open flight sheet for a passenger row that may
    not have been saved yet. */
 function flightSheetPaxDraft(passengerId) {
@@ -2538,31 +1717,6 @@ function confirmRemoveDriver(eid, idx) {
         removeDriver(eid, idx); }, true);
 }
 window.confirmRemoveDriver = confirmRemoveDriver;
-function delFlightPassenger(eid, fid, paxId) {
-    const e = sel.event(eid);
-    if (!e || !fid || !paxId)
-        return;
-    const f = (e.flights || []).find(x => x.id === fid);
-    if (!f)
-        return;
-    if (typeof ensureFlightPassengers === 'function')
-        ensureFlightPassengers(f);
-    f.passengers = (f.passengers || []).filter(p => p.id !== paxId);
-    f.seat = '';
-    f.passes = [];
-    persist('shows', eid);
-    if (typeof pushShowNow === 'function')
-        pushShowNow(eid);
-    softRender();
-    toast('Person removed', 'trash');
-}
-function confirmRemoveFlightPassenger(eid, fid, paxId) {
-    const e = sel.event(eid);
-    const f = e && (e.flights || []).find(x => x.id === fid);
-    const p = f && (f.passengers || []).find(x => x.id === paxId);
-    const name = (p && p.name) || 'this person';
-    confirmSheet('Remove person?', `${name} will be removed from this flight, including their boarding pass.`, 'Remove person', () => { delFlightPassenger(eid, fid, paxId); }, true);
-}
 /* Drop a passenger from a saved flight in store (React sheet updates its own list). */
 function persistFlightPaxRemoval(eid, fid, paxId) {
     if (!fid || !paxId)
@@ -2583,19 +1737,6 @@ function persistFlightPaxRemoval(eid, fid, paxId) {
     return true;
 }
 window.persistFlightPaxRemoval = persistFlightPaxRemoval;
-/* Legacy HTML row remove (do not call from React sheets — it breaks the DOM). */
-function removeFlightPaxFromSheet(btn, eid, fid, paxId) {
-    const reactList = document.getElementById('fl-pax-list');
-    const row = btn && btn.closest('.fl-pax-row');
-    const reactOwned = reactList && row && reactList.contains(row);
-    if (!reactOwned && row)
-        row.remove();
-    if (fid && paxId) {
-        if (persistFlightPaxRemoval(eid, fid, paxId))
-            return;
-    }
-    haptic();
-}
 /* Tapping the Driver quick-link opens a chooser — Call or WhatsApp — instead of dialling immediately. */
 function contactDriver(eid) {
     const e = sel.event(eid);
@@ -2990,40 +2131,10 @@ function savePromoter(eid) {
         softRender();
     }, 'Promoter saved');
 }
-/* ---- Advancing: rich, ABOSS-depth show-day info. Every field hidden unless filled. ---- */
-function advRow(icon, k, v, extra) {
-    if (!v)
-        return '';
-    const compact = k === 'Stage / area' || k === 'Sound check' || k === 'Curfew' || k === 'Parking' || k === 'WiFi';
-    return `<div class="info-line show-venue-row ${compact ? 'is-compact' : 'is-block'}"><div class="ic">${icon}</div>${fieldTx(k, `<span style="white-space:pre-wrap">${esc(v)}</span>`)}${extra || ''}</div>`;
-}
-function roTimeFieldHtml(time, id) {
-    const tid = id || ('ro-t-' + Math.random().toString(36).slice(2, 8));
-    return `<div class="field picker-field" style="flex:0 0 34%" onclick="openInputPicker('${tid}')">
-      <input id="${tid}" class="input ro-t" type="time" value="${esc(time || '')}" onclick="event.stopPropagation();openInputPicker('${tid}')">
-    </div>`;
-}
 function sheetAdvance(eid, section) {
     const focus = section === 'arrival' || section === 'backstage' ? section : 'all';
     const title = focus === 'arrival' ? 'Arrival & access' : focus === 'backstage' ? 'Backstage' : 'Show-day details';
     openSheetReact(title, 'show.dayDetails', { eid, section: focus });
-}
-function addRoRow() {
-    const wrap = $('#ad-ro');
-    if (!wrap)
-        return;
-    const div = document.createElement('div');
-    div.className = 'row-2 ro-edit';
-    div.innerHTML = `${roTimeFieldHtml('')}
-    <div class="field"><input class="input ro-l" placeholder="Soundcheck / Set / Curfew"></div>`;
-    wrap.appendChild(div);
-    if (typeof enhanceDateTimeFields === 'function')
-        enhanceDateTimeFields(div);
-}
-function removeRoRow(btn) {
-    const row = btn && btn.closest ? btn.closest('.ro-edit') : null;
-    if (row)
-        row.remove();
 }
 function parseAdvanceAccess(access) {
     const s = String(access || '').trim();
@@ -3246,40 +2357,6 @@ function saveAdvanceFromPayload(eid, payload) {
         softRender();
     }, 'Details saved');
 }
-function saveAdvance(eid) {
-    const e = sel.event(eid);
-    if (!e) {
-        toast('Show not found', 'x');
-        return;
-    }
-    const accessParts = parseAdvanceAccess(val('ad-access'));
-    const merged = mergeAdvancePayloadForSave(e, {
-        stage: val('ad-stage'),
-        accessTime: val('ad-access-time') || accessParts.time,
-        accessVia: val('ad-access-via') || accessParts.via,
-        soundcheck: val('ad-sc'),
-        curfew: val('ad-curfew'),
-        dressingRoom: val('ad-dr'),
-        guestlist: val('ad-gl'),
-        catering: val('ad-cat'),
-        parking: val('ad-park'),
-        wifiName: val('ad-wifi-name'),
-        wifiPassword: val('ad-wifi-pass'),
-        navAddr: val('ad-nav-addr') || val('ad-nav'),
-        navAddr2: val('ad-nav-addr2'),
-        navCity: val('ad-nav-city'),
-        navRegion: val('ad-nav-region'),
-        navPostcode: val('ad-nav-postcode'),
-        navCountry: val('ad-nav-country'),
-        remarks: val('ad-rem'),
-    });
-    withButton($('#ad-save'), () => {
-        applyAdvanceSave(e, merged);
-        persist('shows', eid);
-        closeSheet();
-        softRender();
-    }, 'Details saved');
-}
 /* Key-contact roles — values match show_contacts.contact_role where possible. */
 const SHOW_CONTACT_ROLES = [
     { value: 'artist_liaison', label: 'Artist Liaison' },
@@ -3310,13 +2387,6 @@ function matchShowContactRole(role) {
     if (hit)
         return { mode: 'preset', value: hit.value };
     return { mode: 'other', custom: r };
-}
-function toggleEventContactRoleOther() {
-    const pick = document.getElementById('ct-role');
-    const wrap = document.getElementById('ct-role-other-wrap');
-    if (!pick || !wrap)
-        return;
-    wrap.style.display = pick.value === '__other__' ? '' : 'none';
 }
 function showKeyContactEntries(e) {
     const rows = [];
@@ -3576,9 +2646,6 @@ function delShowTimelineStep(eid, sid) {
         softRender();
     toast('Step removed', 'trash');
 }
-function sheetTimelineStep(tid) {
-    openSheetReact('Add timeline step', 'show.timelineAdd', { tid });
-}
 function saveTimelineStep(tid) {
     const t = sel.trip(tid);
     const time = rawVal('ts-time');
@@ -3595,9 +2662,6 @@ function saveTimelineStep(tid) {
         softRender();
     }, 'Step added');
 }
-function sheetEmergency(tid) {
-    openSheetReact('Emergency contact', 'show.emergency', { tid });
-}
 function saveEmergency(tid) {
     const t = sel.trip(tid);
     const name = val('em-name');
@@ -3606,12 +2670,6 @@ function saveEmergency(tid) {
         return;
     }
     withButton($('#em-save'), () => { (t.emergency = t.emergency || []).push({ name, phone: val('em-phone') }); persist('tours', tid); closeSheet(); softRender(); }, 'Contact added');
-}
-/* ============================================================
-   MONEY — event block, editor, overview
-   ============================================================ */
-function moneyBlock(e) {
-    return showGroup('sg-' + e.id + '-deal', 'Fee & deal', ICON.coins(20), dealGroupSummary(e), moneyGroupBody(e));
 }
 function sheetFinance(eid) {
     const e = sel.event(eid);
@@ -3646,9 +2704,6 @@ function togglePaid(eid) {
     if (!patchShowDealPaid(eid, e.finance.paid))
         softRender();
     toast(e.finance.paid ? 'Marked paid' : 'Marked unpaid', e.finance.paid ? 'check' : 'money');
-}
-function addExpense(eid) {
-    openSheetReact('Add expense', 'show.expense', { eid });
 }
 function saveExpense(eid) {
     const label = val('ex-label');

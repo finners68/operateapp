@@ -46,7 +46,6 @@ const signedUrlCache = new Map(); // path -> { url, exp }
 function getStoredOrgId(){ try{ return localStorage.getItem(ORG_KEY); }catch(e){ return null; } }
 function setStoredOrgId(id){ try{ localStorage.setItem(ORG_KEY, id); }catch(e){} currentOrgId = id; }
 function migrationKey(orgId){ return MIGRATION_PREFIX + orgId; }
-function isMigrated(orgId){ return !!localStorage.getItem(migrationKey(orgId)); }
 function markMigrated(orgId){ try{ localStorage.setItem(migrationKey(orgId), '1'); }catch(e){} }
 
 /* A content signature of the store, not just row counts — so a remote change
@@ -133,16 +132,6 @@ function passStoragePath(p){
   const d = p.data;
   if(typeof d === 'string' && d && !d.startsWith('data:') && !d.startsWith('http')) return d;
   return null;
-}
-function serializePassForSync(p){
-  const path = passStoragePath(p);
-  return { id: p.id, name: p.name || null, kind: p.kind || 'image', _storagePath: path };
-}
-function passFromFileRow(f){
-  return {
-    id: f.legacy_id, name: f.name, kind: mimeToKind(f.mime_type),
-    _storagePath: f.storage_path, data: f.storage_path
-  };
 }
 function mergePassesById(...lists){
   const m = new Map();
@@ -1053,12 +1042,6 @@ async function pushTourNow(tourId){
 async function pushContactNow(contactId){
   if(!contactId) return false;
   if(typeof markDirty === 'function') markDirty('contacts', contactId);
-  db.write(store);
-  return flushDirtyNow();
-}
-async function pushInvoiceNow(invoiceId){
-  if(!invoiceId) return false;
-  if(typeof markDirty === 'function') markDirty('invoices', invoiceId);
   db.write(store);
   return flushDirtyNow();
 }

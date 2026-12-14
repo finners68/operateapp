@@ -39,8 +39,6 @@ const V2_LOCATION_KIND_LABELS = {
     airport: 'Airport', hotel: 'Hotel', venue: 'Venue',
     station: 'Station', port: 'Port', custom: 'Custom'
 };
-const V2_GROUND_ARRANGEMENTS = ['pre_arranged', 'arrange_at_time'];
-const V2_GROUND_PREFERRED_METHODS = ['uber', 'taxi', 'either'];
 const V2_UI_PLACE_KINDS = ['airport', 'hotel', 'venue', 'custom'];
 function v2Blank(v) {
     if (v == null)

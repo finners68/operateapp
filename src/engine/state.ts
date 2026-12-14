@@ -426,14 +426,6 @@ function journeyTimeText(item){
   const raw = item.start || item.time || item.setTime || '';
   return raw ? String(raw).slice(0, 5) : '';
 }
-function journeyDateText(item, fallbackDate){
-  if(!item) return fallbackDate || '';
-  const dep = flightParseDep(item.dep, fallbackDate || '');
-  if(dep.date) return dep.date;
-  if(item.trueDate) return item.trueDate;
-  if(item.date) return item.date;
-  return fallbackDate || '';
-}
 /* Earliest-first timestamp for any journey-like row. Missing date+time sinks to the end.
    A clock time before 05:00 on the show date is treated as the morning after, unless
    the row already has an explicit calendar datetime (typical flight departure). */
@@ -479,9 +471,6 @@ function earliestJourneyMs(items, fallbackDate?){
     if(Number.isFinite(ms) && ms < best) best = ms;
   });
   return best;
-}
-function flightDepMs(f, fallbackDate){
-  return journeyWhenMs(f, fallbackDate);
 }
 function sortFlightsChrono(flights, fallbackDate){
   return sortJourneysChrono(flights, fallbackDate);
@@ -840,12 +829,6 @@ function collectNoteItems(listId){
   });
   return serializeNoteItems(items);
 }
-function noteItemsReadHtml(label, value){
-  const items = parseNoteItems(value);
-  if(!items.length) return '';
-  const body = items.map(x => `<div class="v note-item-read">${esc(x.text)}</div>`).join('');
-  return `<div class="tx"><div class="k">${esc(label)}</div>${body}</div>`;
-}
 function addNoteItemRow(btn, placeholder){
   const root = btn && btn.closest ? btn.closest('.note-items') : null;
   if(!root) return;
@@ -898,57 +881,8 @@ function detailParts(title, primary, meta){
   const m = meta ? `<div class="detail-meta">${meta}</div>` : '';
   return `<div class="detail-title">${title}</div>${p}${m}`;
 }
-function detailTx(title, primary, meta?){
-  return `<div class="tx">${detailParts(title, primary, meta)}</div>`;
-}
 function fieldTx(label, value){
   return `<div class="tx"><div class="k">${label}</div><div class="v">${value}</div></div>`;
-}
-function showGroup(id, title, iconHTML, summary, bodyHTML, defOpen?, extraClass?){
-  /* Show groups default collapsed; pass defOpen true for the one section to leave open. */
-  const open = isOpen(id, defOpen === true);
-  const chev = ICON.chevDown ? ICON.chevDown(20) : ICON.chevR(20);
-  return `<section class="show-group ${open?'open':''}${extraClass?' '+extraClass:''}" id="fold-${id}">
-    <div class="show-group-head" onclick="toggleFold('${id}')" role="button" aria-expanded="${open?'true':'false'}">
-      <div class="show-group-ic">${iconHTML}</div>
-      <div class="show-group-titles"><b>${esc(title)}</b>${summary?`<span>${esc(summary)}</span>`:''}</div>
-      <span class="fold-chev show-group-chev">${chev}</span>
-    </div>
-    <div class="fold-body show-group-fold"><div class="show-group-body">${bodyHTML}</div></div>
-  </section>`;
-}
-function showSubsection(id, title, addBtnHTML, bodyHTML, defOpen?, travelHead?){
-  /* Subsections with content default open; empty ones stay closed until tapped. */
-  const open = isOpen(id, defOpen === true);
-  const chev = ICON.chevDown ? ICON.chevDown(16) : ICON.chevR(16);
-  const headClass = travelHead ? 'show-subsection-head show-subsection-head--travel' : 'show-subsection-head';
-  const titleClass = travelHead ? 'show-subsection-title' : '';
-  const addHtml = addBtnHTML && travelHead
-    ? addBtnHTML.replace(/class="add"/g, 'class="chip cta-filter-chip cal-view-whole-month-btn show-subsection-add-chip"')
-    : (addBtnHTML || '');
-  return `<div class="show-subsection ${open?'open':''}" id="fold-${id}">
-    <div class="${headClass}" onclick="toggleFold('${id}')" role="button" aria-expanded="${open?'true':'false'}">
-      <span${titleClass ? ` class="${titleClass}"` : ''}>${esc(title)}</span>
-      <div class="show-subsection-actions" onclick="event.stopPropagation()">
-        ${addHtml}
-        <span class="fold-chev show-subsection-chev" onclick="event.stopPropagation();toggleFold('${id}')">${chev}</span>
-      </div>
-    </div>
-    <div class="fold-body show-subsection-fold"><div class="show-subsection-body">${bodyHTML}</div></div>
-  </div>`;
-}
-/** Day prep blocks — same header bar, body always visible (no accordion). */
-function showSubsectionFlat(id, title, addBtnHTML, bodyHTML){
-  return `<div class="show-subsection show-subsection--flat open" id="fold-${id}">
-    <div class="show-subsection-head show-subsection-head--static">
-      <span>${esc(title)}</span>
-      <div class="show-subsection-actions">${addBtnHTML || ''}</div>
-    </div>
-    <div class="show-subsection-body">${bodyHTML}</div>
-  </div>`;
-}
-function showSourceLabel(text){
-  return `<div class="show-source-label">${esc(text)}</div>`;
 }
 
 /* ---------- Logistics items (journey legs on a show) ---------- */
@@ -1389,11 +1323,6 @@ function showSetStartDate(e){
 function showSetEndDate(e){
   return resolveSetEndDate(e);
 }
-function showSetStartMs(e){
-  if(!e || !e.setTime) return null;
-  const d = parseDT(showSetStartDate(e), e.setTime);
-  return d ? d.getTime() : null;
-}
 function showSetEndMs(e){
   if(!e) return null;
   const t = e.endTime || e.setTime;
@@ -1716,20 +1645,6 @@ function travelFlightCodes(e){
     to: iataFromFlightEndpoint(e.to, e.toCode, e.toName)
   };
 }
-function isHomeFlight(e){
-  if(e.kind!=='travel') return false;
-  const h = homeAirport();
-  const { to } = travelFlightCodes(e);
-  if(to && to === h) return true;
-  return new RegExp('>\\s*'+h+'(\\b|\\))','i').test(e.title||'') || new RegExp('→\\s*'+h+'(\\b|$)','i').test(e.info||'');
-}
-function isHomeOutboundTravel(e){
-  if(e.kind!=='travel') return false;
-  const h = homeAirport();
-  const { from, to } = travelFlightCodes(e);
-  if(from === h && to && to !== h) return true;
-  return new RegExp('^\\s*'+h+'\\s*>','i').test(e.title||'') || new RegExp('^\\s*'+h+'\\s*→','i').test(e.info||'');
-}
 /* Prefer arrival day/time when present — that's when the leg actually finishes. */
 function flightLegWhen(f, fallbackDate, fallbackTime?){
   const arrParts=String(f&&f.arr||'').trim().split(/\s+/);
@@ -1750,42 +1665,6 @@ function flightLegWhen(f, fallbackDate, fallbackTime?){
 }
 function tourMarkerKey(date, start){ return (date||'')+' '+(start||'12:00'); }
 function isPlaneLeg(e){ return e && e.kind==='travel' && (e.icon||'plane')==='plane'; }
-/* Leaving flights and return flights, in time order. Ground legs are ignored. */
-function homeTourMarkers(){
-  const h = homeAirport();
-  const markers = [];
-  const seen = new Set();
-  const push = (type, date, start)=>{
-    if(!date) return;
-    const key = tourMarkerKey(date, start || '12:00');
-    const id = type + '|' + key;
-    if(seen.has(id)) return;
-    seen.add(id);
-    markers.push({ type, date, start:start||'12:00', key });
-  };
-
-  store.events.forEach(e=>{
-    if(!isPlaneLeg(e)) return;
-    if(isHomeOutboundTravel(e)) push('out', e.date, e.start||'12:00');
-    else if(isHomeFlight(e)){
-      const when=flightLegWhen({arr:e.arr||e.arrival, dep:((e.date||'')+' '+(e.start||'')).trim()}, e.date, e.start||'12:00');
-      push('in', when.date||e.date, when.start||e.start||'12:00');
-    }
-  });
-
-  store.events.forEach(s=>{
-    if((s.kind||'show')!=='show' || !Array.isArray(s.flights)) return;
-    s.flights.forEach(f=>{
-      if(!f || (typeof flightHasDetails==='function' && !flightHasDetails(f))) return;
-      const { from, to } = flightEndpointCodes(f);
-      const when=flightLegWhen(f, s.date);
-      if(from===h && to && to!==h) push('out', when.date||s.date, when.start||'12:00');
-      else if(to===h && from && from!==h) push('in', when.date||s.date, when.start||'12:00');
-    });
-  });
-  markers.sort((a,b)=>a.key.localeCompare(b.key));
-  return markers;
-}
 /* Plane legs saved on a show. Unlinked travel copies are ignored — they often
    repeat the same flight with the airports swapped. */
 function showFlightLegs(show, candidates?){
@@ -1926,9 +1805,6 @@ function runInProgress(run: any){
   const cur = currentRun();
   return !!(cur && run && cur.key === run.key);
 }
-
-/** @deprecated Use currentRun() — kept for call() sites. */
-function activeRun(){ return currentRun(); }
 /* All logistics + set anchors for a run, chronological — the day-of timeline */
 function runTimeline(run){
   const ids = new Set(run.shows.map(s=>s.id));

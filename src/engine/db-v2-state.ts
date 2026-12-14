@@ -124,11 +124,29 @@ function markDirty(table, id){
   }
   if(store._dirty[table] === '*'){
     _bumpDirtyEpoch(table, id);
+    noteEditTime(table, id);
     return;
   }
   if(!(store._dirty[table] instanceof Set)) store._dirty[table] = new Set();
   store._dirty[table].add(id);
   _bumpDirtyEpoch(table, id);
+  noteEditTime(table, id);
+}
+
+/* When a person last edited each item, for "newest wins" sync. Saved with
+   the rest of the store, so edits made offline keep their real time. */
+function noteEditTime(table, id){
+  if(!store || id == null || id === '*') return;
+  if(!store._editedAt || typeof store._editedAt !== 'object') store._editedAt = Object.create(null);
+  store._editedAt[String(table) + ':' + String(id)] = Date.now();
+}
+function editTimeOf(table, id){
+  const map = store && store._editedAt;
+  const t = map && map[String(table) + ':' + String(id)];
+  return Number.isFinite(t) ? t : null;
+}
+function forgetEditTime(table, id){
+  if(store && store._editedAt) delete store._editedAt[String(table) + ':' + String(id)];
 }
 
 function markDirtyAll(){

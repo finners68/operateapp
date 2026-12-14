@@ -168,6 +168,10 @@ async function v2RepoUpsert(sb, table, rowOrRows, onConflict) {
     if (!rows.length)
         return [];
     const conflict = onConflict || 'id';
+    /* Only claim_edits sets the "newest wins" edit time. A row copied from an
+       older server read must never write its stale time back. */
+    rows.forEach(r => { if (r && typeof r === 'object' && 'client_edited_at' in r)
+        delete r.client_edited_at; });
     let data = null;
     let error = null;
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -182,22 +186,6 @@ async function v2RepoUpsert(sb, table, rowOrRows, onConflict) {
     }
     v2RepoThrow(error, table + ' upsert');
     return data || [];
-}
-async function v2RepoUpsertOne(sb, table, row, onConflict) {
-    const rows = await v2RepoUpsert(sb, table, row, onConflict);
-    return rows[0] || null;
-}
-async function v2RepoDelete(sb, table, id) {
-    if (!id)
-        return;
-    const { error } = await sb.from(table).delete().eq('id', id);
-    v2RepoThrow(error, table + ' delete');
-}
-async function v2RepoDeleteWhere(sb, table, filters) {
-    let q = sb.from(table).delete();
-    Object.keys(filters || {}).forEach(k => { q = q.eq(k, filters[k]); });
-    const { error } = await q;
-    v2RepoThrow(error, table + ' deleteWhere');
 }
 /* Patch a row into the in-memory v2 collection by id. */
 function v2RepoPatchLocal(table, row) {

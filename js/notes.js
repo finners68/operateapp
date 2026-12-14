@@ -151,65 +151,6 @@ function createNoteFolder(name) {
         renderView();
     return f;
 }
-function ensureNoteFolderByName(name) {
-    const trimmed = (name || '').trim();
-    if (!trimmed)
-        return null;
-    const existing = (store.noteFolders || []).find(f => (f.name || '').toLowerCase() === trimmed.toLowerCase());
-    if (existing)
-        return existing;
-    return createNoteFolder(trimmed);
-}
-function viewNoteFolder(folderId) {
-    const f = sel.noteFolder(folderId);
-    if (!f)
-        return backStub();
-    const list = sel.notesInFolder(folderId);
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} Notes</button>
-    <button class="header-btn" style="width:36px;height:36px" onclick="sheetNoteAddChoice('${f.id}')">${ICON.plus(20)}</button>
-  </div></div>
-  <div class="screen-pad fade-in">
-    <div style="display:flex;align-items:center;gap:10px;margin:4px 2px 14px">
-      <div class="ic" style="background:var(--card-2);color:var(--text-2);width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center">${ICON.folder(20)}</div>
-      <div style="flex:1;min-width:0">
-        <div style="font-size:22px;font-weight:700;line-height:1.2">${esc(f.name || 'Folder')}</div>
-        <div style="font-size:13px;color:var(--text-3)">${list.length} note${list.length !== 1 ? 's' : ''}</div>
-      </div>
-    </div>
-    ${list.length
-        ? `<div class="card flush stagger">${list.map(n => noteRowFull(n, { inFolder: true })).join('')}</div>`
-        : `<div class="empty"><div class="ic">${ICON.note(28)}</div><b>Empty folder</b><span>Tap + to add a note here.</span>
-          <button class="btn secondary" style="margin-top:14px;max-width:220px" onclick="sheetNoteAddChoice('${f.id}')">${ICON.plus(18)} Add</button>
-        </div>`}
-  </div>`;
-}
-/* ============================================================
-   NOTE EDITOR
-   ============================================================ */
-function viewNote(id) {
-    const n = sel.notes().find(x => x.id === id) || store.notes.find(x => x.id === id);
-    if (!n)
-        return backStub();
-    const folderLabel = n.folderId
-        ? ((sel.noteFolder(n.folderId) || {}).name || n.folder || 'Folder')
-        : 'No folder';
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="saveNoteAndBack('${n.id}')">${ICON.chevL(20)} Notes</button>
-    <button class="header-btn" style="width:36px;height:36px" onclick="confirmDeleteNote('${n.id}')">${ICON.trash(17)}</button>
-  </div></div>
-  <div class="screen-pad fade-in">
-    <input id="note-title" class="input" style="font-size:24px;font-weight:700;border:none;background:none;padding:8px 2px" placeholder="Title" value="${esc(n.title || '')}" oninput="liveNoteTitle('${n.id}',this.value)">
-    <div style="display:flex;align-items:center;gap:8px;margin:2px 2px 10px">
-      <span style="color:var(--text-3)">${ICON.folder(15)}</span>
-      <button type="button" class="btn secondary" style="font-size:13px;padding:6px 12px;border-radius:9px;flex:1;justify-content:flex-start;text-align:left" onclick="sheetMoveNoteToFolder('${n.id}')">${esc(folderLabel)}</button>
-      <span style="font-size:12px;color:var(--text-3)">${timeAgo(n.updated)}</span>
-    </div>
-    <textarea id="note-body" class="textarea" style="min-height:60dvh;font-size:16.5px;border:none;background:none;padding:2px" placeholder="Start writing…" oninput="liveNoteBody('${n.id}',this.value)">${esc(n.body || '')}</textarea>
-  </div>`;
-}
 /* ============================================================
    NOTE — create + live edit (instant cloud write when online)
    ============================================================ */
@@ -240,9 +181,6 @@ function sheetNote(folderId) {
         pushNoteNow(n);
     setTimeout(() => { const el = $('#note-title'); if (el)
         el.focus(); }, 80);
-}
-function sheetNoteInFolder(folderId) {
-    sheetNote(folderId);
 }
 function liveNoteTitle(id, v) {
     const n = store.notes.find(x => x.id === id);

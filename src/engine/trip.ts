@@ -1,70 +1,4 @@
-/* ============================================================
-   TRIP MODE  (Home takes over when a trip is active)
-   ============================================================ */
-function viewTripMode(run){
-  const today = new Date(); today.setHours(0,0,0,0);
-  const nextShow = run.shows.find(e=>{ const d=parseDT(e.date); return d && d>=today; }) || run.shows[run.shows.length-1];
-  const tl = runTimeline(run);
-  const nextTravelIdx = tl.findIndex(s=>!s.done);
-  const nextStep = nextTravelIdx>=0 ? tl[nextTravelIdx] : null;
-  const thenStep = nextTravelIdx>=0 ? tl[nextTravelIdx+1] : null;
-  const p = runProgress(run);
-  const pk = store.packing||[];
 
-  return `
-  <div class="lg-header">
-    <div><div class="lg-title" style="font-size:28px">${esc(run.title)}</div><div class="lg-sub">Tour · ${run.shows.length} show${run.shows.length>1?'s':''} · ${p.done}/${p.total} done</div></div>
-    <button class="header-btn" onclick="openView('trip','${run.key}')">${ICON.chevR(20)}</button>
-  </div>
-  <div class="screen-pad stagger">
-    <div class="tripmode-banner"><span class="pulse"></span> LIVE · ${fmtDate(run.start)}${run.end!==run.start?' – '+fmtDate(run.end):''}</div>
-
-    <div class="section">
-      <div class="section-head"><div class="section-title">Day timeline</div><div class="section-link">${tl.filter(x=>x.done).length}/${tl.length}</div></div>
-      ${dayTimeline(run.key, run)}
-    </div>
-
-    ${nextStep?`
-    <div class="hero nextshow">
-      <div class="hero-label" style="color:var(--green)">${ICON.clock(14)} Up next${nextStep.time?' · '+esc(nextStep.time):''} · ${esc(relDay(nextStep.date))}</div>
-      <div class="hero-venue">${esc(nextStep.title)}</div>
-      ${nextStep.sub?`<div class="hero-city">${esc(nextStep.sub)}</div>`:''}
-      <button class="btn" style="margin-top:16px;background:var(--green);box-shadow:0 8px 24px rgba(50,215,75,0.3)" onclick="completeRunStep('${run.key}','${nextStep.id}')">${ICON.check(18)} Mark done</button>
-    </div>
-    ${thenStep?`<div class="then-next">
-      <div class="then-lab">Then</div>
-      <div class="then-ic">${(ICON[thenStep.icon]||ICON.clock)(15)}</div>
-      <div class="then-body"><b>${esc(thenStep.title)}</b><span>${thenStep.time?esc(thenStep.time)+' · ':''}${esc(relDay(thenStep.date))}${thenStep.sub?' · '+esc(thenStep.sub):''}</span></div>
-    </div>`:''}`:`
-    <div class="hero nextshow">
-      <div class="hero-label" style="color:var(--green)">${ICON.check(14)} All steps complete</div>
-      <div class="hero-venue">You're on top of it 🎧</div>
-    </div>`}
-
-    <div class="section">
-      <div class="act-grid">
-        <button class="act" onclick="openMaps('${jsAttr(nextShow?(venueMapQuery(nextShow)||formatVenueAddress(nextShow)||([nextShow.city,nextShow.country].filter(Boolean).join(', '))):run.title)}')"><div class="ic" style="background:var(--blue-soft);color:var(--blue)">${ICON.map(20)}</div><span>Venue</span></button>
-        <button class="act" onclick="openView('event','${nextShow?nextShow.id:''}')"><div class="ic" style="background:var(--accent-soft);color:var(--accent-2)">${ICON.music(20)}</div><span>Show</span></button>
-        <button class="act" onclick="go('calendar')"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.calendar(20)}</div><span>Calendar</span></button>
-        <button class="act" onclick="openView('contacts')"><div class="ic" style="background:var(--orange-soft);color:var(--orange)">${ICON.user(20)}</div><span>Contacts</span></button>
-      </div>
-    </div>
-
-    <div class="section">
-      <div class="section-head"><div class="section-title">Shows on this tour</div><div class="section-link">${run.shows.length}</div></div>
-      <div class="card flush">${run.shows.map((e,i)=>tripLegRow(e,i,nextShow)).join('')}</div>
-    </div>
-
-    <div class="section">
-      ${foldSection('tm-pack', ICON.checkList(17), 'Packing & checklist', pk.filter(i=>i.done).length+'/'+pk.length+' packed',
-        `<div style="padding:0 16px 4px"><div class="progress" style="margin:12px 0 4px"><i style="width:${pk.length?Math.round(pk.filter(i=>i.done).length/pk.length*100):0}%"></i></div></div>
-         <div class="fold-scroll">${pk.map(i=>`<div class="check ${i.done?'done':''}" data-id="${esc(i.id)}"><div class="box" onclick="togglePack('${i.id}')">${ICON.check(15)}</div><div class="lbl">${esc(i.label)}</div><button class="del" onclick="delPack('${i.id}')">${ICON.x(16)}</button></div>`).join('')||'<div class="hint">No items</div>'}</div>
-         <div class="fold-pad"><button class="btn secondary" style="padding:11px" onclick="addPackPrompt()">${ICON.plus(15)} Add item</button></div>`, false)}
-    </div>
-
-    <div class="spacer"></div>
-  </div>`;
-}
 function tripLegRow(e, i, nextEvent){
   const c = CATS[e.color]||CATS.green;
   const isNext = nextEvent && e.id===nextEvent.id;
@@ -312,28 +246,6 @@ function stepPills(s){
   }
   return pills.join('');
 }
-/* Compact per-step actions (icon buttons) for the day timeline rows */
-function tlActions(s){
-  const btns=[]; const mq=tlMapsQuery(s);
-  if(mq) btns.push(`<button class="tl-btn" onclick="event.stopPropagation();openMaps('${jsAttr(mq)}')">${ICON.map(15)}</button>`);
-  const sh=stepShow(s);
-  const isFlight=s.kind==='travel'&&(s.icon||'plane')==='plane';
-  const it=s.ref;
-  const ticketTravel=it&&it.kind==='travel'&&(it.icon||'plane')!=='plane'&&(it.icon||'plane')!=='car';
-  if(isFlight){ const has=it&&it.passes&&it.passes.length;
-    if(has) btns.push(`<button class="tl-btn" onclick="event.stopPropagation();viewItemPass('${it.id}')">${ICON.ticket(15)}</button>`);
-    else btns.push(`<label class="tl-btn">${ICON.ticket(15)}<input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadItemPass('${it.id}',this)"></label>`); }
-  else if(ticketTravel){ const has=it.passes&&it.passes.length;
-    if(has) btns.push(`<button class="tl-btn" onclick="event.stopPropagation();viewItemPass('${it.id}')">${ICON.ticket(15)}</button>`);
-    else btns.push(`<label class="tl-btn">${ICON.ticket(15)}<input type="file" accept="${PASS_FILE_ACCEPT}" style="display:none" onchange="uploadItemPass('${it.id}',this)"></label>`); }
-  if(s.embedded && s.kind==='travel' && s.ref && s.ref.icon==='car'){ const d=s.ref;
-    if(d.noGround) btns.push(`<button class="tl-btn" onclick="event.stopPropagation();openExternal('https://m.uber.com/','uber://')">${ICON.car(15)}</button>`);
-    else { const w=d.whatsapp||d.phone; if(w) btns.push(`<button class="tl-btn" onclick="event.stopPropagation();whatsapp('${jsAttr(w)}')">${ICON.chat(15)}</button>`); } }
-  const isDriver=!s.embedded&&s.kind==='travel'&&((s.icon||'plane')==='car'||(s.ref&&isDriverItem(s.ref)));
-  if(isDriver&&sh&&sh.driver&&(sh.driver.phone||sh.driver.whatsapp)){ const w=sh.driver.whatsapp||sh.driver.phone; btns.push(`<button class="tl-btn" onclick="event.stopPropagation();whatsapp('${jsAttr(w)}')">${ICON.chat(15)}</button>`); }
-  if(s.kind==='set'&&sh&&showDrivers(sh).length){ btns.push(`<button class="tl-btn" onclick="event.stopPropagation();showTransport('${sh.id}')">${ICON.car(15)}</button>`); }
-  return btns.join('');
-}
 function viewItemPass(itemId, passId){
   if(passId){ openPassByRef(itemId, passId); return; }
   const it=store.events.find(x=>x.id===itemId);
@@ -480,40 +392,6 @@ function editTimelineStep(runKey, stepId){
   if(itemId && typeof openItem==='function'){ openItem(itemId); return; }
   if(s.showId){ openView('event', s.showId); return; }
   toast('Open the show to edit this','x');
-}
-
-function tlItem(tripId, s, isNow){
-  return `<div class="tl-item ${s.done?'done':''} ${isNow&&!s.done?'now':''}" data-id="${esc(s.id)}">
-    <div class="tl-time">${esc(s.time)}</div>
-    <div class="tl-line"><div class="tl-node"></div></div>
-    <div class="tl-card" onclick="completeStep('${tripId}','${s.id}')">
-      <b>${esc(s.title)}</b>${s.sub?`<span>${esc(s.sub)}</span>`:''}
-      ${!s.done?`<div class="swipe-hint">${ICON.check(12)} Tap to complete</div>`:''}
-    </div>
-  </div>`;
-}
-/* ============================================================
-   TRIPS  (list)
-   ============================================================ */
-function viewTrips(){
-  const today = new Date(); today.setHours(0,0,0,0);
-  const all = runs();
-  const upcoming = all.filter(r=> parseDT(r.end) >= today);
-  const past = all.filter(r=> parseDT(r.end) < today).reverse();
-  return `
-  <div class="lg-header">
-    <div><div class="lg-title">Tours</div><div class="lg-sub">Grouped from your shows${currentRun()?' · On tour today':''}</div></div>
-    <button class="header-btn" onclick="go('calendar')">${ICON.calendar(20)}</button>
-  </div>
-  <div class="screen-pad">
-    ${pageIntro('tours', 'Tours group themselves', 'A tour runs from the flight that leaves your home airport to the flight that brings you back. Shows within a couple of days of each other are kept together too. Tap a tour for the day-of timeline and packing.')}
-    ${tabBlurb('A tour starts when you leave your home airport and ends when you fly back.')}
-    ${upcoming.length?`<div class="stagger">${upcoming.map(runCard).join('')}</div>`
-      :`<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span></div>`}
-    ${past.length?`<div class="section"><div class="section-head"><div class="section-title" style="font-size:16px;color:var(--text-2)">Past</div></div>
-      <div class="card flush">${past.slice(0,12).map(runRow).join('')}</div></div>`:''}
-    <div class="spacer"></div>
-  </div>`;
 }
 /* Tours list — destinations as title, date range underneath (Shows → Tours). */
 function runDateLabel(run){
@@ -700,44 +578,6 @@ function tripBody(r){
     <div class="spacer"></div><div class="spacer"></div>
   `;
 }
-function viewTrip(id){
-  const r = runOf(id);
-  if(!r) return backStub();
-  const active = runInProgress(r);
-  return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} Tours</button>
-    <div style="font-size:15px;font-weight:700">${active?'Tour · today':'Tour'}</div>
-    <div style="width:36px"></div>
-  </div></div>
-  <div class="screen-pad stagger">${tripBody(r)}</div>`;
-}
-/* Dedicated Tour Mode tab — the DJ's live screen, shown directly (no list or
-   click-through). Picks the active tour, else the next upcoming, else latest. */
-function viewToursTab(){
-  const all = runs();
-  if(!all.length) return `
-  <div class="tab-page">
-    <div class="tab-page-sticky">
-      <div class="lg-header"><div><div class="lg-title">Tours</div><div class="lg-sub">Your tour dashboard</div></div></div>
-    </div>
-    <div class="screen-pad tab-page-body"><div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No tours yet</b><span>A tour is the shows between your flight out from home and your flight back.</span><button class="btn secondary" style="margin-top:14px;max-width:240px" onclick="go('shows')">${ICON.music(18)} Go to Shows</button></div></div>
-  </div>`;
-  const today = new Date(); today.setHours(0,0,0,0);
-  const r = currentRun() || all.find(x=>parseDT(x.end)>=today) || all[all.length-1];
-  const active = runInProgress(r);
-  const upcoming = all.filter(x=>parseDT(x.end)>=today);
-  return `
-  <div class="tab-page">
-    <div class="tab-page-sticky">
-      <div class="lg-header">
-        <div><div class="lg-title">Tours</div><div class="lg-sub">${active?'On tour today':(parseDT(r.end)>=today?'Next tour':'Latest tour')}${upcoming.length>1?' · '+upcoming.length+' upcoming':''}</div></div>
-        <button class="header-btn" onclick="goToursList()" title="All tours">${ICON.trips(20)}</button>
-      </div>
-    </div>
-    <div class="screen-pad tab-page-body stagger">${tripBody(r)}</div>
-  </div>`;
-}
 /* The tours list body — reused inside the Shows/Tours toggle. */
 function toursListBody(){
   const today=new Date(); today.setHours(0,0,0,0);
@@ -748,14 +588,6 @@ function toursListBody(){
     :`<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span></div>`}
     ${past.length?`<div class="section"><div class="section-head"><div class="section-title" style="font-size:16px;color:var(--text-2)">Past</div></div>
       <div class="card flush">${past.slice(0,12).map(runRow).join('')}</div></div>`:''}`;
-}
-function toggleLegDone(runKey, showId){
-  const sh=sel.event(showId); if(!sh) return;
-  sh.setDone=!sh.setDone;
-  haptic();
-  persist('shows', showId);
-  if(!patchCheckRowsById(showId, sh.setDone) && !patchCheckRowsById('set_'+showId, sh.setDone)) softRender();
-  toast(sh.setDone?'Leg complete ✓':'Leg reopened', sh.setDone?'check':'arrowUp');
 }
 
 /* ============================================================

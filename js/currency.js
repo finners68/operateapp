@@ -220,15 +220,6 @@ async function refreshLiveFxRates(opts) {
         persist('settings');
     return { ok: true, updated, source: 'frankfurter', date: data.date || null };
 }
-function fxRatesUpdatedLabel(settings) {
-    const s = settings || store.settings;
-    const t = s && s.fxUpdatedAt;
-    if (!t)
-        return '';
-    if (typeof timeAgo === 'function')
-        return 'Live rates · ' + timeAgo(t);
-    return 'Live rates updated';
-}
 function pickableExtraCurrencies(settings) {
     const have = new Set(currencyCodes(settings));
     return OPTIONAL_CURRENCY_CODES.filter(c => !have.has(c));

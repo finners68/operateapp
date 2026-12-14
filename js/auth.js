@@ -571,9 +571,6 @@ function normalizeInviteRef(raw) {
 function sheetOrganisation() {
     openSheetReact('Organisation management', 'auth.organisation', {});
 }
-function sheetOrgView() {
-    openSheetReact('Organisations to view', 'auth.orgView', {});
-}
 function sheetOrganisationPeople(orgId, orgName) {
     const id = String(orgId || manageOrgId || '').trim();
     const name = String(orgName || (id && id === manageOrgId ? manageOrgName : '') || '').trim();
@@ -623,9 +620,6 @@ async function setOrganisationMemberRole(userId, role, orgIdIn) {
 }
 function confirmDeleteCloudData() {
     confirmSheet('Delete all cloud data?', 'Organisation deletion is not yet available in the V2 schema. Sign out to stop syncing, or contact support to remove cloud data.', 'OK', () => { }, false);
-}
-async function doCreateInvite() {
-    sheetInviteCrew();
 }
 function clearSignedInView() {
     const wasSignedIn = !!authUser;
@@ -941,39 +935,6 @@ async function switchOrganisation(orgId, opts) {
         toast('Could not switch organisation', 'x');
     }
 }
-function dashboardToday() {
-    const d = new Date();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return d.getFullYear() + '-' + m + '-' + day;
-}
-async function listUpcomingShowsForOrganisations(orgIds) {
-    const sb = getSupabase();
-    const orgs = await listOrganisationsForUser();
-    const allowed = {};
-    orgs.forEach(o => { allowed[o.id] = o.name; });
-    const ids = (Array.isArray(orgIds) ? orgIds : []).map(id => String(id || '').trim()).filter(id => allowed[id]);
-    if (!sb || !ids.length)
-        return [];
-    const { data, error } = await sb.from(V2_TABLES.shows)
-        .select('id, organisation_id, event_name, venue_name, show_date, show_status')
-        .in('organisation_id', ids)
-        .is('deleted_at', null)
-        .gte('show_date', dashboardToday())
-        .neq('show_status', 'cancelled')
-        .order('show_date', { ascending: true })
-        .limit(24);
-    if (error)
-        throw new Error(error.message || 'Could not load those shows.');
-    return (data || []).map(row => ({
-        id: row.id,
-        organisationId: row.organisation_id,
-        organisationName: allowed[row.organisation_id] || '',
-        eventName: row.event_name || row.venue_name || 'Show',
-        venue: row.event_name ? (row.venue_name || '') : '',
-        date: row.show_date
-    }));
-}
 /* Survives store replacement when a show opens one organisation for editing. */
 let dashboardViewRestore = null;
 let showEditGeneration = 0;
@@ -1208,17 +1169,6 @@ async function restoreDashboardViewIfNeeded() {
     }
     if (ids.length > 1)
         void loadMergedOrganisations(ids, names);
-}
-async function openDashboardShow(orgId, showId) {
-    if (typeof prepareShowEditWorkspace === 'function')
-        await prepareShowEditWorkspace(showId);
-    else {
-        const nextId = String(orgId || '').trim();
-        if (nextId && nextId !== String(currentOrgId || ''))
-            await switchOrganisation(nextId, { quiet: true });
-    }
-    if (typeof openView === 'function')
-        openView('event', showId);
 }
 function sheetAccount() {
     if (!isSupabaseConfigured()) {

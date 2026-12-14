@@ -73,7 +73,6 @@ function setContentMode(m) {
         return;
     renderView();
 }
-function goNotes() { contentMode = 'notes'; go('ideas'); }
 function contentModeMeta() {
     const isNotes = contentMode === 'notes';
     const inFolder = !!(overlay && overlay.type === 'noteFolder' && overlay.id);
@@ -150,21 +149,6 @@ function swapContentModePanel() {
     refreshContentModeChrome();
     setFab();
     return true;
-}
-/* Merged Ideas / Notes tab — 50/50 toggle switches the view. */
-function viewContentTab() {
-    deselectIdea();
-    const meta = contentModeMeta();
-    return `
-  <div class="tab-page" id="content-mode-page">
-    <div class="tab-page-sticky">
-      <div class="lg-header">
-        <div><div class="lg-title" id="content-mode-title">${esc(meta.title)}</div><div class="lg-sub" id="content-mode-sub">${esc(meta.sub)}</div></div>
-        <div id="content-mode-actions">${contentHeaderActionsHtml()}</div>
-      </div>
-    </div>
-    <div class="screen-pad tab-page-body" id="content-mode-panel">${contentModePanelInner()}<div class="spacer"></div></div>
-  </div>`;
 }
 function ideasSub() { const toUse = sel.ideas().filter(i => !i.done).length; return 'Content to shoot · ' + toUse + ' waiting'; }
 function ideaChips() {
@@ -277,67 +261,6 @@ function confirmDeleteIdeaInline(iid) {
         renderView();
         toast('Idea deleted', 'trash');
     }, true);
-}
-function quickIdea() {
-    const el = document.getElementById('idea-quick');
-    const v = el ? el.value.trim() : '';
-    if (!v) {
-        if (el)
-            el.focus();
-        return;
-    }
-    const idea = { id: uid('idea'), type: 'other', title: v, prio: 'med', done: false, created: nowMs(), note: '', eventId: null, tripId: null };
-    store.ideas.push(idea);
-    persist('ideas', idea.id);
-    if (typeof pushIdeaNow === 'function')
-        pushIdeaNow(idea);
-    renderView();
-    toast('Idea captured', 'idea');
-    setTimeout(() => { const n = document.getElementById('idea-quick'); if (n)
-        n.focus(); }, 50);
-}
-/* ============================================================
-   IDEA DETAIL
-   ============================================================ */
-function viewIdea(id) {
-    const i = store.ideas.find(x => x.id === id);
-    if (!i)
-        return backStub();
-    const t = IDEA_TYPES[i.type] || IDEA_TYPES.other;
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} Ideas</button>
-    <button class="header-btn" style="width:36px;height:36px" onclick="confirmDeleteIdea('${i.id}')">${ICON.trash(17)}</button>
-  </div></div>
-  <div class="screen-pad stagger">
-    <div class="dhero" style="background:linear-gradient(155deg,${t.color}33,var(--card) 65%)">
-      <div class="cat-bar" style="background:${t.color}"></div>
-      <div style="margin-bottom:8px"><span class="tag" style="background:${t.color}22;color:${t.color}">${ICON[t.icon](0)}${t.label}</span></div>
-      <h1 style="font-size:22px">${esc(i.title)}</h1>
-      <div class="meta-row">
-        <span class="meta-chip"><span class="prio" style="background:${PRIO[i.prio]}"></span>${i.prio} priority</span>
-        <span class="meta-chip">${ICON.clock(13)} ${timeAgo(i.created)}</span>
-      </div>
-    </div>
-    <div class="section" style="margin-top:16px">
-      <div class="card"><textarea class="textarea" placeholder="Add details, script, references…" onblur="saveIdeaNote('${i.id}',this.value)">${esc(i.note || '')}</textarea></div>
-    </div>
-
-    <div class="block"><div class="block-title">Use it on</div>
-      ${(i.eventId || i.tripId) ? `
-      <div class="card flush">
-        ${i.eventId && sel.event(i.eventId) ? `<div class="row" onclick="openView('event','${i.eventId}')"><div class="ic" style="background:var(--accent-soft);color:var(--accent-2)">${ICON.music(17)}</div><div class="body"><b>${esc(sel.event(i.eventId).venue)}</b><span>${esc(sel.event(i.eventId).city)} · ${esc(relDay(sel.event(i.eventId).date))}</span></div><button class="del" style="opacity:.6" onclick="event.stopPropagation();detachIdea('${i.id}')">${ICON.x(16)}</button></div>` : ''}
-      </div>` : `
-      <button class="btn secondary" onclick="attachIdeaTo('${i.id}','event')">${ICON.music(15)} Link to a show</button>`}
-    </div>
-
-    <div class="section">
-      <button class="btn ${i.done ? 'secondary' : ''}" onclick="toggleIdeaDone('${i.id}')">${i.done ? ICON.arrowUp(17) + ' Mark as still to use' : ICON.check(18) + ' Mark as done'}</button>
-    </div>
-    <div class="section"><button class="btn secondary" onclick="editIdea('${i.id}')">${ICON.edit(16)} Edit idea</button></div>
-    <div class="section"><button class="btn danger" onclick="confirmDeleteIdea('${i.id}')">${ICON.trash(17)} Delete idea</button></div>
-    <div class="spacer"></div>
-  </div>`;
 }
 /* Show picker for linking ideas — search + dropdown grouped by month. */
 let ideaShowPickSearch = '';

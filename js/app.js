@@ -178,20 +178,15 @@ function refreshFxRatesIfStale() {
     }).catch(() => { }).finally(() => { fxRefreshing = false; });
 }
 const INTRO_KEY = 'operate_intro:';
-/* Intro tips: once someone has dismissed one, they know their way around,
-   so every other screen's tip is hidden too instead of greeting them again. */
-function introDismissed(id) {
-    try {
-        return localStorage.getItem(INTRO_KEY + 'all') === '1' || localStorage.getItem(INTRO_KEY + id) === '1';
-    }
-    catch (e) {
-        return false;
-    }
+function introDismissed(id) { try {
+    return localStorage.getItem(INTRO_KEY + id) === '1';
 }
+catch (e) {
+    return false;
+} }
 function dismissIntro(id) {
     try {
         localStorage.setItem(INTRO_KEY + id, '1');
-        localStorage.setItem(INTRO_KEY + 'all', '1');
     }
     catch (e) { }
     haptic();
@@ -209,7 +204,6 @@ function pageIntro(id, title, body) {
   </div>`;
 }
 function tabBlurb(text) { return `<div class="tab-blurb">${text}</div>`; }
-function sectionDesc(text) { return `<div class="section-desc">${text}</div>`; }
 function tickCountdowns() {
     document.querySelectorAll('[data-countdown-ms]').forEach(el => {
         const ms = +el.dataset.countdownMs;
@@ -1035,29 +1029,6 @@ function syncScreenChrome() {
     screen.classList.toggle('flush-sticky-header', ownsTop);
     refreshScrollbarFadeBindings();
 }
-/* Compare generated HTML to the live DOM without false mismatches from
-   browser &amp; encoding, entrance-only classes, or ticking countdown text. */
-function normalizeViewHtml(s) {
-    return String(s || '')
-        .replace(/&amp;/g, '&')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .replace(/\s*stagger\b/g, '')
-        .replace(/\s*fade-in\b/g, '')
-        .replace(/ class=""/g, '')
-        .replace(/ class=''/g, '')
-        .replace(/(class="cd-txt"[^>]*>)[^<]*/g, '$1')
-        .replace(/(class="cd-unit"[^>]*>)[^<]*/g, '$1')
-        .replace(/(class="dt"[^>]*>)[^<]*/g, '$1')
-        .replace(/(class="fi-upd"[^>]*>)[^<]*/g, '$1')
-        .replace(/(id="sync-row-sub"[^>]*>)[^<]*/g, '$1')
-        .replace(/(id="sync-status"[^>]*>)[^<]*/g, '$1');
-}
-function viewHtmlLooksSame(live, next) {
-    if (live === next)
-        return true;
-    return normalizeViewHtml(live) === normalizeViewHtml(next);
-}
 function renderView(opts = {}) {
     const screen = $('#screen');
     const scrollY = opts.resetScroll ? 0 : (opts.scrollY != null ? opts.scrollY : (screen?.scrollTop || 0));
@@ -1161,12 +1132,6 @@ function patchShowDealPaid(eid, paid) {
         hit++;
     }
     return hit > 0;
-}
-function syncSeg(segId, activeKey) {
-    const seg = document.getElementById(segId);
-    if (!seg)
-        return;
-    seg.querySelectorAll('button[data-v]').forEach(btn => btn.classList.toggle('on', btn.dataset.v === activeKey));
 }
 /* Legacy hook — floating + was removed; keep no-op so older call sites stay safe. */
 function setFab() {
@@ -1728,15 +1693,6 @@ function dtSetMinute(m) {
     document.querySelectorAll('#dt-wheel-m .dt-wheel-item').forEach(btn => btn.classList.toggle('on', +btn.dataset.v === m));
     dtScrollWheels(true);
 }
-function dtSetTime(h, m) {
-    if (!dtPickerState || dtPickerState.mode !== 'time')
-        return;
-    dtPickerState.hh = h;
-    dtPickerState.mm = m;
-    haptic();
-    renderTimePickerBody();
-    requestAnimationFrame(() => dtScrollWheels(true));
-}
 function dtClearTime() {
     if (!dtPickerState || dtPickerState.mode !== 'time')
         return;
@@ -1967,60 +1923,6 @@ function toggleTripCheck(tid, cid) {
     if (!patchCheckRowsById(cid, i.done))
         softRender();
 }
-function delTripCheck(tid, cid) {
-    const t = sel.trip(tid);
-    if (!t)
-        return;
-    t.checklist = (t.checklist || []).filter(x => x.id !== cid);
-    persist('tours', tid);
-    removeCheckRowsById(cid);
-    if (!(t.checklist || []).length)
-        softRender();
-}
-function addTripCheckPrompt(tid) {
-    promptSheet('Packing / checklist item', 'e.g. Battery packs', function (v) {
-        const t = sel.trip(tid);
-        t.checklist.push({ id: uid('ck'), label: v, done: false });
-        persist('tours', tid);
-        softRender();
-        toast('Added', 'check');
-    });
-}
-function completeStep(tid, sid) {
-    const t = sel.trip(tid);
-    if (!t)
-        return;
-    const s = (t.timeline || []).find(x => x.id === sid);
-    if (!s)
-        return;
-    s.done = !s.done;
-    haptic();
-    persist('tours', tid);
-    const item = document.querySelector('.tl-item[data-id="' + cssAttrEscape(sid) + '"]');
-    if (item) {
-        item.classList.toggle('done', !!s.done);
-        item.classList.toggle('now', false);
-        const hint = item.querySelector('.swipe-hint');
-        if (hint) {
-            if (s.done)
-                hint.remove();
-            else if (!item.querySelector('.swipe-hint')) {
-                const card = item.querySelector('.tl-card');
-                if (card)
-                    card.insertAdjacentHTML('beforeend', `<div class="swipe-hint">${ICON.check(12)} Tap to complete</div>`);
-            }
-        }
-        else if (!s.done) {
-            const card = item.querySelector('.tl-card');
-            if (card)
-                card.insertAdjacentHTML('beforeend', `<div class="swipe-hint">${ICON.check(12)} Tap to complete</div>`);
-        }
-    }
-    else if (!patchCheckRowsById(sid, s.done))
-        softRender();
-    if (s.done)
-        toast('Step done ✓', 'check');
-}
 function saveEventNotes(eid, v) {
     const e = sel.event(eid);
     if (!e)
@@ -2216,39 +2118,6 @@ let itineraryReviewSnapshot = null;
 /* Prevents ghost taps (e.g. after file picker) from auto-cancelling the review. */
 let itineraryReviewCancelArmed = false;
 let itineraryReviewArmTimer = null;
-function viewItinerary() {
-    const list = (store.itineraries || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} Home</button>
-    <div style="font-size:15px;font-weight:700">Itinerary inbox</div>
-    <div style="width:36px"></div>
-  </div></div>
-  <div class="screen-pad stagger">
-    <button type="button" class="btn" style="margin-top:14px" onclick="sheetItineraryStart()">${ICON.plus(18)} Submit itinerary</button>
-    <div class="hint" style="text-align:left;padding:11px 2px 2px">Choose <b>new show</b> or <b>existing show</b>, then upload. Existing show uploads run in the background until Make confirms.</div>
-    ${list.length ? list.map(itinCard).join('') : `<div class="empty" style="margin-top:22px"><div class="ic">${ICON.file(26)}</div><b>Nothing submitted yet</b><span>Upload your first itinerary screenshot.</span></div>`}
-    <div class="spacer"></div><div class="spacer"></div>
-  </div>`;
-}
-function itinCard(it) {
-    const show = it.showId ? sel.event(it.showId) : null;
-    const pending = !!(it.scanFields && !it.showId) || (it.mode === 'existing' && !it.fullUploadDone);
-    const when = (it.date ? fmtDate(it.date) : '') + (it.time ? ' · ' + it.time : '');
-    const thumbs = (it.imgs || []).map(im => im.kind === 'image'
-        ? `<div class="thumb" onclick="event.stopPropagation();openViewer('${im.data}')"><img src="${im.data}"></div>`
-        : `<div class="thumb"><div class="pdf">${ICON.file(26)}<span>${esc(im.name || 'PDF')}</span></div></div>`).join('');
-    return `<div class="card" style="margin-top:12px;padding:14px">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px" onclick="openItineraryEntry('${it.id}')">
-      <div style="min-width:0"><b style="font-size:15.5px">${esc(itinerarySourceLabel(it.source))}</b>
-        <div style="font-size:13px;color:var(--text-2);margin-top:2px">${pending ? 'Review show basics' : (when || 'No date set')}${show ? ' · ' + esc(show.venue) : ''}</div>
-        ${pending ? `<div style="font-size:12.5px;color:var(--accent-2);margin-top:4px;font-weight:500">${it.mode === 'existing' ? 'Upload didn’t finish — open to try again' : 'Waiting for you to confirm &amp; create the show'}</div>` : ''}
-        ${it.note ? `<div style="font-size:13px;color:var(--text-3);margin-top:5px;white-space:pre-wrap">${esc(it.note)}</div>` : ''}</div>
-      ${ICON.chevR(15)}
-    </div>
-    ${thumbs ? `<div class="thumb-row" style="margin-top:11px">${thumbs}</div>` : ''}
-  </div>`;
-}
 function openItineraryEntry(id) {
     const it = (store.itineraries || []).find(x => x.id === id);
     if (!it)
@@ -2829,15 +2698,6 @@ function openExistingItineraryUploadFailed(id, message) {
         itineraryId: id
     }, { scrimClose: true });
 }
-async function sendExistingItineraryPreview(id) {
-    await sendExistingItineraryUpload(id);
-}
-async function fetchItineraryScanFields(it) {
-    const result = await postItineraryFileToMake(it);
-    if (result.error)
-        return { error: result.error };
-    return { fields: result.fields || {} };
-}
 function armItineraryReviewSheet(id) {
     itineraryReviewActiveId = id;
     itineraryReviewCancelArmed = false;
@@ -3261,41 +3121,6 @@ function rejectExistingItineraryReview(id) {
     closeSheet(true, { noReturn: true });
     renderView();
     toast('Itinerary not added', 'x');
-}
-function itineraryFullUploadBanner(showId) {
-    const st = itineraryFullUploadByShow[showId];
-    if (!st)
-        return '';
-    if (st.status === 'uploading') {
-        const title = publicItineraryMessage(st.title, 'Itinerary is being uploaded');
-        const msg = publicItineraryMessage(st.message, 'Please wait — hotel, travel and the rest are still coming in.');
-        return `<div class="itinerary-upload-bar is-uploading" role="status" aria-live="polite">
-      <span class="itin-upload-pulse" aria-hidden="true"></span>
-      <div class="itin-upload-copy">
-        <span class="itin-upload-title">${esc(title)}</span>
-        <span class="itin-upload-sub">${esc(msg)}</span>
-      </div>
-    </div>`;
-    }
-    if (st.status === 'done') {
-        return `<div class="itinerary-upload-bar is-done" role="status">
-      <div class="itin-upload-copy">
-        <span class="itin-upload-title">${esc(publicItineraryMessage(st.title, 'Itinerary uploaded'))}</span>
-        <span class="itin-upload-sub">${esc(publicItineraryMessage(st.message, 'Details are ready on this show.'))}</span>
-      </div>
-    </div>`;
-    }
-    if (st.status === 'error') {
-        return `<div class="itinerary-upload-bar is-error" role="status">
-      <div class="itin-upload-copy">
-        <span class="itin-upload-title">${esc(publicItineraryMessage(st.title, 'Upload didn’t finish'))}</span>
-        <span class="itin-upload-sub">${esc(publicItineraryMessage(st.message, 'Couldn’t finish itinerary upload.'))}
-          <button type="button" class="link-btn" style="display:inline;margin-left:8px" onclick="retryItineraryFullUpload('${showId}')">Retry</button>
-        </span>
-      </div>
-    </div>`;
-    }
-    return '';
 }
 function refreshIfViewingShow(showId) {
     if (overlay && overlay.type === 'event' && overlay.id === showId && typeof renderView === 'function')
@@ -3725,78 +3550,6 @@ function applyScanToShow(e, f) {
     }
     return filled;
 }
-function scanBtnReset() { const b = $('#itn-scan'); if (b) {
-    b.disabled = false;
-    b.innerHTML = ICON.checkList(16) + ' Scan &amp; fill missing details';
-} }
-async function scanItinerary(id) {
-    const it = (store.itineraries || []).find(x => x.id === id);
-    if (!it)
-        return;
-    const pick = rawVal('itn-show');
-    const showId = pick || it.showId;
-    if (!showId) {
-        toast('Pick a show first', 'x');
-        return;
-    }
-    if (pick && pick !== it.showId) {
-        it.showId = pick;
-    }
-    const e = sel.event(showId);
-    if (!e) {
-        toast('Show not found', 'x');
-        return;
-    }
-    const btn = $('#itn-scan');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Scanning…';
-    }
-    toast('Scanning itinerary…', 'image');
-    try {
-        const result = await fetchItineraryScanFields(it);
-        if (result.error === 'sign_in') {
-            toast('Sign in to scan itineraries', 'x');
-            scanBtnReset();
-            return;
-        }
-        if (result.error === 'no_image') {
-            toast('Add a screenshot first', 'x');
-            scanBtnReset();
-            return;
-        }
-        if (result.error) {
-            toast('Scan failed' + (result.error ? ': ' + result.error : ''), 'x');
-            scanBtnReset();
-            return;
-        }
-        const f = result.fields || {};
-        it.scanFields = f;
-        persist('itinerary_submissions', it.id);
-        if (!Object.keys(f).length) {
-            toast('Nothing readable found', 'x');
-            scanBtnReset();
-            return;
-        }
-        const filled = applyScanToShow(e, f);
-        persist('shows', e.id);
-        if (typeof pushShowNow === 'function')
-            pushShowNow(e.id);
-        if (filled.length) {
-            closeSheet();
-            renderView();
-            toast('Filled: ' + filled.join(', '), 'check');
-        }
-        else {
-            toast('Show already has this info', 'check');
-            scanBtnReset();
-        }
-    }
-    catch (err) {
-        toast('Scan error', 'x');
-        scanBtnReset();
-    }
-}
 function delItinShot(id, imid) {
     const it = (store.itineraries || []).find(x => x.id === id);
     if (!it)
@@ -3804,22 +3557,6 @@ function delItinShot(id, imid) {
     it.imgs = (it.imgs || []).filter(im => im.id !== imid);
     persist('itinerary_submissions', id);
     openItineraryEntry(id);
-}
-function delItinerary(id) {
-    confirmSheet('Delete submission?', '', 'Delete', () => {
-        const it = (store.itineraries || []).find(x => x.id === id);
-        if (it && (it.mode === 'existing' || !it.showId))
-            notifyItineraryDecision(it, 'cancelled', { reason: 'deleted', show_id: it.showId || '' });
-        if (itineraryReviewActiveId === id)
-            itineraryReviewActiveId = null;
-        if (typeof rememberGone === 'function')
-            rememberGone('itinerary_submissions', id);
-        store.itineraries = (store.itineraries || []).filter(x => x.id !== id);
-        persist('itinerary_submissions', id);
-        closeSheet(true, { noReturn: true });
-        renderView();
-        toast('Deleted', 'trash');
-    }, true);
 }
 function uploadAttachment(eid, input) { toast('Uploading…', 'image'); readFile(input, att => { const e = sel.event(eid); (e.attachments = e.attachments || []).push(att); persist('shows', eid); softRender(); toast('Attached', 'check'); hostImg(att, eid, 'attachment'); }); }
 function delAttachment(eid, aid) { const e = sel.event(eid); e.attachments = e.attachments.filter(a => a.id !== aid); persist('shows', eid); softRender(); toast('Removed', 'trash'); }
@@ -3897,9 +3634,6 @@ function eventMenu(eid) {
         queueShowEditWorkspace(eid);
     open();
 }
-function tripMenu(tid) {
-    openSheetReact('Trip options', 'menu.trip', { tid });
-}
 function confirmDeleteEvent(eid) { confirmHoldSheet('Delete show?', 'This removes the show and its details permanently.', { label: 'Hold to delete show', holdingLabel: 'Keep holding…', doneLabel: 'Deleted' }, () => { store.events = store.events.filter(e => e.id !== eid); persist('shows', eid); if (typeof showsMode !== 'undefined')
     showsMode = 'shows'; go('shows'); toast('Show deleted', 'trash'); }); }
 function confirmDeleteTrip(tid) { confirmSheet('Delete trip?', 'Shows in this trip are kept, but the trip itself is removed.', 'Delete trip', () => { store.events.forEach(e => { if (e.tripId === tid)
@@ -3909,10 +3643,6 @@ function confirmDeleteIdea(iid) { confirmSheet('Delete idea?', 'This can\'t be u
     deleteIdeaNow(iid);
 else
     persist('ideas', iid); back(); toast('Idea deleted', 'trash'); }, true); }
-/* ============================================================
-   Settings
-   ============================================================ */
-function openSettings() { openView('settings'); }
 function sheetHomeWidgets() {
     if (typeof window.__homeStartWidgetEdit === 'function')
         window.__homeStartWidgetEdit();
@@ -3926,116 +3656,6 @@ function sheetAccountType() {
 function pickAccountType(k) {
     setAccountType(k);
     closeSheet();
-}
-/* ---------- SETTINGS (full section) ---------- */
-function viewSettings() {
-    const s = store.settings;
-    const sec = s.security;
-    const scopeLabel = !secOn() ? 'Off' : sec.scope === 'app' ? 'Whole app' : 'Finance only';
-    const role = acct();
-    const devMode = isDevHardwireMode();
-    const orgName = (store && store.organisationName)
-        || (devMode && typeof getHardcodedOrgName === 'function' && currentOrgId ? getHardcodedOrgName(currentOrgId) : '')
-        || '';
-    const signedIn = !!authUser;
-    const showOrg = devMode || (signedIn && !!(orgName || (store && store.organisationId)));
-    const accountSub = signedIn
-        ? esc(authUser.email || 'Signed in')
-        : (isSyncEnabled() ? 'Sign in to sync' : (isAuthRequired() ? 'Sign in & sync' : 'Local only'));
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} ${overlayBackLabel()}</button>
-    <div style="font-size:16px;font-weight:700">Settings</div>
-    <div style="width:36px"></div>
-  </div></div>
-  <div class="screen-pad stagger">
-    ${pageIntro('settings', 'Set up Operate', 'Your name, home airport, the USB reminder, and how an itinerary fills a show. Cloud sync and backups are further down.')}
-    <div class="set-title">Account</div>
-    <div class="set-group">
-      <div class="set-row tap" onclick="sheetAccountType()"><div class="ic" style="background:var(--accent-soft);color:var(--accent-2)">${ICON[role.icon || 'user'](17)}</div><div class="body"><b>Account type</b><span>${esc(role.label)}${role.desc ? ' · ' + esc(role.desc) : ''}</span></div><div class="trail">Change ${ICON.chevR(15)}</div></div>
-      <div class="set-row tap" onclick="editProfileName()"><div class="ic" style="background:var(--accent-soft);color:var(--accent-2)">${ICON.user(17)}</div><div class="body"><b>${esc(s.artistName === 'You' ? 'Your name' : s.artistName)}</b><span>${esc(role.label)}</span></div><div class="trail">Edit ${ICON.chevR(15)}</div></div>
-      <label class="set-row tap"><div class="ic" style="background:var(--pink);color:#fff">${ICON.camera(17)}</div><div class="body"><b>Home header photo</b><span>${s.homeHeader ? 'Custom photo set' : 'Add a background image (approx. 1600×900)'}</span></div><div class="trail">${s.homeHeader ? 'Change' : 'Add'} ${ICON.chevR(15)}</div><input type="file" accept="image/*" style="display:none" onchange="uploadHomeHeader(this)"></label>
-      ${s.homeHeader ? `<div class="set-row tap" onclick="removeHomeHeader()"><div class="ic" style="background:var(--red-soft);color:var(--red)">${ICON.trash(17)}</div><div class="body"><b style="color:var(--red)">Remove header photo</b><span>Back to the plain header</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
-      ${devMode ? '' : `<div class="set-row tap" onclick="sheetAccount()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.user(17)}</div><div class="body"><b>Account details</b><span>${accountSub}</span></div><div class="trail">${ICON.chevR(15)}</div></div>`}
-      ${showOrg ? `<div class="set-row tap" onclick="sheetOrganisation()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.globe(17)}</div><div class="body"><b>Organisation management</b><span>People, invites, and joining</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
-      ${signedIn ? `<div class="set-row tap" onclick="signOut()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.x(17)}</div><div class="body"><b>Log out</b><span>${esc(authUser.email || 'End this sign-in on this device')}</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
-    </div>
-
-    <div class="set-title">Notifications</div>
-    <div class="set-group">
-      <div class="set-row tap" onclick="toggleUsbReminder()"><div class="ic" style="background:${s.usbReminder !== false ? 'var(--accent-soft)' : 'var(--card-2)'};color:${s.usbReminder !== false ? 'var(--accent-2)' : 'var(--text-2)'}">${ICON.bell(17)}</div>
-        <div class="body"><b>Show-end reminder</b><span>Nudge to grab your USB when the set ends</span></div>
-        <button class="toggle ${s.usbReminder !== false ? 'on' : ''}" onclick="event.stopPropagation();toggleUsbReminder()"><i></i></button>
-      </div>
-    </div>
-
-    <div class="set-title">Imports</div>
-    <div class="set-group">
-      <div class="set-row"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.file(17)}</div><div class="body"><b>Scan onto a show</b><span>Fills blank fields only. Details you've already entered stay.</span></div><div class="trail">Kept</div></div>
-      <div class="set-row"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.bed(17)}</div><div class="body"><b>New hotel or driver</b><span>Added from a scan only when the show doesn't already have one.</span></div><div class="trail">If missing</div></div>
-      <div class="set-row"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.plus(17)}</div><div class="body"><b>New show</b><span>You review the basics before the show is created.</span></div><div class="trail">Review</div></div>
-      <div class="set-row"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.archive(17)}</div><div class="body"><b>Full file on an existing show</b><span>Processed in the background. Settings cannot change how those details are applied.</span></div><div class="trail">Automatic</div></div>
-    </div>
-
-    <div class="set-title">Security</div>
-    <div class="set-group">
-      <div class="set-row tap" onclick="toggleSecurity()"><div class="ic" style="background:${secOn() ? 'var(--green-soft)' : 'var(--card-2)'};color:${secOn() ? 'var(--green)' : 'var(--text-2)'}">${ICON.lock(17)}</div>
-        <div class="body"><b>Passcode lock</b><span>${secOn() ? 'On · ' + scopeLabel : 'Protect the app with a passcode'}</span></div>
-        <button class="toggle ${secOn() ? 'on' : ''}" onclick="event.stopPropagation();toggleSecurity()"><i></i></button>
-      </div>
-      ${secOn() ? `
-      <div class="set-row"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.shield(17)}</div>
-        <div class="body"><b>What to lock</b></div>
-        <div class="trail"></div>
-      </div>
-      <div class="set-row" style="padding-top:0">
-        <div class="seg" style="width:100%">
-          <button class="${sec.scope === 'finance' ? 'on' : ''}" onclick="setLockScope('finance')">Finance only</button>
-          <button class="${sec.scope === 'app' ? 'on' : ''}" onclick="setLockScope('app')">Whole app</button>
-        </div>
-      </div>
-      <div class="set-row tap" onclick="toggleBiometric()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.face(17)}</div>
-        <div class="body"><b>Face ID / biometrics</b><span>Use device unlock, fall back to passcode</span></div>
-        <button class="toggle ${sec.biometric ? 'on' : ''}" onclick="event.stopPropagation();toggleBiometric()"><i></i></button>
-      </div>
-      <div class="set-row tap" onclick="changePasscode()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.unlock(17)}</div><div class="body"><b>Change passcode</b></div><div class="trail">${ICON.chevR(15)}</div></div>
-      ` : ''}
-    </div>
-
-    <div class="set-title">Money</div>
-    <div class="set-group">
-      <div class="set-row tap" onclick="sheetCurrency()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.globe(17)}</div><div class="body"><b>Base currency & rates</b><span>${s.baseCurrency} · ${(typeof currencyCodes === 'function' ? currencyCodes(s) : Object.keys(s.fx)).length} currencies</span></div><div class="trail">${ICON.chevR(15)}</div></div>
-      <div class="set-row tap" onclick="openBilling()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.wallet2(17)}</div><div class="body"><b>Billing & invoicing</b><span>${s.billing.name ? esc(s.billing.name) : 'Set up for invoices'}</span></div><div class="trail">${ICON.chevR(15)}</div></div>
-    </div>
-
-    <div class="set-title">Touring</div>
-    <div class="set-group">
-      <div class="set-row tap" onclick="editHomeAirport()"><div class="ic" style="background:var(--accent-soft);color:var(--accent-2)">${ICON.planeUp(17)}</div><div class="body"><b>Home airport</b><span>Leaving starts a tour · returning ends it</span></div><div class="trail">${esc(s.homeAirport || 'AMS')}${typeof airportName === 'function' && airportName(s.homeAirport || 'AMS') ? ' · ' + esc(airportName(s.homeAirport || 'AMS')) : ''} ${ICON.chevR(15)}</div></div>
-      <div class="set-row tap" onclick="sheetPacking()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.bag(17)}</div><div class="body"><b>Default packing list</b><span>${(s.packingTemplate || []).length} items</span></div><div class="trail">${ICON.chevR(15)}</div></div>
-    </div>
-
-    <div class="set-title">Sync &amp; data</div>
-    <div class="set-group">
-      <div class="set-row"><div class="ic" style="background:${syncActive() ? 'var(--green-soft)' : 'var(--card-2)'};color:${syncActive() ? 'var(--green)' : 'var(--text-2)'}">${ICON.globe(17)}</div><div class="body"><b>Cloud sync</b><span id="sync-row-sub">${esc(syncStatusLabel())}</span></div></div>
-      <div class="set-row"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.clock(17)}</div><div class="body"><b>Last synced</b><span id="sync-last-sub">${esc(syncLastLabel())}</span></div></div>
-      ${syncActive() ? `<div class="set-row tap" onclick="refreshFromCloud()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.refresh(17)}</div><div class="body"><b>${syncNeedsRetry() ? 'Retry sync' : 'Refresh from cloud'}</b><span>Save anything waiting, then load the latest</span></div><div class="trail">${ICON.chevR(15)}</div></div>` : ''}
-      <div class="set-row tap" onclick="exportData()"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.file(17)}</div><div class="body"><b>Export my data</b><span>Download a backup of everything you've entered</span></div><div class="trail">${ICON.chevR(15)}</div></div>
-      <label class="set-row tap"><div class="ic" style="background:var(--card-2);color:var(--text-2)">${ICON.archive(17)}</div><div class="body"><b>Restore from backup</b><span>Import a backup file to restore your data</span></div><div class="trail">${ICON.chevR(15)}</div><input type="file" accept="application/json,.json" style="display:none" onchange="importData(this)"></label>
-    </div>
-
-    <div class="set-title">Advanced</div>
-    <div class="set-group">
-      ${devMode ? `<div class="set-row tap" onclick="sheetAccount()"><div class="ic" style="background:${syncActive() ? 'var(--green-soft)' : 'var(--card-2)'};color:${syncActive() ? 'var(--green)' : 'var(--text-2)'}">${ICON.globe(17)}</div><div class="body"><b>Dev mode</b><span>Organisation tools</span></div><div class="trail">Manage ${ICON.chevR(15)}</div></div>` : ''}
-      <div class="set-row tap" onclick="restoreMissingLogistics()"><div class="ic" style="background:var(--blue-soft);color:var(--blue)">${ICON.map(17)}</div><div class="body"><b>Restore journey details</b><span>Re-fill routes, hotels &amp; flight labels from backup or tour catalog</span></div><div class="trail">${ICON.chevR(15)}</div></div>
-    </div>
-
-    <div class="set-title is-danger">Danger zone</div>
-    <div class="set-group">
-      <div class="set-row tap" onclick="confirmReset()"><div class="ic" style="background:var(--red-soft);color:var(--red)">${ICON.trash(17)}</div><div class="body"><b style="color:var(--red)">Delete all app data</b><span>Permanently remove everything on this device</span></div><div class="trail">${ICON.chevR(15)}</div></div>
-    </div>
-    <div class="hint">Operate · local-first with optional cloud sync via Supabase.</div>
-    <div class="spacer"></div>
-  </div>`;
 }
 function overlayBackLabelFromTab(tab) {
     const row = TABS.find(t => t.id === tab);
@@ -4216,48 +3836,6 @@ function computeYearStats() {
         stageMins, stageHrs: Math.round(stageMins / 60),
         topCity, topCityN: tc, busiestMonth, busiestMonthN: bm
     };
-}
-function statTile(label, value, sub, color) {
-    return `<div class="card" style="padding:15px 16px"><div style="font-size:13px;color:${color || 'var(--text)'};font-weight:700;text-transform:uppercase;letter-spacing:.04em">${label}</div><div style="font-size:26px;font-weight:400;letter-spacing:-0.02em;margin-top:4px">${value}</div>${sub ? `<div style="font-size:12px;color:var(--text-3);font-weight:400;margin-top:1px">${sub}</div>` : ''}</div>`;
-}
-function viewStats() {
-    const st = computeStats();
-    const y = st.year || {};
-    const EARTH = 40075;
-    const kmVal = y.km > 0 ? y.km.toLocaleString() + ' km' : '—';
-    const kmSub = y.km >= EARTH ? `≈ ${(y.km / EARTH).toFixed(1)}× around the world`
-        : y.km > 0 ? `≈ ${Math.max(1, Math.round(y.km / EARTH * 100))}% around the world`
-            : 'add flights to see';
-    const stageVal = y.stageHrs > 0 ? y.stageHrs + 'h' : '—';
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} Settings</button>
-    <div style="font-size:16px;font-weight:700">Tour stats</div>
-    <div style="width:36px"></div>
-  </div></div>
-  <div class="screen-pad stagger">
-    <div class="hero" style="background:transparent">
-      <div class="hero-label" style="color:var(--accent-2);font-weight:700">${ICON.trend(14)} This schedule</div>
-      <div class="hero-venue" style="font-size:34px;font-weight:400">${st.shows} shows</div>
-      <div class="hero-city">${st.upcoming} upcoming · ${st.cities} cities · ${st.tours} tours</div>
-    </div>
-    <div class="section">
-      <div class="section-head" style="margin-bottom:10px">
-        <div class="section-title">Snapshot</div>
-        <button type="button" class="section-link" onclick="openView('wrapped')">Year in review ${ICON.chevR(13)}</button>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        <div style="grid-column:1 / -1">${statTile('Kilometres flown', kmVal, kmSub, 'var(--blue)')}</div>
-        ${statTile('Hours played', stageVal, 'behind the decks', 'var(--accent-2)')}
-        ${statTile('Flight time', st.flightHrs + 'h', 'approx · ~' + st.flightDays + ' days in the air', 'var(--blue)')}
-        ${statTile('Days away', st.daysAway, 'across ' + st.tours + ' tours', 'var(--green)')}
-        ${statTile('Flights', st.flights, st.hotels + ' hotel stays', 'var(--accent-2)')}
-        ${statTile('Cities', st.cities, 'unique', 'var(--pink)')}
-        ${statTile('Busiest month', st.busiestN, esc(st.busiest), 'var(--orange)')}
-      </div>
-    </div>
-    <div class="spacer"></div>
-  </div>`;
 }
 function setAccountType(k) { store.settings.accountType = k; haptic(); persist('settings'); renderView(); toast(ACCOUNT_TYPES[k].label, 'check'); }
 function editHomeAirport() {
@@ -4657,69 +4235,6 @@ function confirmReset() {
             finish();
     });
 }
-/* ---------- Finance overview (overlay) ---------- */
-function viewFinance() {
-    const all = sel.events();
-    const s = money.summary(all);
-    const base = store.settings.baseCurrency;
-    const trips = sel.trips();
-    const upcoming = sel.upcoming();
-    const paidPct = s.netBase ? Math.round(s.collectedBase / s.netBase * 100) : 0;
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} ${overlayBackLabel()}</button>
-    <div style="font-size:16px;font-weight:700;display:flex;align-items:center;gap:6px">${secOn() && store.settings.security.scope !== 'off' ? ICON.lock(13) : ''} Money</div>
-    <button class="header-btn" style="width:36px;height:36px" onclick="${secOn() ? `lockFinanceNow()` : `openView('settings')`}">${secOn() ? ICON.lock(17) : ICON.settings(18)}</button>
-  </div></div>
-  <div class="screen-pad stagger">
-    <div class="subtabs">
-      <button class="on">${ICON.trend(15)} Overview</button>
-      <button onclick="openView('invoices')">${ICON.receipt(15)} Invoices${store.invoices.length ? ' (' + store.invoices.length + ')' : ''}</button>
-    </div>
-    <div class="hero" style="background:transparent">
-      <div class="hero-label" style="color:var(--green);font-weight:700">${ICON.coins(14)} Net booked · ${base}</div>
-      <div class="hero-venue" style="font-size:38px;font-weight:400">${fmtBase(s.netBase)}</div>
-      <div class="hero-city">${fmtBase(s.grossBase)} gross · after commission & costs</div>
-      <div class="count-row">
-        <div class="count"><div class="count-k">${ICON.check2(12)} Collected</div><div class="count-v" style="font-size:18px">${fmtBase(s.collectedBase)}</div></div>
-        <div class="count"><div class="count-k">${ICON.clock(12)} Outstanding</div><div class="count-v" style="font-size:18px">${fmtBase(s.outstandingBase)}</div></div>
-        <div class="count"><div class="count-k">${ICON.trend(12)} Upcoming</div><div class="count-v" style="font-size:18px">${fmtBase(s.upcomingBase)}</div></div>
-      </div>
-      <div class="progress" style="margin-top:14px;background:rgba(0,0,0,0.3)"><i style="width:${paidPct}%;background:var(--green)"></i></div>
-      <div style="font-size:12px;color:var(--text-2);margin-top:6px;font-weight:400">${paidPct}% of net collected</div>
-    </div>
-
-    <div class="section">
-      <div class="btn-row">
-        <button class="btn secondary" onclick="openView('invoices')">${ICON.receipt(16)} Invoices${store.invoices.length ? ' (' + store.invoices.length + ')' : ''}</button>
-        <button class="btn secondary" onclick="openView('contacts')">${ICON.users(16)} Contacts</button>
-      </div>
-    </div>
-
-    <div class="section">
-      <div class="section-head"><div class="section-title">Breakdown</div></div>
-      <div class="card flush">
-        <div class="info-line"><div class="ic" style="color:var(--text-2)">${ICON.coins(17)}</div><div class="tx"><div class="k">Gross fees</div><div class="v">${fmtBase(s.grossBase)}</div></div></div>
-        <div class="info-line"><div class="ic" style="color:var(--red)">${ICON.user(17)}</div><div class="tx"><div class="k">Agent commission</div><div class="v" style="color:var(--red)">− ${fmtBase(s.commissionBase)}</div></div></div>
-        <div class="info-line"><div class="ic" style="color:var(--red)">${ICON.receipt(17)}</div><div class="tx"><div class="k">Expenses</div><div class="v" style="color:var(--red)">− ${fmtBase(s.expensesBase)}</div></div></div>
-        <div class="info-line"><div class="ic" style="color:var(--green)">${ICON.wallet2(17)}</div><div class="tx"><div class="k">Net take-home</div><div class="v" style="color:var(--green);font-weight:400">${fmtBase(s.netBase)}</div></div></div>
-      </div>
-    </div>
-
-    ${Object.keys(s.byCur).length > 1 ? `
-    <div class="section">
-      <div class="section-head"><div class="section-title">By currency</div></div>
-      <div class="card flush">${Object.entries(s.byCur).map(([cur, amt]) => `<div class="info-line"><div class="ic">${ICON.globe(16)}</div><div class="tx"><div class="k">${cur} ${cur !== base ? '· ≈ ' + fmtBase(toBase(amt, cur)) : ''}</div><div class="v">${fmtMoney(amt, cur)}</div></div></div>`).join('')}</div>
-    </div>` : ''}
-
-    <div class="section">
-      <div class="section-head"><div class="section-title">Per show</div></div>
-      <div class="card flush">${upcoming.map(e => { const c = money.eventCalc(e); return `<div class="row" onclick="openView('event','${e.id}')"><div class="ic" style="background:${(c.paid ? 'var(--green-soft)' : 'var(--orange-soft)')};color:${c.paid ? 'var(--green)' : 'var(--orange)'}">${ICON.money(17)}</div><div class="body"><b>${esc(e.venue)}</b><span>${esc(e.city)} · ${esc(relDay(e.date))} · ${c.paid ? 'Paid' : 'Unpaid'}</span></div><div class="trail">${fmtMoney(c.net, c.cur)}${ICON.chevR(15)}</div></div>`; }).join('') || '<div class="hint">No upcoming shows</div>'}</div>
-    </div>
-    <div class="hint">Net = fee − agent commission − expenses + per diem. Converted at your editable ${base} rates. ABOSS locks this behind Artist PRO — and can't convert currencies at all.</div>
-    <div class="spacer"></div>
-  </div>`;
-}
 /* ============================================================
    GLOBAL SEARCH (overlay)
    ============================================================ */
@@ -4735,53 +4250,8 @@ Object.defineProperty(window, 'searchFilter', {
     set(v) { searchFilter = String(v || 'all'); },
     configurable: true
 });
-function setSearchFilter(v) { searchFilter = String(v || 'all'); if (typeof debouncedSearch === 'function')
-    debouncedSearch(); }
-function viewSearch() {
-    const hasQ = typeof searchTokens === 'function' ? searchTokens(searchQ).length > 0 : searchQ.trim().length >= 2;
-    const pack = typeof globalSearchWithIndex === 'function'
-        ? globalSearchWithIndex(searchQ, { category: searchFilter })
-        : { results: [], total: 0 };
-    const hits = pack.results || [];
-    const total = pack.total || hits.length;
-    const chips = typeof SEARCH_FILTER_CHIPS !== 'undefined' ? SEARCH_FILTER_CHIPS : [];
-    const chipHtml = chips.map(c => `<button type="button" class="chip cta-filter-chip ${searchFilter === c.id ? 'on' : ''}" onclick="setSearchFilter('${c.id}')">${esc(c.label)}</button>`).join('');
-    return `
-  <div class="detail-top"><div class="detail-bar" style="padding-right:14px">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)}</button>
-    <div class="searchbar" style="flex:1;margin:0"><span class="ic">${ICON.search(18)}</span><input id="search-input" placeholder="Search shows, tours, flights, venues…" value="${esc(searchQ)}" oninput="searchQ=this.value;debouncedSearch()" autocomplete="off" spellcheck="false"></div>
-  </div></div>
-  <div class="screen-pad">
-    <div class="chips shows-filter-chips" style="margin-bottom:12px">${chipHtml}</div>
-    ${!hasQ ? `<div class="empty"><div class="ic">${ICON.search(26)}</div><b>Search your tour</b><span>Find shows, tours, flights, venues, hotels, transport and contacts. Notes and long descriptions are not searched.</span></div>`
-        : total === 0 ? `<div class="empty"><div class="ic">${ICON.search(26)}</div><b>No matches for "${esc(searchQ)}"</b><span>Try a venue, city, flight number or booking reference.</span></div>`
-            : `<div class="card flush">${hits.map(searchResultRow).join('')}</div>`}
-    <div class="spacer"></div>
-  </div>`;
-}
 function openSearch() { searchQ = ''; openView('search'); }
 let searchT;
-function debouncedSearch() {
-    clearTimeout(searchT);
-    searchT = setTimeout(() => {
-        if (typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.isSearchMounted === 'function' && OperateReact.isSearchMounted()) {
-            if (typeof OperateReact.refreshSearch === 'function')
-                OperateReact.refreshSearch();
-            return;
-        }
-        const el = $('#search-input');
-        const pos = el ? el.selectionStart : 0;
-        renderView();
-        const n = $('#search-input');
-        if (n) {
-            n.focus();
-            try {
-                n.setSelectionRange(pos, pos);
-            }
-            catch (e) { }
-        }
-    }, 140);
-}
 /* ============================================================
    INVOICING — compliant sequential numbering, multi-currency
    (ABOSS has no unique invoice numbering & no currency conversion)
@@ -4825,42 +4295,6 @@ function createInvoiceFromEvent(eid) {
         openView('invoice', inv.id);
 }
 function invTotal(inv) { return (inv.lines || []).reduce((s, l) => s + (+l.amount || 0), 0); }
-function viewInvoices() {
-    const list = store.invoices.slice().sort((a, b) => (b.number || '').localeCompare(a.number || ''));
-    const outstanding = list.filter(i => i.status !== 'paid').reduce((s, i) => s + toBase(invTotal(i), i.currency), 0);
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="openView('finance')">${ICON.chevL(20)} Money</button>
-    <div style="font-size:16px;font-weight:700">Invoices</div>
-    <button class="header-btn" style="width:36px;height:36px" onclick="pickEventForInvoice()">${ICON.plus(20)}</button>
-  </div></div>
-  <div class="screen-pad stagger">
-    <div class="subtabs">
-      <button onclick="openView('finance')">${ICON.trend(15)} Overview</button>
-      <button class="on">${ICON.receipt(15)} Invoices${list.length ? ' (' + list.length + ')' : ''}</button>
-    </div>
-    <div class="card" style="background:linear-gradient(150deg,rgba(10,132,255,0.12),var(--card))">
-      <div style="font-size:13px;color:var(--blue);font-weight:700;text-transform:uppercase;letter-spacing:.05em">${ICON.receipt(13)} Outstanding invoiced</div>
-      <div style="font-size:28px;font-weight:400;margin-top:3px">${fmtBase(outstanding)}</div>
-      <div style="font-size:12.5px;color:var(--text-3);font-weight:400">${list.length} invoice${list.length !== 1 ? 's' : ''} · next # ${esc(nextInvoiceNumber())}</div>
-    </div>
-    <div class="section">
-      ${list.length ? `<div class="card flush">${list.map(invRow).join('')}</div>`
-        : `<div class="empty"><div class="ic">${ICON.receipt(26)}</div><b>No invoices yet</b><span>Generate one from any show's deal in a tap — properly numbered, ready to send.</span></div>`}
-    </div>
-    <div class="section"><button class="btn" onclick="pickEventForInvoice()">${ICON.plus(17)} New invoice from a show</button></div>
-    <div class="hint">Sequential, uniquely-numbered and multi-currency — the compliance ABOSS's own users complain it lacks.</div>
-    <div class="spacer"></div>
-  </div>`;
-}
-function invRow(inv) {
-    const stCls = inv.status === 'paid' ? 'confirmed' : inv.status === 'sent' ? 'hold' : 'past';
-    return `<div class="row" onclick="openView('invoice','${inv.id}')">
-    <div class="ic" style="background:var(--blue-soft);color:var(--blue)">${ICON.receipt(17)}</div>
-    <div class="body"><b>${esc(inv.number)}</b><span>${esc(inv.client)} · ${fmtDate(inv.date)}</span></div>
-    <div class="trail"><span class="tag ${stCls}">${inv.status}</span> ${fmtMoney(invTotal(inv), inv.currency)} ${ICON.chevR(15)}</div>
-  </div>`;
-}
 function pickEventForInvoice() {
     const evs = sel.events().filter(e => (e.finance && e.finance.fee > 0));
     if (!evs.length) {
@@ -4884,56 +4318,6 @@ function contactCard(id) {
 }
 function sheetContact(id) {
     openSheetReact(id ? 'Edit contact' : 'New contact', 'contact.edit', { id: id || '' });
-}
-function viewInvoice(id) {
-    const inv = store.invoices.find(x => x.id === id);
-    if (!inv)
-        return backStub();
-    const b = store.settings.billing;
-    const total = invTotal(inv);
-    const due = (() => { const d = parseDT(inv.date); if (!d)
-        return ''; d.setDate(d.getDate() + (inv.terms || 14)); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })();
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} Invoices</button>
-    <div style="display:flex;gap:8px">
-      <button class="header-btn" style="width:36px;height:36px" onclick="shareInvoice('${inv.id}')">${ICON.share(17)}</button>
-      <button class="header-btn" style="width:36px;height:36px" onclick="invoiceMenu('${inv.id}')">${ICON.edit(17)}</button>
-    </div>
-  </div></div>
-  <div class="screen-pad stagger">
-    <div class="card" style="padding:22px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div><div style="font-size:22px;font-weight:680;letter-spacing:-0.02em">INVOICE</div><div style="color:var(--text-3);font-weight:400;margin-top:2px">${esc(inv.number)}</div></div>
-        <span class="tag ${inv.status === 'paid' ? 'confirmed' : inv.status === 'sent' ? 'hold' : 'past'}" style="font-size:12px">${inv.status}</span>
-      </div>
-      <div class="divi"></div>
-      <div style="display:flex;justify-content:space-between;gap:16px;font-size:13px">
-        <div style="flex:1"><div style="color:var(--text);font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.04em;margin-bottom:4px">From</div>
-          <div style="font-weight:400;white-space:pre-line;line-height:1.5">${esc(b.name || store.settings.artistName || 'Your name')}${b.address ? '\n' + esc(b.address) : ''}${b.taxId ? '\nVAT/Tax: ' + esc(b.taxId) : ''}</div></div>
-        <div style="flex:1"><div style="color:var(--text);font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.04em;margin-bottom:4px">Bill to</div>
-          <div style="font-weight:400;white-space:pre-line;line-height:1.5">${esc(inv.client)}${inv.clientAddr ? '\n' + esc(inv.clientAddr) : ''}</div></div>
-      </div>
-      <div style="display:flex;gap:20px;margin-top:14px;font-size:12.5px;color:var(--text-2)"><span style="font-weight:700">Issued <span style="font-weight:400;color:var(--text)">${fmtDate(inv.date)}</span></span><span style="font-weight:700">Due <span style="font-weight:400;color:var(--text)">${fmtDate(due)}</span></span></div>
-      <div class="divi"></div>
-      ${(inv.lines || []).map((l, idx) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--stroke);font-size:14px"><span style="flex:1;color:var(--text);font-weight:700">${esc(l.label)}</span><span style="font-weight:400;white-space:nowrap">${fmtMoney(l.amount, inv.currency)} <button class="del" style="opacity:.5;padding:0 2px" onclick="delInvLine('${inv.id}',${idx})">${ICON.x(12)}</button></span></div>`).join('')}
-      <button class="link-btn" style="padding:8px 0" onclick="addInvLine('${inv.id}')">${ICON.plus(13)} Add line</button>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:12px;border-top:2px solid var(--stroke-strong)">
-        <span style="font-size:16px;font-weight:700">Total due</span><span style="font-size:22px;font-weight:400">${fmtMoney(total, inv.currency)}</span>
-      </div>
-      ${inv.currency !== store.settings.baseCurrency ? `<div style="text-align:right;font-size:12px;color:var(--text-3);margin-top:2px">≈ ${fmtBase(toBase(total, inv.currency))}</div>` : ''}
-      ${b.iban ? `<div style="margin-top:14px;font-size:12.5px;color:var(--text-2)"><span style="color:var(--text-3)">Payment:</span> ${esc(b.iban)}</div>` : ''}
-    </div>
-    <div class="section">
-      <div class="seg" style="margin-bottom:12px">
-        ${['draft', 'sent', 'paid'].map(st => `<button class="${inv.status === st ? 'on' : ''}" onclick="setInvStatus('${inv.id}','${st}')">${st[0].toUpperCase() + st.slice(1)}</button>`).join('')}
-      </div>
-      <button class="btn" onclick="shareInvoice('${inv.id}')">${ICON.share(17)} Send / share invoice</button>
-    </div>
-    <div class="section"><button class="btn secondary" onclick="openBilling('${inv.id}')">${ICON.wallet2(16)} Edit my billing details</button></div>
-    <div class="section"><button class="btn danger" onclick="confirmDeleteInvoice('${inv.id}')">${ICON.trash(16)} Delete invoice</button></div>
-    <div class="spacer"></div>
-  </div>`;
 }
 function setInvStatus(id, st) {
     const inv = store.invoices.find(x => x.id === id);
@@ -5032,29 +4416,6 @@ function setContactFilter(k) {
     }
     renderView();
 }
-function viewContacts() {
-    const all = store.contacts.slice().sort((a, b) => a.name.localeCompare(b.name));
-    const roles = [...new Set(all.map(c => c.role))];
-    let list = contactFilter === 'all' ? all : all.filter(c => c.role === contactFilter);
-    return `
-  <div class="detail-top"><div class="detail-bar">
-    <button class="back-btn" onclick="back()">${ICON.chevL(20)} Home</button>
-    <div style="font-size:16px;font-weight:700">Contacts</div>
-    <button class="header-btn" style="width:36px;height:36px" onclick="sheetContact()">${ICON.plus(20)}</button>
-  </div></div>
-  <div class="screen-pad">
-    <div class="chips">
-      <button class="chip ${contactFilter === 'all' ? 'on' : ''}" onclick="contactFilter='all';renderView()">All ${all.length}</button>
-      ${roles.map(r => `<button class="chip ${contactFilter === r ? 'on' : ''}" onclick="contactFilter='${r}';renderView()">${r}</button>`).join('')}
-    </div>
-    <div class="section" style="margin-top:14px">
-      ${list.length ? `<div class="card flush stagger">${list.map(contactRow).join('')}</div>`
-        : `<div class="empty"><div class="ic">${ICON.users(26)}</div><b>No contacts</b><span>Save promoters, drivers and agents once — reuse them on every show.</span></div>`}
-    </div>
-    <div class="section"><button class="btn" onclick="sheetContact()">${ICON.plus(17)} Add contact</button></div>
-    <div class="spacer"></div>
-  </div>`;
-}
 function personMatchesContact(person, contact) {
     if (!person || !contact)
         return false;
@@ -5090,23 +4451,6 @@ function contactShowLinks(contact) {
         out.push({ id: show.id, title, dateLabel });
     });
     return out;
-}
-function contactShowMarkup(c) {
-    const shows = contactShowLinks(c);
-    if (!shows.length)
-        return '';
-    return `<span class="contact-shows">${shows.map(s => `<span>${esc(s.title)}${s.dateLabel ? ' · ' + esc(s.dateLabel) : ''}</span>`).join('')}</span>`;
-}
-function contactRow(c) {
-    const col = ROLES[c.role] || ROLES.Other;
-    return `<div class="row" onclick="contactCard('${c.id}')">
-    <div class="ic" style="background:${col}22;color:${col};font-weight:600;font-size:15px">${esc((c.name || '?').trim()[0] || '?').toUpperCase()}</div>
-    <div class="body"><b>${esc(c.name)}</b><span>${esc(c.role)}${c.company ? ' · ' + esc(c.company) : ''}</span>${contactShowMarkup(c)}</div>
-    <div class="trail">
-      ${c.phone ? `<button class="header-btn" style="width:34px;height:34px" onclick="event.stopPropagation();callNumber('${jsAttr(c.phone)}')">${ICON.phone(15)}</button>` : ''}
-      ${c.whatsapp || c.phone ? `<button class="header-btn" style="width:34px;height:34px" onclick="event.stopPropagation();whatsapp('${jsAttr(c.whatsapp || c.phone)}')">${ICON.chat(15)}</button>` : ''}
-    </div>
-  </div>`;
 }
 function saveContact(id) {
     const name = val('co-name');
