@@ -756,6 +756,33 @@ test('search never calls the server and filters by category on the device', asyn
   }
 });
 
+test('searching a city keeps every kind of match and groups them with clear details', () => {
+  const sb = loadSearch();
+  Object.assign(sb.store, {
+    events: [
+      { id: 's1', kind: 'show', eventName: 'Parklife', venue: 'Heaton Park', city: 'Manchester', country: 'UK', date: '2099-06-20',
+        hotel: { name: 'Hotel Gotham', checkin: '2099-06-19', checkout: '2099-06-21', bookingRef: 'HG1' },
+        flights: [{ id: 'f1', code: 'BA1384', from: 'LHR', to: 'MAN', fromName: 'London Heathrow', toName: 'Manchester', dep: '2099-06-19 10:40', bookingRef: 'ZX81Q' }] }
+    ],
+    contacts: [{ id: 'c1', name: 'Sam Manchester', role: 'Promoter', company: 'Live Nation' }],
+    invoices: []
+  });
+  const { results } = sb.globalSearch('manchester');
+  const types = new Set(results.map(r => r.type));
+  for(const type of ['show', 'hotel', 'flight', 'contact']) assert.ok(types.has(type), type + ' is kept');
+  const flight = results.find(r => r.type === 'flight');
+  assert.equal(flight.detail, 'London Heathrow (LHR) → Manchester (MAN)');
+  assert.equal(flight.context, 'For Parklife');
+  assert.equal(flight.ref, 'ZX81Q');
+  assert.match(flight.when, /10:40$/);
+  assert.equal(flight.past, false);
+  const hotel = results.find(r => r.type === 'hotel');
+  assert.equal(hotel.ref, 'HG1');
+  const groups = sb.groupSearchResults(results);
+  assert.deepEqual(new Set(groups.map(g => g.label)), new Set(['Shows', 'Hotels', 'Flights', 'Contacts']));
+  assert.equal(sb.searchCategoryCounts(results).all, results.length);
+});
+
 test('home persona follows the saved account type and falls back to DJ', () => {
   const sandbox = {
     window: { addEventListener() {} },
