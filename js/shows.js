@@ -1773,6 +1773,10 @@ function backStub() { setTimeout(back, 0); return '<div class="empty"><b>Gone</b
 /* ============================================================
    EVENT — create / edit
    ============================================================ */
+function isNonArtistAccount() {
+    const t = store?.settings?.accountType;
+    return !!(t && t !== 'dj');
+}
 async function sheetEvent(eid) {
     if (!eid && chooseOrganisationForEdit(() => sheetEvent()))
         return;
@@ -1784,6 +1788,9 @@ async function sheetEvent(eid) {
             toast(e.message || 'Could not open this organisation.', 'x');
             return;
         }
+    }
+    if (isNonArtistAccount() && typeof ensureMembershipArtistsLoaded === 'function') {
+        void ensureMembershipArtistsLoaded().catch(() => { });
     }
     const e = eid ? sel.event(eid) : null;
     const today = new Date();
@@ -1914,8 +1921,10 @@ function saveEvent(eid) {
         Object.assign(data, {
             endTime: rawVal('ev-end'),
             notes: typeof collectNoteItems === 'function' ? collectNoteItems('ev-notes') : val('ev-notes'),
-            artist: val('ev-artist') || store.settings.artistName,
         });
+    }
+    if (eid || isNonArtistAccount()) {
+        data.artist = val('ev-artist') || store.settings.artistName;
     }
     if (typeof resolveSetEndDate === 'function' || typeof resolveSetStartDate === 'function') {
         data.endsNextDay = typeof timesCrossMidnight === 'function' && timesCrossMidnight(data.setTime, data.endTime);

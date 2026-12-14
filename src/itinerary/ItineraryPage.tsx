@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, esc, fmtDate, getEvent, getStore, showTitle, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -17,7 +18,7 @@ function ItinCard({ it }: Record<string, any>){
 
   return (
     <div className="card" style={{ marginTop: 12, padding: 14 }}>
-      <div
+      <div {...clickableProps}
         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}
         onClick={() => call('openItineraryEntry', it.id)}
       >

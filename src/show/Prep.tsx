@@ -6,6 +6,7 @@ import { NoteItemsEditor } from './NoteItems.jsx';
 import { LiveTimelineStepRow, TimelineDayRow } from './timelineShared.jsx';
 import { openTimelineStep } from './openTimelineStep.js';
 
+import { clickableProps } from '../components/clickable.js';
 function groupedTimelineDays(show: any, tl: any){
   const grouped = call('groupShowTimelineByDay', show, tl);
   if(grouped && grouped.groups && grouped.groups.length) return grouped;
@@ -96,10 +97,10 @@ export function Timeline({ show }: Record<string, any>){
           <div className="card flush">
             {tl.map((s: any) => (
               <div key={s.id} className={`check is-circle ${s.done ? 'done' : ''}`} data-id={s.id}>
-                <div className="box" onClick={() => call('toggleShowTimelineStep', show.id, s.id)}>
+                <div {...clickableProps} className="box" onClick={() => call('toggleShowTimelineStep', show.id, s.id)}>
                   <Icon name="check" size={15} />
                 </div>
-                <div
+                <div {...clickableProps}
                   className="lbl"
                   style={{ flex: 1, minWidth: 0 }}
                   onClick={() => openTimelineStep(show, s)}
@@ -174,7 +175,7 @@ export function Reminders({ show }: Record<string, any>){
             const title = r.kind === 'usb' ? "Don't forget your USB" : (r.label || 'Reminder');
             const when = r.at ? fmtReminderWhen(r.at) : '';
             return (
-              <div key={r.id} className="row" onClick={openSheet}>
+              <div {...clickableProps} key={r.id} className="row" onClick={openSheet}>
                 <div className="ic" style={{ background: 'var(--orange-soft)', color: 'var(--orange)' }}>
                   <Icon name="reminder" size={16} />
                 </div>
@@ -224,10 +225,10 @@ export function Checklist({ show }: Record<string, any>){
       <div className="card flush show-prep-checklist">
         {list.map((item: any) => (
           <div key={item.id} className={`check show-prep-check ${item.done ? 'done' : ''}`} data-id={item.id}>
-            <div className="box" onClick={() => call('toggleEventCheck', show.id, item.id)}>
+            <div {...clickableProps} className="box" onClick={() => call('toggleEventCheck', show.id, item.id)}>
               <Icon name="check" size={15} />
             </div>
-            <div className="lbl" onClick={() => call('toggleEventCheck', show.id, item.id)}>
+            <div {...clickableProps} className="lbl" onClick={() => call('toggleEventCheck', show.id, item.id)}>
               {item.label}
             </div>
             <button type="button" className="del" onClick={() => call('delEventCheck', show.id, item.id)}>
@@ -298,7 +299,7 @@ export function ContentBlock({ show }: Record<string, any>){
           {linked.map((i: any) => {
             const t = types[i.type] || types.other || { label: 'Idea', color: 'var(--accent-2)', icon: 'idea' };
             return (
-              <div key={i.id} className="row" onClick={() => call('openView', 'idea', i.id)}>
+              <div {...clickableProps} key={i.id} className="row" onClick={() => call('openView', 'idea', i.id)}>
                 <div className="ic" style={{ background: `${t.color}22`, color: t.color }}>
                   <Icon name={t.icon} size={16} />
                 </div>
@@ -330,7 +331,7 @@ function AttachmentsBody({ show }: Record<string, any>){
       ))}
       <div className="thumb-row">
         {list.map((a: any) => (
-          <div
+          <div {...clickableProps}
             key={a.id}
             className="thumb"
             onClick={() => openFile(a)}

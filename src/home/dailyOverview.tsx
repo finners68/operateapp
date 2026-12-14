@@ -44,7 +44,7 @@ export function buildDailyOverviewLines({
   );
 
   const travelBit = nextJourney
-    ? `Travel ${formatJourneyWhen(nextJourney.depDate, nextJourney.depTime) || 'upcoming'}`
+    ? `Next travel ${formatJourneyWhen(nextJourney.depDate, nextJourney.depTime) || 'coming up'}`
     : '';
 
   if (scheduleRows.length) {
@@ -53,7 +53,7 @@ export function buildDailyOverviewLines({
     const todayBit = `${scheduleRows.length} thing${scheduleRows.length === 1 ? '' : 's'} today — ${stepLabel} next`;
     lines.push(travelBit ? `${todayBit}. ${travelBit}.` : `${todayBit}.`);
   } else if (travelBit) {
-    lines.push(`${travelBit}. Nothing else on today’s schedule.`);
+    lines.push(`Nothing on today’s schedule. ${travelBit}.`);
   } else {
     lines.push('Nothing scheduled for today yet.');
   }
@@ -65,10 +65,9 @@ export function buildDailyOverviewLines({
       ? `${openTasks.length} open task${openTasks.length === 1 ? '' : 's'} (${urgent} need attention).`
       : `${openTasks.length} open task${openTasks.length === 1 ? '' : 's'}.`;
     lines.push(taskLine);
-  } else if (blurb) {
+  } else if (blurb && lines.length < 2) {
+    // Only when there is nothing more useful to say.
     lines.push(blurb);
-  } else {
-    lines.push('Tasks are clear.');
   }
 
   return lines.slice(0, 3);

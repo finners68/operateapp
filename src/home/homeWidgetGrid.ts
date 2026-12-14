@@ -170,13 +170,40 @@ export function listCapForWidget(widgetId: HomeWidgetId, size?: WidgetSize | str
 
 export function defaultGridFromIds(ids: HomeWidgetId[] | null | undefined): HomeWidgetGridItem[] {
   let y = 0;
-  return (ids || []).map((id: any) => {
+  const stacked = (ids || []).map((id: any) => {
     const size = defaultSizeForWidget(id);
     const { w, h } = dimensionsForWidget(id, size);
     const item: HomeWidgetGridItem = { id, x: 0, y, w, h, size };
     y += h;
     return item;
   });
+  return packStackedGrid(stacked, HOME_GRID_BASE_COLS);
+}
+
+/**
+ * A layout where every widget is half width or less and all sit in the left
+ * column leaves the right half of a wide screen empty. That is what the old
+ * default produced, so lay those widgets out two per row instead. Layouts
+ * that already use the right side are left exactly as the user arranged them.
+ */
+export function packStackedGrid(
+  grid: HomeWidgetGridItem[] | null | undefined,
+  cols: number,
+): HomeWidgetGridItem[] {
+  const items = sortGridItems(grid);
+  const half = Math.floor(cols / 2);
+  if (items.length < 2 || half < 1) return items;
+  if (!items.every((g) => (g.x || 0) === 0 && g.w <= half)) return items;
+  const out: HomeWidgetGridItem[] = [];
+  let y = 0;
+  for (let i = 0; i < items.length; i += 2) {
+    const left = items[i];
+    const right = items[i + 1];
+    out.push({ ...left, x: 0, y });
+    if (right) out.push({ ...right, x: half, y });
+    y += Math.max(left.h, right ? right.h : 0);
+  }
+  return out;
 }
 
 export function sortGridItems(grid: HomeWidgetGridItem[] | null | undefined): HomeWidgetGridItem[] {
@@ -524,10 +551,11 @@ export function displayGridLayout(
   grid: HomeWidgetGridItem[] | null | undefined,
   cols: number,
 ): HomeWidgetGridItem[] {
-  return sortGridItems(
+  return packStackedGrid(
     (grid || [])
       .map((g) => displayGridItem(reconcileGridItem(g), cols))
       .filter(Boolean) as HomeWidgetGridItem[],
+    cols,
   );
 }
 

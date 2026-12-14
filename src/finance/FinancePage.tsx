@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, fmtBase, fmtMoney, getMoney, getSel, getStore, pad, relDay, showTitle, subscribeStore, toBase } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -124,7 +125,7 @@ export default function FinancePage(){
             {upcoming.length ? upcoming.map((e: any) => {
               const c = money?.eventCalc ? money.eventCalc(e) : { paid: false, net: 0, cur: base };
               return (
-                <div key={e.id} className="row" onClick={() => call('openView', 'event', e.id)}>
+                <div {...clickableProps} key={e.id} className="row" onClick={() => call('openView', 'event', e.id)}>
                   <div className="ic" style={{ background: c.paid ? 'var(--green-soft)' : 'var(--orange-soft)', color: c.paid ? 'var(--green)' : 'var(--orange)' }}>
                     <Icon name="money" size={17} />
                   </div>

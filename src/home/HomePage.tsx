@@ -28,7 +28,7 @@ import {
 import { LiveTimelineStepRow, TimelineDayRow } from '../show/timelineShared.jsx';
 import { openTimelineStep } from '../show/openTimelineStep.js';
 import {
-  HOME_GRID_BASE_COLS, HOME_GRID_ROW_PX, appendGridWidget,   compactGridItems, colsForViewportWidth,
+  HOME_GRID_BASE_COLS, HOME_GRID_ROW_PX, appendGridWidget, packStackedGrid,   compactGridItems, colsForViewportWidth,
   dimensionsForWidget, displayGridItem, displayGridLayout, listCapForWidget, reconcileGridItem,
   placeGridWidgetAtPointer,
   removeGridWidget, replaceGridWidgetId, setWidgetSize, sizeTitle, sizeToDensity,
@@ -40,6 +40,7 @@ import {
 } from './homeWidgetMeta.js';
 import { DailyOverview, buildDailyOverviewLines } from './dailyOverview.jsx';
 
+import { clickableProps } from '../components/clickable.js';
 function useStoreTick(){
   return useSyncExternalStore(
     subscribeStore,
@@ -250,7 +251,7 @@ function NextShowHero({ show, density = 'default' }: Record<string, any>){
       ? (fmtDate ? fmtDate(show.date) : show.date)
       : '';
     return (
-      <div
+      <div {...clickableProps}
         className="hero tap nextshow home-next-show is-compact is-snippet"
         onClick={() => call('openView', 'event', show.id)}
       >
@@ -294,7 +295,7 @@ function NextShowHero({ show, density = 'default' }: Record<string, any>){
 
     return (
       <div className="hero nextshow home-next-show is-medium-panel">
-        <div
+        <div {...clickableProps}
           className="home-next-show-medium-main tap"
           onClick={() => call('openView', 'event', show.id)}
         >
@@ -376,7 +377,7 @@ function NextShowHero({ show, density = 'default' }: Record<string, any>){
         </div>
       </div>
       <div className="home-next-show-large-cols">
-        <div
+        <div {...clickableProps}
           className="home-next-show-large-col home-next-show-large-col--primary tap"
           onClick={() => call('openView', 'event', show.id)}
         >
@@ -502,7 +503,7 @@ function UpNextCard({ step, title, large }: Record<string, any>){
   const pills = call('stepPills', step) || '';
   const showId = step.showId || step.ref?.showId;
   return (
-    <div className={`hero nextshow tap${large ? '' : ' home-next-compact'}`} onClick={() => showId && call('openView', 'event', showId)}>
+    <div {...clickableProps} className={`hero nextshow tap${large ? '' : ' home-next-compact'}`} onClick={() => showId && call('openView', 'event', showId)}>
       <div className="hero-label">
         <Icon name={step.icon || 'clock'} size={14} /> {title}{step.time ? ` · ${step.time}` : ''}
       </div>
@@ -595,7 +596,7 @@ function UpcomingTravelJourneyCard({ journey, onOpen }: Record<string, any>){
   const arrHints = journeyEndpointHints(journey, 'arr');
 
   return (
-    <div className={`home-travel-journey tap${stClass}`} onClick={onOpen}>
+    <div {...clickableProps} className={`home-travel-journey tap${stClass}`} onClick={onOpen}>
       <div className="home-travel-journey-top">
         <span className="home-travel-journey-heading">Upcoming travel</span>
         <div className="home-travel-journey-top-meta">
@@ -735,7 +736,7 @@ function UpcomingTravelWidget({ journey, show, density = 'default' }: Record<str
       title="Upcoming travel"
       link={journey.showId ? <button type="button" className="home-panel-link" onClick={openDetails}>Details</button> : null}
     >
-      <div className={`home-travel-card tap${stClass}${compact ? ' is-compact' : ''}`} onClick={openDetails}>
+      <div {...clickableProps} className={`home-travel-card tap${stClass}${compact ? ' is-compact' : ''}`} onClick={openDetails}>
         <div className="home-travel-head">
           <button type="button" className="home-travel-type" onClick={(e: any) => e.stopPropagation()}>
             <Icon name={journey.icon || 'planeTop'} size={16} /> {journey.typeLabel}
@@ -811,7 +812,7 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
       title="Accommodation"
       link={booking.showId ? <button type="button" className="home-panel-link" onClick={openDetails}>Details</button> : null}
     >
-      <div className={`home-acc-card tap${stClass}${compact ? ' is-compact' : ''}`} onClick={openDetails}>
+      <div {...clickableProps} className={`home-acc-card tap${stClass}${compact ? ' is-compact' : ''}`} onClick={openDetails}>
         <div className={`home-acc-layout${!compact ? ' is-wide' : ''}`}>
           <div className="home-acc-head">
             <div className="home-acc-icon" aria-hidden><Icon name="bed" size={18} /></div>
@@ -1095,7 +1096,7 @@ function UpcomingShowsWidget({ shows, title, density = 'default', size = 'medium
           const setTime = showSetTimeLine(e);
           const dateLine = fmtDateLong ? fmtDateLong(e.date) : (fmtDate ? fmtDate(e.date) : e.date);
           return (
-            <div key={e.id} className="home-upcoming-row row" onClick={() => call('openView', 'event', e.id)}>
+            <div {...clickableProps} key={e.id} className="home-upcoming-row row" onClick={() => call('openView', 'event', e.id)}>
               <div className="home-upcoming-date">
                 <span className="home-upcoming-date-t">{fmtDate ? fmtDate(e.date) : e.date}</span>
               </div>
@@ -1360,7 +1361,7 @@ export default function HomePage(){
   }, []);
 
   const startWidgetEdit = useCallback(() => {
-    const display = readHomeWidgetGrid().map((g: any) => displayGridItem(g, gridCols));
+    const display = packStackedGrid(readHomeWidgetGrid().map((g: any) => displayGridItem(g, gridCols)), gridCols);
     setGridDraft(compactGridItems(display, gridCols));
     setWidgetEditing(true);
   }, [gridCols]);
@@ -1748,7 +1749,11 @@ export default function HomePage(){
           style={{
             '--home-cols': gridCols,
             '--home-row-h': `${HOME_GRID_ROW_PX}px`,
-            gridTemplateRows: `repeat(${Math.max(gridMaxRow, 1)}, var(--home-row-h))`,
+            // Editing snaps widgets to fixed rows; viewing lets each row grow to
+            // fit what is in it, so a tall widget never spills onto the next.
+            ...(widgetEditing
+              ? { gridTemplateRows: `repeat(${Math.max(gridMaxRow, 1)}, var(--home-row-h))` }
+              : { gridAutoRows: 'auto' }),
           }}
         >
           {widgetGrid.map((item: any) => {
@@ -1854,7 +1859,7 @@ export default function HomePage(){
                 className={`home-widget-slot${isDragging ? ' is-gap' : ''}`}
                 style={{
                   gridColumn: `${item.x + 1} / span ${item.w}`,
-                  gridRow: `${item.y + 1} / span ${item.h}`,
+                  gridRow: widgetEditing ? `${item.y + 1} / span ${item.h}` : 'auto',
                   '--gh': item.h,
                   ...(isDragging && dragFloat ? { minHeight: dragFloat.height } : null),
                 }}

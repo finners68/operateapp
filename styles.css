@@ -20,7 +20,7 @@
   --text:#f5f5f7;
   --text-title:rgba(245,245,247,0.84);
   --text-2:#a1a1aa;
-  --text-3:#6b6b76;
+  --text-3:#83838f;
   --accent:#6E35F7;
   --accent-2:#9168F9;
   --accent-soft:color-mix(in srgb, var(--accent) 16%, transparent);
@@ -858,6 +858,33 @@ body{touch-action:manipulation;}
 }
 html:has(.nav-foot){
   --nav-h:calc(102px + var(--safe-bottom));
+}
+/* Phone bar: the five tabs keep their full height and Search / Settings sit
+   in a slim row underneath (icon beside label) so the two rows never overlap. */
+@media (max-width:899px){
+  #nav:has(.nav-foot) .nav-tabs{
+    flex:0 0 58px;
+    min-height:58px;
+  }
+  #nav:has(.nav-foot) .nav-tabs .nav-item{
+    padding-top:4px;
+    padding-bottom:0;
+  }
+  #nav:has(.nav-foot) .nav-foot{
+    flex:0 0 auto;
+  }
+  #nav:has(.nav-foot) .nav-foot-util .nav-item{
+    flex-direction:row;
+    gap:6px;
+    height:34px;
+    min-height:34px;
+    padding-top:0;
+    padding-bottom:0;
+  }
+  #nav:has(.nav-foot) .nav-foot-util .nav-item svg{
+    width:16px;
+    height:16px;
+  }
 }
 .org-view-menu{
   position:fixed;
@@ -2112,7 +2139,18 @@ html:has(.nav-foot){
 }
 .home-widget-slot[data-widget="todaySchedule"]{
   align-self:stretch;
+}
+.home-widgets-grid.is-editing-grid .home-widget-slot[data-widget="todaySchedule"]{
   min-height:calc(var(--gh, 4) * var(--home-row-h, 76px));
+}
+/* Viewing: rows size to their content, and widgets that share a row match
+   heights so the two columns line up. */
+.home-widgets-grid:not(.is-editing-grid) .home-widget-slot{
+  align-self:stretch;
+}
+.home-widgets-grid:not(.is-editing-grid) .home-widget-slot .home-widget{
+  flex:1 1 auto;
+  max-height:none;
 }
 .home-widget-slot[data-widget="todaySchedule"] .home-widget{
   height:100%;
@@ -6660,6 +6698,7 @@ button.show-compact-row{width:100%;background:none;border:none;text-align:left;f
 .show-detail .flight-card-body.is-ground .flight-side-kv{
   grid-template-columns:minmax(102px,max-content) minmax(0,1fr);
 }
+.flight-route-stack:not(.is-place) .flight-route-name{white-space:nowrap;}
 .flight-route-stack.is-place .flight-route-name{
   max-width:12em;
 }
@@ -6847,23 +6886,29 @@ label.chip.cta-filter-chip.fl-pass-chip{margin-top:8px;cursor:pointer;}
 /* Wide flight cards: pack route, flight info, and passengers on the left.
    The last column soaks up leftover space on the right. */
 @container flight-card (min-width:400px){
+  /* Route and flight info side by side, passengers underneath. The route
+     column never shrinks below its content, so nothing can overlap it. */
   .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap){
-    grid-template-columns:auto auto auto minmax(0,1fr);
+    grid-template-columns:minmax(max-content,auto) minmax(0,1fr);
     grid-template-areas:
-      "header header header header"
-      "route  meta   pax    ."
-      "notes  notes  notes  notes";
-    column-gap:152px;
+      "header header"
+      "route  meta"
+      "pax    pax"
+      "notes  notes";
+    column-gap:48px;
     row-gap:22px;
   }
   .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap) .flight-card-header{
     grid-column:1 / -1;
     display:grid;
     grid-template-columns:subgrid;
-    grid-template-areas:"route info pax .";
-    column-gap:152px;
+    grid-template-areas:"route info";
+    column-gap:48px;
     row-gap:0;
     align-items:end;
+  }
+  .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap) .flight-card-header-pax{
+    display:none;
   }
   .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap) .flight-card-header-info,
   .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap) .flight-card-header-pax{
@@ -6926,6 +6971,26 @@ label.chip.cta-filter-chip.fl-pass-chip{margin-top:8px;cursor:pointer;}
   }
   .show-detail .flight-card-flight:has(.flight-pax-wrap) .flight-pax-preview.is-driver{
     grid-template-columns:max-content max-content max-content;
+  }
+}
+
+/* Wide flight cards: route, flight info and passengers on one row once
+   there is room for all three at their natural widths. */
+@container flight-card (min-width:900px){
+  .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap){
+    grid-template-columns:minmax(max-content,auto) max-content max-content minmax(0,1fr);
+    grid-template-areas:
+      "header header header header"
+      "route  meta   pax    ."
+      "notes  notes  notes  notes";
+    column-gap:clamp(32px, 5cqi, 96px);
+  }
+  .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap) .flight-card-header{
+    grid-template-areas:"route info pax .";
+    column-gap:clamp(32px, 5cqi, 96px);
+  }
+  .show-detail .flight-card-body.flight-card-flight:has(.flight-pax-wrap) .flight-card-header-pax{
+    display:block;
   }
 }
 
@@ -7557,7 +7622,7 @@ html.is-refreshing .pull-refresh-icon svg{
 .ag-show-b{flex:1;min-width:0;}
 .ag-show-b b{font-size:16px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);}
 .ag-show-b span{font-size:13px;color:var(--text-3);font-weight:400;display:block;margin-top:4px;font-variant-numeric:tabular-nums;}
-.ag-loc{font-size:10.5px;font-weight:600;opacity:.8;letter-spacing:.04em;flex-shrink:0;}
+.ag-loc{font-size:12px;font-weight:500;opacity:.75;flex-shrink:0;max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ag-log{background:var(--card);border:1px solid var(--stroke);border-radius:13px;padding:11px 13px;display:flex;align-items:center;gap:11px;transition:transform .15s,background .15s;}
 .ag-log:active{transform:scale(.98);background:var(--card-press);}
 .ag-log .ag-ic{color:var(--text-2);flex-shrink:0;display:flex;}
@@ -8637,4 +8702,11 @@ button.row.itn-show-row.is-on .trail{color:var(--accent-2);}
 .theme-test-toggle:hover{border-color:var(--accent);color:var(--text);}
 @media (min-width:1024px){
   .theme-test-toggle{right:20px;bottom:20px;}
+}
+
+/* Keyboard focus ring for clickable rows and cards (only shows for keyboard use). */
+[role="button"]:focus-visible,
+div[onclick]:focus-visible{
+  outline:2px solid var(--accent);
+  outline-offset:2px;
 }

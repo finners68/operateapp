@@ -506,7 +506,7 @@ function viewTrips(){
     <button class="header-btn" onclick="go('calendar')">${ICON.calendar(20)}</button>
   </div>
   <div class="screen-pad">
-    ${pageIntro('tours', 'Tours group themselves', 'A tour runs from the flight that leaves your home airport to the flight that brings you back. Tap a tour for the day-of timeline and packing.')}
+    ${pageIntro('tours', 'Tours group themselves', 'A tour runs from the flight that leaves your home airport to the flight that brings you back. Shows within a couple of days of each other are kept together too. Tap a tour for the day-of timeline and packing.')}
     ${tabBlurb('A tour starts when you leave your home airport and ends when you fly back.')}
     ${upcoming.length?`<div class="stagger">${upcoming.map(runCard).join('')}</div>`
       :`<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span></div>`}

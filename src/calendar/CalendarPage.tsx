@@ -3,6 +3,7 @@ import { useContentTransition } from '../app/useContentTransition.js';
 import { call, fmtCalAgendaDayTitle, getCalendarState, getCats, getDow, getMonths, getSel, getStore, itemSort, parseDT, showPassed, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -48,19 +49,27 @@ function eventsByDate(){
 function ShowBlock({ e }: Record<string, any>){
   const time = e.setTime ? `${e.setTime}${e.endTime ? ` – ${e.endTime}` : ''}` : 'TBA';
   return (
-    <div className={`ag-show${e.color === 'orange' ? ' is-orange' : ''}`} onClick={() => call('openView', 'event', e.id)}>
+    <div
+      className={`ag-show${e.color === 'orange' ? ' is-orange' : ''}`}
+      {...clickableProps}
+      onClick={() => call('openView', 'event', e.id)}
+    >
       <div className="ag-show-b">
         <b><ShowListTitle show={e} fallback="Show" /></b>
         <span>{e.organisationName ? `${e.organisationName} · ` : ''}{time}</span>
       </div>
-      <div className="ag-loc">LOC</div>
+      {e.city ? <div className="ag-loc">{e.city}</div> : null}
     </div>
   );
 }
 
 function MarkBlock({ e }: Record<string, any>){
   return (
-    <div className="ag-mark" onClick={() => call('openItem', e.id)}>
+    <div
+      className="ag-mark"
+      {...clickableProps}
+      onClick={() => call('openItem', e.id)}
+    >
       <div className="ag-noent"><Icon name="ban" size={20} /></div>
       <div className="ag-mark-b">
         <b>{e.title}</b>
@@ -146,7 +155,7 @@ function CalGrid({ y, m, sel, today }: Record<string, any>){
     const ds = `${y}-${pad(m + 1)}-${pad(d)}`;
     const evs = byDate[ds] || [];
     cells.push(
-      <div
+      <div {...clickableProps}
         key={ds}
         className={`cal-cell tap ${ds === today ? 'today' : ''} ${evs.length ? 'has' : ''} ${sel === ds ? 'sel' : ''}`}
         onClick={() => call('selectCalDay', ds)}

@@ -41,7 +41,10 @@ export function SettingsHomeAirportSheet({value}: Record<string, any>){
     const s = getStore()?.settings;
     if(!s) return;
     s.homeAirport = code;
-    if(s.baseCurrencyAuto !== false) s.baseCurrency = call('homeCurrency');
+    if(s.baseCurrencyAuto !== false){
+      const autoBase = call('homeCurrency');
+      if(autoBase && autoBase !== s.baseCurrency) call('rebaseFxForNewBase', s, autoBase);
+    }
     call('persist', 'settings');
     call('closeSheet');
     call('renderView');

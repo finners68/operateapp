@@ -619,7 +619,7 @@ function showDayTimeline(e) {
         const route = (f.from && f.to) ? (f.from + ' → ' + f.to) : (f.code || 'Flight');
         const bits = [
             f.code || '',
-            parsed.date && parsed.date !== e.date ? parsed.date : '',
+            parsed.date && parsed.date !== e.date ? fmtDate(parsed.date) : '',
             f.gate ? ('Gate ' + f.gate) : '',
             f.terminal ? ('Term ' + f.terminal) : ''
         ].filter(Boolean);
@@ -631,7 +631,7 @@ function showDayTimeline(e) {
         }, stamp(parsed.time || '', parsed.date)));
     });
     if (e.hotel && (e.hotel.name || e.hotel.address || e.hotel.city || e.hotel.checkin)) {
-        const when = e.hotel.checkin && e.hotel.checkin !== e.date ? ('Check-in ' + e.hotel.checkin) : 'Check-in';
+        const when = e.hotel.checkin && e.hotel.checkin !== e.date ? ('Check-in ' + fmtDate(e.hotel.checkin)) : 'Check-in';
         const hotelDate = e.hotel.checkin || e.date;
         rows.push({
             id: 'auto:hotel', auto: true, kind: 'hotel', icon: 'bed',
@@ -1532,11 +1532,19 @@ function logisticRowHtml(l) {
         primary = esc(d.primary);
     return detailParts(esc(d.title), primary, d.meta ? esc(d.meta) : '');
 }
-function haptic() { if (navigator.vibrate)
+/* Browsers block (and log an error for) vibration before the first tap,
+   so only buzz once the user has interacted with the page. */
+function haptic() {
+    if (!navigator.vibrate)
+        return;
+    const ua = navigator.userActivation;
+    if (ua && !ua.hasBeenActive)
+        return;
     try {
         navigator.vibrate(8);
     }
-    catch (e) { } }
+    catch (e) { }
+}
 let toastT;
 function toast(msg, icon = 'check') {
     haptic();
@@ -1677,9 +1685,15 @@ function showSetEndMs(e) {
 }
 function showTimelineSortKey(e, item) {
     const time = item && (item.time || item.start || item.setTime) || '';
-    const mins = clockMinutes(time);
-    if (mins == null)
-        return 100000;
+    let mins = clockMinutes(time);
+    if (mins == null) {
+        // No time: keep it on its own day instead of after everything else.
+        // A hotel check-in goes mid-afternoon; anything else goes at midday.
+        const hasDay = item && (item.dayOffset != null || item.trueDate || item.date);
+        if (!hasDay)
+            return 100000;
+        mins = item.kind === 'hotel' ? 15 * 60 : 12 * 60;
+    }
     const trueDate = (item && (item.trueDate || item.date)) || showItemTrueDate(e, time, item && item.date);
     const offset = (item && item.dayOffset != null)
         ? Number(item.dayOffset)
@@ -2185,7 +2199,8 @@ function decorateRuns(groups) {
 }
 function runs() {
     const h = homeAirport();
-    const shows = sel.events(); // shows only, sorted by date
+    // Shows only, sorted by date. Cancelled shows aren't part of any tour.
+    const shows = sel.events().filter(sh => sh && sh.status !== 'cancelled');
     const journeysByShow = new Map();
     (store.events || []).forEach(row => {
         if (!row?.showId || !isPlaneLeg(row))
@@ -2198,7 +2213,7 @@ function runs() {
     let open = null;
     const close = () => {
         if (open && open.shows.length)
-            groups.push({ shows: open.shows });
+            groups.push({ shows: open.shows, closedHome: true });
         open = null;
     };
     const lastStop = legs => (legs.length && legs[legs.length - 1].to) || '';
@@ -2231,6 +2246,20 @@ function runs() {
                 return;
             }
             close();
+        }
+        /* No tour from home is open: still keep back-to-back shows together
+           (within two days, and not flying somewhere unconnected in between),
+           so a run of weekend dates reads as one tour, not one per show. */
+        const loose = groups.length ? groups[groups.length - 1] : null;
+        const looseLast = loose && !loose.closedHome ? loose.shows[loose.shows.length - 1] : null;
+        if (looseLast && ymdGap(looseLast.date, sh.date) <= 2) {
+            const looseLegs = showFlightLegs(looseLast, journeysByShow.get(looseLast.id) || []);
+            const looseEnd = lastStop(looseLegs);
+            const joins = !legs.length || !looseEnd || legs.some(l => l.from === looseEnd);
+            if (joins) {
+                loose.shows.push(sh);
+                return;
+            }
         }
         groups.push({ shows: [sh] });
     });
@@ -2844,12 +2873,19 @@ function migrate() {
     }
     if (!s.homeAirport)
         s.homeAirport = 'AMS';
-    if (s.baseCurrencyAuto !== false && typeof homeCurrency === 'function')
-        s.baseCurrency = homeCurrency();
+    if (s.baseCurrencyAuto !== false && typeof homeCurrency === 'function') {
+        const autoBase = homeCurrency();
+        // Convert the stored rates too, or amounts in the old base currency
+        // would be counted one-for-one in the new one.
+        if (autoBase !== s.baseCurrency && typeof rebaseFxForNewBase === 'function')
+            rebaseFxForNewBase(s, autoBase);
+        else
+            s.baseCurrency = autoBase;
+    }
     if (!s.billing)
         s.billing = { name: '', address: '', taxId: '', iban: '', email: '' };
-    if (!s.invoicePrefix)
-        s.invoicePrefix = 'AHQ';
+    if (!s.invoicePrefix || s.invoicePrefix === 'AHQ')
+        s.invoicePrefix = 'INV';
     if (s.invoiceSeq == null)
         s.invoiceSeq = 1;
     if (s.invoiceTerms == null)

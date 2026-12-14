@@ -70,7 +70,7 @@ function emptyOperateState() {
             baseCurrencyAuto: true,
             fx: { GBP: 1, EUR: 0.86 },
             billing: { name: '', address: '', taxId: '', iban: '', email: '' },
-            invoicePrefix: 'AHQ', invoiceSeq: 1, invoiceTerms: 14,
+            invoicePrefix: 'INV', invoiceSeq: 1, invoiceTerms: 14,
             accountType: 'dj', homeAirport: 'AMS',
             security: { enabled: false, pin: '', scope: 'finance', biometric: false }
         },

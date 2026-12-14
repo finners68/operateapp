@@ -108,7 +108,7 @@ function ShowPage({ showId }: Record<string, any>){
   const sectionDefs = [
     {
       id: `sg-${show.id}-timeline`,
-      title: 'Show overview',
+      title: 'Overview',
       icon: 'home',
       iconHtml: iconHtml('home', 20),
       summary: timelineSummary,
@@ -135,7 +135,7 @@ function ShowPage({ showId }: Record<string, any>){
     },
     {
       id: `sg-${show.id}-venue`,
-      title: 'Show & Venue',
+      title: 'Venue',
       icon: 'pin',
       iconHtml: iconHtml('pin', 20),
       summary: venueSummary,
@@ -162,7 +162,7 @@ function ShowPage({ showId }: Record<string, any>){
     },
     {
       id: `sg-${show.id}-attachments`,
-      title: 'Attachments',
+      title: 'Files',
       icon: 'file',
       iconHtml: iconHtml('file', 20),
       summary: attachmentsSummary,
@@ -190,10 +190,10 @@ function ShowPage({ showId }: Record<string, any>){
             <Icon name="chevL" size={20} /> {backLabel}
           </button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="header-btn" style={{ width: 36, height: 36 }} onClick={() => call('shareDaySheet', show.id)}>
+            <button type="button" className="header-btn" style={{ width: 36, height: 36 }} aria-label="Share day sheet" title="Share day sheet" onClick={() => call('shareDaySheet', show.id)}>
               <Icon name="share" size={17} />
             </button>
-            <button type="button" className="header-btn" style={{ width: 36, height: 36 }} onClick={() => call('eventMenu', show.id)}>
+            <button type="button" className="header-btn" style={{ width: 36, height: 36 }} aria-label="Edit show" title="Edit show" onClick={() => call('eventMenu', show.id)}>
               <Icon name="edit" size={18} />
             </button>
           </div>

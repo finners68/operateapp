@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { call, earliestJourneyMs, flightHasDetails, fmtDate, sortJourneysChrono } from '../api/operate.js';
 import { Subsection, CompactAddRow, LegacyHtml, Icon, useStoreRevision } from './ui.jsx';
 import { NoteItemsRead } from './NoteItems.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 type TravelModePick = { key: string; icon: string; title: string; sub: string };
 
@@ -327,7 +328,7 @@ function Accommodation({ show, embedded }: Record<string, any>){
     <>
       {!h && legs.length ? <JourneyCards legs={legs} /> : null}
       {h ? (
-        <div className="card flush show-stay-card" onClick={() => call('sheetHotel', show.id)}>
+        <div {...clickableProps} className="card flush show-stay-card" onClick={() => call('sheetHotel', show.id)}>
           <div className="show-stay-head">
             <span className="show-stay-head-ic" aria-hidden="true"><Icon name="bed" size={18} /></span>
             <span className="show-stay-head-title">Accommodation</span>

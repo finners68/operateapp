@@ -77,6 +77,16 @@ function ensureCurrencySettings(settings){
     if(!Number.isFinite(n) || n <= 0) delete s.fx[code];
   });
   s.fx[base] = 1;
+  // Repair rates left at exactly 1 by an older bug, where the base currency
+  // changed without converting the table (e.g. pounds counted as euros).
+  // None of the currencies we ship sit at parity, so a 1 here is never real.
+  let repaired = false;
+  Object.keys(s.fx).forEach(code => {
+    if(code === base || Number(s.fx[code]) !== 1) return;
+    const d = defaults[code];
+    if(d != null && Math.abs(d - 1) > 0.05){ s.fx[code] = d; repaired = true; }
+  });
+  if(repaired) s.fxUpdatedAt = 0;
   return s;
 }
 
@@ -155,7 +165,7 @@ function convertCurrency(amount, fromCur, toCur){
   return inBase / rateTo;
 }
 
-async function refreshLiveFxRates(opts){
+async function refreshLiveFxRates(opts?){
   const settings = (opts && opts.settings) || store.settings;
   ensureCurrencySettings(settings);
   const base = settings.baseCurrency;

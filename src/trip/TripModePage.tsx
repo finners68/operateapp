@@ -4,6 +4,7 @@ import { Icon, isOpen, setFold } from '../show/ui.jsx';
 import { RunDayTimeline } from './RunDayTimeline.jsx';
 import { UpNextTimelineCarousel } from './UpNextTimelineCarousel.jsx';
 import { useContentTransition } from '../app/useContentTransition.js';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -59,7 +60,7 @@ function PackingFold({ foldId }: Record<string, any>){
 
   return (
     <div className={`fold ${open ? 'open' : ''}`} id={`fold-${foldId}`}>
-      <div className="fold-head" onClick={() => setFold(foldId, !open)}>
+      <div {...clickableProps} className="fold-head" onClick={() => setFold(foldId, !open)}>
         <div className="ic" style={{ background: 'var(--card-2)' }}><Icon name="checkList" size={17} /></div>
         <div className="ft">
           <b>Packing & checklist</b>
@@ -75,7 +76,7 @@ function PackingFold({ foldId }: Record<string, any>){
           <div className="fold-scroll">
             {pk.length ? pk.map((i: any) => (
               <div key={i.id} className={`check ${i.done ? 'done' : ''}`} data-id={i.id}>
-                <div className="box" onClick={() => call('togglePack', i.id)}><Icon name="check" size={15} /></div>
+                <div {...clickableProps} className="box" onClick={() => call('togglePack', i.id)}><Icon name="check" size={15} /></div>
                 <div className="lbl">{i.label}</div>
                 <button type="button" className="del" onClick={() => call('delPack', i.id)}><Icon name="x" size={16} /></button>
               </div>
@@ -98,7 +99,7 @@ function TripLegRow({ show, index, nextShow }: Record<string, any>){
   const icBg = show.setDone ? 'rgba(50,215,75,0.18)' : isNext ? 'rgba(255,159,10,0.22)' : 'rgba(255,255,255,0.05)';
   const icCol = show.setDone ? 'var(--green)' : isNext ? 'var(--orange)' : 'var(--text-3)';
   return (
-    <div className="row" style={bg} onClick={() => call('openView', 'event', show.id)}>
+    <div {...clickableProps} className="row" style={bg} onClick={() => call('openView', 'event', show.id)}>
       <div className="ic" style={{ background: icBg, color: icCol, fontWeight: 600, fontSize: 13 }}>
         {show.setDone ? <Icon name="check" size={16} /> : index + 1}
       </div>

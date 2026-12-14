@@ -1,15 +1,61 @@
 /* ---------- Client error log (lightweight observability) ----------
-   Captures uncaught errors/rejections into a capped local ring buffer so
-   field failures are diagnosable; view with `operateErrors()` in the console.
-   Swap the sink for Sentry/a Supabase table when ready. */
+   Captures uncaught errors/rejections into a capped local ring buffer (view
+   with `operateErrors()` in the console) and, for signed-in users, reports
+   them to Supabase so failures on people's devices are visible to us. */
 const ERRLOG_KEY = 'operate_errlog';
+const ERR_REPORT_MAX = 10; // per page load
+let errReportsSent = 0;
+const errReportSeen = new Set();
 function logClientError(kind, message, where) {
+    const entry = {
+        t: new Date().toISOString(), kind,
+        message: String(message || '').slice(0, 500),
+        where: String(where || '').slice(0, 200),
+        tab: (typeof store !== 'undefined' && store) ? store.tab : null
+    };
     try {
         const log = JSON.parse(localStorage.getItem(ERRLOG_KEY) || '[]');
-        log.push({ t: new Date().toISOString(), kind, message: String(message || '').slice(0, 500), where: String(where || '').slice(0, 200), tab: (typeof store !== 'undefined' && store) ? store.tab : null });
+        log.push(entry);
         while (log.length > 50)
             log.shift();
         localStorage.setItem(ERRLOG_KEY, JSON.stringify(log));
+    }
+    catch (e) { }
+    reportClientError(entry);
+}
+function appAssetVersion() {
+    try {
+        const el = document.querySelector('script[src*="app.js"]');
+        const m = el && /[?&]v=([^&]+)/.exec(el.getAttribute('src') || '');
+        return m ? m[1] : '';
+    }
+    catch (e) {
+        return '';
+    }
+}
+/* Best effort: never throws, never retries, and sends each distinct error
+   once per page load (at most ERR_REPORT_MAX). Needs a signed-in user. */
+function reportClientError(entry) {
+    try {
+        if (errReportsSent >= ERR_REPORT_MAX)
+            return;
+        if (typeof authUser === 'undefined' || !authUser)
+            return;
+        if (typeof navigator !== 'undefined' && navigator.onLine === false)
+            return;
+        const sb = typeof getSupabase === 'function' ? getSupabase() : null;
+        if (!sb)
+            return;
+        const key = entry.kind + '|' + entry.message + '|' + entry.where;
+        if (errReportSeen.has(key))
+            return;
+        errReportSeen.add(key);
+        errReportsSent++;
+        sb.rpc('report_client_error', {
+            p_kind: entry.kind, p_message: entry.message, p_location: entry.where,
+            p_screen: entry.tab || '', p_app_version: appAssetVersion(),
+            p_user_agent: String(navigator.userAgent || '').slice(0, 200)
+        }).then(() => { }, () => { });
     }
     catch (e) { }
 }
@@ -108,18 +154,51 @@ function boot() {
         }
         catch (_) { } }, 1500);
     }
+    setTimeout(refreshFxRatesIfStale, 4000);
+    window.addEventListener('online', refreshFxRatesIfStale);
+}
+/* Keep exchange rates current: fetch live rates at most twice a day, and only
+   when online. Without this the money totals used fixed fallback rates. */
+const FX_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+let fxRefreshing = false;
+function refreshFxRatesIfStale() {
+    if (fxRefreshing || typeof refreshLiveFxRates !== 'function')
+        return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false)
+        return;
+    const s = store && store.settings;
+    if (!s)
+        return;
+    if (s.fxUpdatedAt && Date.now() - s.fxUpdatedAt < FX_MAX_AGE_MS)
+        return;
+    fxRefreshing = true;
+    refreshLiveFxRates().then(res => {
+        if (res && res.ok && res.updated && typeof notifyStore === 'function')
+            notifyStore();
+    }).catch(() => { }).finally(() => { fxRefreshing = false; });
 }
 const INTRO_KEY = 'operate_intro:';
-function introDismissed(id) { try {
-    return localStorage.getItem(INTRO_KEY + id) === '1';
+/* Intro tips: once someone has dismissed one, they know their way around,
+   so every other screen's tip is hidden too instead of greeting them again. */
+function introDismissed(id) {
+    try {
+        return localStorage.getItem(INTRO_KEY + 'all') === '1' || localStorage.getItem(INTRO_KEY + id) === '1';
+    }
+    catch (e) {
+        return false;
+    }
 }
-catch (e) {
-    return false;
-} }
-function dismissIntro(id) { try {
-    localStorage.setItem(INTRO_KEY + id, '1');
+function dismissIntro(id) {
+    try {
+        localStorage.setItem(INTRO_KEY + id, '1');
+        localStorage.setItem(INTRO_KEY + 'all', '1');
+    }
+    catch (e) { }
+    haptic();
+    renderView();
+    if (typeof notifyStore === 'function')
+        notifyStore();
 }
-catch (e) { } haptic(); renderView(); }
 function pageIntro(id, title, body) {
     if (introDismissed(id))
         return '';
@@ -531,6 +610,42 @@ function initKeyboard() {
             closeSheet();
         else if (overlay)
             back();
+    });
+    initKeyboardClickables();
+}
+/* Rows built as HTML strings use <div onclick=…>. Make each one reachable
+   with Tab and usable with Enter / Space, like a real button. */
+function markKeyboardClickables(root) {
+    if (!root || !root.querySelectorAll)
+        return;
+    const list = root.matches && root.matches('div[onclick],li[onclick],span[onclick]') ? [root] : [];
+    root.querySelectorAll('div[onclick]:not([tabindex]),li[onclick]:not([tabindex]),span[onclick]:not([tabindex])').forEach(el => list.push(el));
+    list.forEach(el => {
+        if (el.hasAttribute('tabindex'))
+            return;
+        if (/stopPropagation/.test(el.getAttribute('onclick') || ''))
+            return;
+        el.setAttribute('tabindex', '0');
+        if (!el.hasAttribute('role'))
+            el.setAttribute('role', 'button');
+    });
+}
+function initKeyboardClickables() {
+    markKeyboardClickables(document.body);
+    new MutationObserver(muts => {
+        muts.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1)
+            markKeyboardClickables(n); }));
+    }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ')
+            return;
+        const el = e.target;
+        if (!el || el !== document.activeElement || !el.hasAttribute('onclick'))
+            return;
+        if (/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+            return;
+        e.preventDefault();
+        el.click();
     });
 }
 const SIDEBAR_KEY = 'operate_sidebar_hidden';
@@ -4842,7 +4957,7 @@ function saveInvoiceMeta(id) { const inv = store.invoices.find(x => x.id === id)
 function confirmDeleteInvoice(id) { confirmSheet('Delete invoice?', 'The number won\'t be reused.', 'Delete', () => { store.invoices = store.invoices.filter(x => x.id !== id); persist('invoices', id); back(); toast('Invoice deleted', 'trash'); }, true); }
 function saveBilling(invId) {
     store.settings.billing = { name: val('bl-name'), address: val('bl-addr'), taxId: val('bl-tax'), email: val('bl-email'), iban: val('bl-iban') };
-    store.settings.invoicePrefix = val('bl-prefix') || 'AHQ';
+    store.settings.invoicePrefix = val('bl-prefix') || 'INV';
     store.settings.invoiceTerms = +val('bl-terms') || 14;
     persist('settings');
     closeSheet();

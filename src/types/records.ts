@@ -182,7 +182,9 @@ export interface OperateStore {
   invoices?: InvoiceRecord[];
   reminders?: ReminderRecord[];
   hotels?: HotelStay[];
-  artists?: { id: string; name?: string; default?: boolean }[];
+  artists?: { id: string; name?: string; default?: boolean; organisationId?: string; organisationName?: string }[];
+  _membershipArtists?: { id: string; name?: string; default?: boolean; organisationId?: string; organisationName?: string }[];
+  _membershipArtistsKey?: string;
   v2?: V2Collections;
 }
 

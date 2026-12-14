@@ -205,7 +205,7 @@ function showBlock(e){
   const tone = e.color==='orange' ? ' is-orange' : '';
   return `<div class="ag-show${tone}" onclick="openView('event','${e.id}')">
     <div class="ag-show-b"><b>${showListTitleHtml(e)}</b><span>${time}</span></div>
-    <div class="ag-loc">LOC</div>
+    ${e.city?`<div class="ag-loc">${esc(e.city)}</div>`:''}
   </div>`;
 }
 function travBlock(e){
@@ -214,7 +214,6 @@ function travBlock(e){
   return `<div class="ag-log" onclick="openItem('${e.id}')">
     <div class="ag-ic">${(ICON[e.icon]||ICON.plane)(18)}</div>
     <div class="ag-log-b">${detailParts(esc(d.title), d.primary?esc(d.primary):'', d.meta?esc(d.meta):'')}</div>
-    <div class="ag-loc2">LOC</div>
   </div>`;
 }
 function stayBlock(e){
@@ -223,7 +222,6 @@ function stayBlock(e){
   return `<div class="ag-log" onclick="openItem('${e.id}')">
     <div class="ag-ic">${ICON.bed(18)}</div>
     <div class="ag-log-b">${detailParts(esc(d.title), d.primary?esc(d.primary):'', d.meta?esc(d.meta):'')}</div>
-    <div class="ag-loc2">LOC</div>
   </div>`;
 }
 function markBlock(e){

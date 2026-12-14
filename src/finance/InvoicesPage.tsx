@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, fmtBase, fmtDate, fmtMoney, getStore, pad, subscribeStore, toBase } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -14,7 +15,7 @@ function InvRow({ inv }: Record<string, any>){
   const total = call('invTotal', inv) || 0;
   const stCls = inv.status === 'paid' ? 'confirmed' : inv.status === 'sent' ? 'hold' : 'past';
   return (
-    <div className="row" onClick={() => call('openView', 'invoice', inv.id)}>
+    <div {...clickableProps} className="row" onClick={() => call('openView', 'invoice', inv.id)}>
       <div className="ic" style={{ background: 'var(--blue-soft)', color: 'var(--blue)' }}><Icon name="receipt" size={17} /></div>
       <div className="body">
         <b>{inv.number}</b>

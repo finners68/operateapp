@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, getSel, getStore, pad, subscribeStore, timeAgo } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -13,7 +14,7 @@ function useStoreTick(){
 function NoteRow({ note }: Record<string, any>){
   const preview = (note.body || '').split('\n').filter(Boolean)[0] || 'No additional text';
   return (
-    <div className="note-row" onClick={() => call('openView', 'note', note.id)}>
+    <div {...clickableProps} className="note-row" onClick={() => call('openView', 'note', note.id)}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <b style={{ flex: 1 }}>{note.title || 'Untitled'}</b>
       </div>

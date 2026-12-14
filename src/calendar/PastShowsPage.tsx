@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { call, esc, getCats, getStore, relDay, showPassed, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -40,7 +41,7 @@ export default function PastShowsPage(){
             {past.map((e: any) => {
               const color = cats[e.color] || cats.purple || 'var(--accent)';
               return (
-                <div key={e.id} className="row" onClick={() => call('openView', 'event', e.id)}>
+                <div {...clickableProps} key={e.id} className="row" onClick={() => call('openView', 'event', e.id)}>
                   <div className="ic" style={{ background: `${color}22`, color }}>
                     <Icon name="music" size={18} />
                   </div>

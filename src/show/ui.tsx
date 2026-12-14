@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'reac
 import { call, getPassFileAccept, getStore, iconHtml, isOpen as foldIsOpen, notifyStore, subscribeStore } from '../api/operate.js';
 import { useContentTransition } from '../app/useContentTransition.js';
 
+import { clickableProps } from '../components/clickable.js';
 /** Bumps when the shared store changes so lists can refresh even if the show object reference is unchanged. */
 export function useStoreRevision(){
   return useSyncExternalStore(
@@ -196,7 +197,7 @@ export function Subsection({ id, title, addLabel, onAdd, defaultOpen = false, cl
 
 export function EmptyTap({ icon, title, sub, onClick }: Record<string, any>){
   return (
-    <div
+    <div {...clickableProps}
       className="card tap"
       style={{ textAlign: 'center', color: 'var(--text-3)', padding: 20, fontWeight: 400 }}
       onClick={onClick}
@@ -210,7 +211,7 @@ export function EmptyTap({ icon, title, sub, onClick }: Record<string, any>){
 
 export function CompactAddRow({ label, onAdd, addLabel = 'Add' }: Record<string, any>){
   return (
-    <div className="show-compact-row" onClick={onAdd || undefined}>
+    <div {...clickableProps} className="show-compact-row" onClick={onAdd || undefined}>
       <span>{label}</span>
       {onAdd ? (
         <button type="button" className="add" onClick={(e: any) => { e.stopPropagation(); onAdd(); }}>{addLabel}</button>

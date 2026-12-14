@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, getIdeaTypes, getPrio, getSel, getStore, pad, relDay, subscribeStore, timeAgo } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -93,7 +94,7 @@ export default function IdeaDetailPage({ ideaId }: Record<string, any>){
           {(idea.eventId || idea.tripId) ? (
             <div className="card flush">
               {linkedShow ? (
-                <div className="row" onClick={() => call('openView', 'event', idea.eventId)}>
+                <div {...clickableProps} className="row" onClick={() => call('openView', 'event', idea.eventId)}>
                   <div className="ic" style={{ background: 'var(--accent-soft)', color: 'var(--accent-2)' }}>
                     <Icon name="music" size={17} />
                   </div>

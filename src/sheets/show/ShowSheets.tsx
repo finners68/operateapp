@@ -16,6 +16,7 @@ import {
 import { Icon } from '../../show/ui.jsx';
 import { call, enhanceDateTimeFields, getCats, getDaySheetText, getDriverJourneys, getEvent, getPassFileAccept, getStore, parseDT, subscribeStore } from '../../api/operate.js';
 
+import { clickableProps } from '../../components/clickable.js';
 const caretToEndOnFocus = (el: HTMLInputElement | HTMLTextAreaElement) => {
   if (el.readOnly || el.disabled) return;
   const len = el.value.length;
@@ -230,7 +231,7 @@ const Swatches = ({ id, selected = 'purple', allowDefault = false }: Record<stri
   return (
     <div className="swatches" id={id}>
       {allowDefault ? (
-        <div
+        <div {...clickableProps}
           key="__default"
           className={`sw sw-default${!hasSelection ? ' on' : ''}`}
           style={{ background: 'var(--text)' }}
@@ -240,7 +241,7 @@ const Swatches = ({ id, selected = 'purple', allowDefault = false }: Record<stri
         />
       ) : null}
       {Object.entries(cats).map(([key, color]: any) =>
-        <div
+        <div {...clickableProps}
           key={key}
           className={`sw${hasSelection && key === selected ? ' on' : ''}`}
           style={{ background: color }}
@@ -286,15 +287,18 @@ export function ShowEventSheet({ eid, event }: Record<string, any>){
       <div className="field picker-field" onClick={() => picker('ev-set')}><label>Set time</label><input id="ev-set" type="time" className="input" defaultValue={e?.setTime || '23:00'} onClick={(x: any)=>{x.stopPropagation();picker('ev-set')}} /></div>
     </div>
     {eid ? (
-      <>
-        <div className="row-2">
-          <div className="field picker-field" onClick={() => picker('ev-end')}><label>End time</label><input id="ev-end" type="time" className="input" defaultValue={e?.endTime || ''} onClick={(x: any)=>{x.stopPropagation();picker('ev-end')}} /></div>
-          <Field label="Artist">
-            <ArtistBasicsControl inputId="ev-artist" value={artist} onChange={setArtist} />
-          </Field>
-        </div>
-        {e?.endTime && e?.setTime && e.endTime < e.setTime ? <div className="hint" style={{ textAlign:'left', padding:'0 2px 10px' }}>Ends after midnight — treated as the next morning, still on this show day.</div> : null}
-      </>
+      <div className="field picker-field" onClick={() => picker('ev-end')}>
+        <label>End time</label>
+        <input id="ev-end" type="time" className="input" defaultValue={e?.endTime || ''} onClick={(x: any)=>{x.stopPropagation();picker('ev-end')}} />
+      </div>
+    ) : null}
+    {!isArtistAccount() ? (
+      <Field label="Artist">
+        <ArtistBasicsControl inputId="ev-artist" value={artist} onChange={setArtist} />
+      </Field>
+    ) : null}
+    {eid && e?.endTime && e?.setTime && e.endTime < e.setTime ? (
+      <div className="hint" style={{ textAlign:'left', padding:'0 2px 10px' }}>Ends after midnight — treated as the next morning, still on this show day.</div>
     ) : null}
     <Field label="Status">
       <ShowStatusControl controlId="ev-status" value={status} onChange={setStatus} />
@@ -411,12 +415,12 @@ function LogisticsPassThumb({ itemId, pass }: { itemId: string; pass: any }) {
   };
   const label = pk ? (pass.name || 'Wallet pass') : (pass.name || 'Ticket');
   return (
-    <div className="thumb" onClick={open}>
+    <div {...clickableProps} className="thumb" onClick={open}>
       {isImg && pass.data ? <img src={pass.data} alt="" /> : (
         <div className="pdf"><Icon name="ticket" size={26} /><span>{label}</span></div>
       )}
       {canEdit ? (
-        <div className="del-badge" onClick={del}><Icon name="x" size={13} /></div>
+        <div {...clickableProps} className="del-badge" onClick={del}><Icon name="x" size={13} /></div>
       ) : null}
     </div>
   );
@@ -639,7 +643,7 @@ export function ShowFlightsListSheet({ eid, flights }: Record<string, any>){
     <div className="card flush">{list.map((f: any)=>{
       const from=(f.from||'?').toString().trim().toUpperCase()||'?';
       const to=(f.to||'?').toString().trim().toUpperCase()||'?';
-      return <div className="row" key={f.id} onClick={()=>call('openFlightFromList',eid,f.id)}>
+      return <div {...clickableProps} className="row" key={f.id} onClick={()=>call('openFlightFromList',eid,f.id)}>
       <div className="ic"><Icon name="plane" size={18}/></div>
       <div className="body">
         <b>{f.code||'Flight'}</b>
@@ -668,7 +672,7 @@ export function ShowContactsListSheet({ eid, contacts }: Record<string, any>){
     <p className="sheet-lede">Everyone saved on this show — tap a person to edit, or remove them from here.</p>
     {list.length ? (
       <div className="card flush">{list.map((c: any)=>(
-        <div className="row" key={c.kind+'-'+c.id} onClick={()=>call('openKeyContactFromList',eid,c.kind,c.id)}>
+        <div {...clickableProps} className="row" key={c.kind+'-'+c.id} onClick={()=>call('openKeyContactFromList',eid,c.kind,c.id)}>
           <div className="ic"><Icon name="user" size={18}/></div>
           <div className="body">
             <b>{c.role||'Contact'}</b>
@@ -1329,7 +1333,7 @@ export function ShowContactSheet({ eid, cid, contact }: Record<string, any>){
     <Spacer />
   </>;
 }
-export function ShowChecklistSheet({eid,items}: Record<string, any>){const list=items||eventOf({eid}).checklist||[];return <>{list.length?<div className="card flush show-prep-checklist">{list.map((i: any)=><div className={`check show-prep-check${i.done?' done':''}`} data-id={i.id} key={i.id}><div className="box" onClick={()=>call('toggleEventCheck',eid,i.id)}><Icon name="check" size={15}/></div><div className="lbl" onClick={()=>call('toggleEventCheck',eid,i.id)}>{i.label}</div><button className="del" onClick={()=>call('delEventCheck',eid,i.id)}><Icon name="x" size={16}/></button></div>)}</div>:<div className="hint" style={{padding:'8px 4px 12px'}}>No items yet — add what you need to prep.</div>}<Field label="New item" id="ck-new" placeholder="e.g. Track ID list"/><button className="btn" onClick={()=>call('addEventCheckFromSheet',eid)}><Icon name="plus" size={16}/> Add item</button><Spacer /></>;}
+export function ShowChecklistSheet({eid,items}: Record<string, any>){const list=items||eventOf({eid}).checklist||[];return <>{list.length?<div className="card flush show-prep-checklist">{list.map((i: any)=><div className={`check show-prep-check${i.done?' done':''}`} data-id={i.id} key={i.id}><div {...clickableProps} className="box" onClick={()=>call('toggleEventCheck',eid,i.id)}><Icon name="check" size={15}/></div><div {...clickableProps} className="lbl" onClick={()=>call('toggleEventCheck',eid,i.id)}>{i.label}</div><button className="del" onClick={()=>call('delEventCheck',eid,i.id)}><Icon name="x" size={16}/></button></div>)}</div>:<div className="hint" style={{padding:'8px 4px 12px'}}>No items yet — add what you need to prep.</div>}<Field label="New item" id="ck-new" placeholder="e.g. Track ID list"/><button className="btn" onClick={()=>call('addEventCheckFromSheet',eid)}><Icon name="plus" size={16}/> Add item</button><Spacer /></>;}
 export function ShowNotesSheet({ eid }: Record<string, any>){
   const e = eventOf({ eid });
   return (

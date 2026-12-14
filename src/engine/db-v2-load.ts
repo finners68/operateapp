@@ -570,3 +570,41 @@ async function refreshOrgInMergedView(orgId){
     dbRemoteLoading = false;
   }
 }
+
+let membershipArtistsLoadGen = 0;
+
+/** Artists roster from every organisation the signed-in user belongs to (for agent/manager show edit). */
+async function ensureMembershipArtistsLoaded(){
+  const accountType = store?.settings?.accountType;
+  if(!accountType || accountType === 'dj') return;
+  if(typeof listOrganisationsForUser !== 'function') return;
+  const orgs = await listOrganisationsForUser();
+  if(!orgs.length) return;
+  const key = orgs.map(o => o.id).sort().join(',');
+  if(store._membershipArtistsKey === key && (store._membershipArtists || []).length) return;
+  const sb = getSupabase();
+  if(!sb) return;
+  const gen = ++membershipArtistsLoadGen;
+  const names = Object.fromEntries(orgs.map(o => [o.id, o.name]));
+  const ids = orgs.map(o => o.id);
+  const all = [];
+  let cursor = 0;
+  await Promise.all(ids.slice(0, 2).map(async () => {
+    while(cursor < ids.length){
+      const id = ids[cursor++];
+      try{
+        const v2 = await v2RepoFetchOrg(sb, id);
+        const view = await composeViewFromV2(v2, {});
+        all.push(...tagWithOrganisation(view.artists || [], id, names[id] || ''));
+      }catch(e){
+        console.warn('ensureMembershipArtistsLoaded', id, e);
+      }
+    }
+  }));
+  if(gen !== membershipArtistsLoadGen || !store) return;
+  store._membershipArtists = all;
+  store._membershipArtistsKey = key;
+  store._seq = (store._seq || 0) + 1;
+  if(typeof notifyStore === 'function') notifyStore();
+}
+window.ensureMembershipArtistsLoaded = ensureMembershipArtistsLoaded;

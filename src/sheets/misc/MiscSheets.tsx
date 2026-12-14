@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '../../show/ui.jsx';
 import { call, fmtMoney, getCats, getIdeaTypes, getMonths, getRoles, getSel, getStore, showTitle } from '../../api/operate.js';
+import { clickableProps } from '../../components/clickable.js';
 
 const Spacer=()=> <div className="spacer"/>;
 const Field=({label,id,value='',placeholder,type='text',inputMode,children}: Record<string, any>)=><div className="field"><label>{label}</label>{children||<input id={id} type={type} inputMode={inputMode} className="input" defaultValue={value||''} placeholder={placeholder}/>}</div>;
@@ -14,11 +15,11 @@ export function IdeaShowPickerSheet({iid,selectedId}: Record<string, any>){
 }
 export function IdeaTripPickerSheet({iid,trips}: Record<string, any>){
   const list=trips||getSel()?.trips?.()||store().trips||[];
-  return <><div className="card flush">{list.filter((t: any)=>!t.archived).map((t: any)=><div className="row" key={t.id} onClick={()=>call('doAttachIdea',iid,'trip',t.id)}><div className="ic"><Icon name="bag" size={17}/></div><div className="body"><b>{t.name}</b><span>{getSel()?.tripEvents?.(t.id)?.length||0} shows</span></div><Icon name="chevR" size={15}/></div>)}</div><Spacer/></>;
+  return <><div className="card flush">{list.filter((t: any)=>!t.archived).map((t: any)=><div {...clickableProps} className="row" key={t.id} onClick={()=>call('doAttachIdea',iid,'trip',t.id)}><div className="ic"><Icon name="bag" size={17}/></div><div className="body"><b>{t.name}</b><span>{getSel()?.tripEvents?.(t.id)?.length||0} shows</span></div><Icon name="chevR" size={15}/></div>)}</div><Spacer/></>;
 }
 export function IdeaAttachSheet({eid,ideas}: Record<string, any>){
   const list=ideas||(store().ideas||[]).filter((i: any)=>i.eventId!==eid), types=getIdeaTypes()||{};
-  return <>{list.length?<div className="card flush" style={{marginBottom:12}}>{list.map((i: any)=>{const t=types[i.type]||types.other||{};return <div className="row" key={i.id} onClick={()=>call('doAttachIdea',i.id,'event',eid)}><div className="ic"><Icon name={t.icon||'idea'} size={16}/></div><div className="body"><b>{i.title}</b><span>{t.label||i.type}{i.eventId||i.tripId?' · linked elsewhere':''}</span></div><Icon name="plus" size={15}/></div>})}</div>:<div className="hint" style={{padding:'6px 2px 12px'}}>No other ideas yet.</div>}<button className="btn secondary" onClick={()=>{call('closeSheet');call('sheetIdea')}}><Icon name="plus" size={15}/> New idea</button><Spacer/></>;
+  return <>{list.length?<div className="card flush" style={{marginBottom:12}}>{list.map((i: any)=>{const t=types[i.type]||types.other||{};return <div {...clickableProps} className="row" key={i.id} onClick={()=>call('doAttachIdea',i.id,'event',eid)}><div className="ic"><Icon name={t.icon||'idea'} size={16}/></div><div className="body"><b>{i.title}</b><span>{t.label||i.type}{i.eventId||i.tripId?' · linked elsewhere':''}</span></div><Icon name="plus" size={15}/></div>})}</div>:<div className="hint" style={{padding:'6px 2px 12px'}}>No other ideas yet.</div>}<button className="btn secondary" onClick={()=>{call('closeSheet');call('sheetIdea')}}><Icon name="plus" size={15}/> New idea</button><Spacer/></>;
 }
 export function IdeaEditSheet({iid,idea}: Record<string, any>){
   const i=idea||(store().ideas||[]).find((x: any)=>x.id===iid)||{},types=getIdeaTypes()||{};
@@ -26,11 +27,11 @@ export function IdeaEditSheet({iid,idea}: Record<string, any>){
 }
 
 export function NoteAddChoiceSheet({folderId}: Record<string, any>){
-  return <div className="card flush"><div className="row" onClick={()=>{call('closeSheet');call('sheetNote',folderId)}}><div className="ic"><Icon name="note" size={17}/></div><div className="body"><b>Note</b><span>{folderId?'New note in this folder':'New unfiled note'}</span></div><Icon name="chevR" size={15}/></div><div className="row" onClick={()=>{call('closeSheet');call('promptCreateNoteFolder')}}><div className="ic"><Icon name="folder" size={17}/></div><div className="body"><b>Folder</b><span>Group notes together</span></div><Icon name="chevR" size={15}/></div></div>;
+  return <div className="card flush"><div {...clickableProps} className="row" onClick={()=>{call('closeSheet');call('sheetNote',folderId)}}><div className="ic"><Icon name="note" size={17}/></div><div className="body"><b>Note</b><span>{folderId?'New note in this folder':'New unfiled note'}</span></div><Icon name="chevR" size={15}/></div><div {...clickableProps} className="row" onClick={()=>{call('closeSheet');call('promptCreateNoteFolder')}}><div className="ic"><Icon name="folder" size={17}/></div><div className="body"><b>Folder</b><span>Group notes together</span></div><Icon name="chevR" size={15}/></div></div>;
 }
 export function NoteMoveFolderSheet({noteId,folders}: Record<string, any>){
   const note: any=(store().notes||[]).find((x: any)=>x.id===noteId)||{}, list=folders||getSel()?.noteFolders?.()||store().noteFolders||[];
-  const row=(id: any,name: any,count?: any)=><div className="row" key={id||'none'} onClick={()=>{call('closeSheet');call('assignNoteFolder',noteId,id||null)}}><div className="ic"><Icon name={id?'folder':'note'} size={17}/></div><div className="body"><b>{name}</b><span>{id?`${count||0} notes`:'Keep this note unfiled'}</span></div>{note.folderId===id?<span className="tag">Current</span>:<Icon name="chevR" size={15}/>}</div>;
+  const row=(id: any,name: any,count?: any)=><div {...clickableProps} className="row" key={id||'none'} onClick={()=>{call('closeSheet');call('assignNoteFolder',noteId,id||null)}}><div className="ic"><Icon name={id?'folder':'note'} size={17}/></div><div className="body"><b>{name}</b><span>{id?`${count||0} notes`:'Keep this note unfiled'}</span></div>{note.folderId===id?<span className="tag">Current</span>:<Icon name="chevR" size={15}/>}</div>;
   return <><div className="card flush">{row(null,'No folder')}{list.map((f: any)=>row(f.id,f.name||'Folder',getSel()?.notesInFolder?.(f.id)?.length))}</div><Spacer/><button className="btn secondary" onClick={()=>{call('closeSheet');call('promptNewFolderForNote',noteId)}}><Icon name="folder" size={16}/> New folder…</button></>;
 }
 
@@ -40,7 +41,7 @@ export function TripTimelineOptionsSheet({runKey,stepId,step}: Record<string, an
 }
 export function TripEditSheet({tid,trip}: Record<string, any>){
   const t=trip||(store().trips||[]).find((x: any)=>x.id===tid)||{},cats=getCats()||{};
-  return <><Field label="Trip name" id="tr-name" value={t.name} placeholder="e.g. Europe Weekend"/><div className="row-2"><Field label="Start" id="tr-start" type="date" value={t.startDate}/><Field label="End" id="tr-end" type="date" value={t.endDate}/></div><Field label="Colour"><div className="swatches" id="tr-cat">{Object.entries(cats).map(([k,v]: any)=><div className={`sw${(t.color||'pink')===k?' on':''}`} style={{background:v}} data-cat={k} key={k} onClick={(e: any)=>call('pickCat',e.currentTarget)}/>)}</div></Field>{!tid?<div className="hint" style={{textAlign:'left',padding:'2px 2px 6px'}}>A default packing checklist will be added.</div>:null}<button className="btn" id="tr-save" onClick={()=>call('saveTrip',tid||'')}>{tid?'Save changes':'Create trip'}</button><Spacer/></>;
+  return <><Field label="Trip name" id="tr-name" value={t.name} placeholder="e.g. Europe Weekend"/><div className="row-2"><Field label="Start" id="tr-start" type="date" value={t.startDate}/><Field label="End" id="tr-end" type="date" value={t.endDate}/></div><Field label="Colour"><div className="swatches" id="tr-cat">{Object.entries(cats).map(([k,v]: any)=><div {...clickableProps} className={`sw${(t.color||'pink')===k?' on':''}`} style={{background:v}} data-cat={k} key={k} onClick={(e: any)=>call('pickCat',e.currentTarget)}/>)}</div></Field>{!tid?<div className="hint" style={{textAlign:'left',padding:'2px 2px 6px'}}>A default packing checklist will be added.</div>:null}<button className="btn" id="tr-save" onClick={()=>call('saveTrip',tid||'')}>{tid?'Save changes':'Create trip'}</button><Spacer/></>;
 }
 
 export function CalendarAddLogisticSheet({showId,event,presetKind,presetIcon,lockedMode}: Record<string, any>){
@@ -158,7 +159,7 @@ export function CalendarUploadSheet(){
 
 export function BoardingPassSheet({itemId,passId,flightId='',pass}: Record<string, any>){
   const p=pass||call('findPassByRef',itemId,passId,flightId)||{},pk=!!(p.kind==='pkpass'||p.mime==='application/vnd.apple.pkpass'),img=p.kind==='image'&&!pk,args=[itemId,passId,flightId];
-  return <>{img&&p.data?<div className="thumb" style={{width:'100%',height:180,marginBottom:12}} onClick={()=>call('viewPassImage',...args)}><img src={p.data} alt=""/></div>:<div className="hint" style={{textAlign:'left',padding:'0 2px 12px'}}><Icon name="ticket" size={18}/> {p.name||(pk?'Apple Wallet pass':'Boarding pass')}</div>}{img&&p.data?<button className="btn" onClick={()=>call('viewPassImage',...args)}><Icon name="image" size={16}/> View</button>:null}{pk?<><button className="btn" style={{marginTop:10}} onClick={()=>call('addPassToAppleWallet',...args)}><Icon name="wallet" size={16}/> Add to Apple Wallet</button><div className="hint" style={{textAlign:'left',padding:'8px 2px 0'}}>On iPhone, opening this .pkpass file lets Apple Wallet add it.</div></>:null}<button className="btn secondary" style={{marginTop:10}} onClick={()=>call('downloadPassFile',...args)}><Icon name="file" size={16}/> Download / Open</button>{typeof navigator!=='undefined'&&typeof navigator.share==='function'?<button className="btn secondary" style={{marginTop:10}} onClick={()=>call('sharePassFile',...args)}><Icon name="share" size={16}/> Share</button>:null}{!pk?<div className="hint" style={{textAlign:'left',padding:'12px 2px 0'}}>Photos and PDFs cannot be added to Apple Wallet; Wallet requires a signed .pkpass file from the airline.</div>:null}<Spacer/></>;
+  return <>{img&&p.data?<div {...clickableProps} className="thumb" style={{width:'100%',height:180,marginBottom:12}} onClick={()=>call('viewPassImage',...args)}><img src={p.data} alt=""/></div>:<div className="hint" style={{textAlign:'left',padding:'0 2px 12px'}}><Icon name="ticket" size={18}/> {p.name||(pk?'Apple Wallet pass':'Boarding pass')}</div>}{img&&p.data?<button className="btn" onClick={()=>call('viewPassImage',...args)}><Icon name="image" size={16}/> View</button>:null}{pk?<><button className="btn" style={{marginTop:10}} onClick={()=>call('addPassToAppleWallet',...args)}><Icon name="wallet" size={16}/> Add to Apple Wallet</button><div className="hint" style={{textAlign:'left',padding:'8px 2px 0'}}>On iPhone, opening this .pkpass file lets Apple Wallet add it.</div></>:null}<button className="btn secondary" style={{marginTop:10}} onClick={()=>call('downloadPassFile',...args)}><Icon name="file" size={16}/> Download / Open</button>{typeof navigator!=='undefined'&&typeof navigator.share==='function'?<button className="btn secondary" style={{marginTop:10}} onClick={()=>call('sharePassFile',...args)}><Icon name="share" size={16}/> Share</button>:null}{!pk?<div className="hint" style={{textAlign:'left',padding:'12px 2px 0'}}>Photos and PDFs cannot be added to Apple Wallet; Wallet requires a signed .pkpass file from the airline.</div>:null}<Spacer/></>;
 }
 
 export function EventMenuSheet({ eid }: Record<string, any>){
@@ -220,7 +221,7 @@ export function InvoicePickShowSheet(){
         {evs.map((e: any) => {
           const inv = invoices.find((iv: any) => iv.eventId === e.id);
           return (
-            <div
+            <div {...clickableProps}
               key={e.id}
               className="row"
               onClick={() => {
@@ -330,8 +331,8 @@ export function ContactViewSheet({ id, contact }: Record<string, any>){
         <button type="button" className="act" onClick={() => { if(c.email) window.location.href = `mailto:${c.email}`; else call('toast', 'No email', 'x'); }}><div className="ic" style={{ background: 'var(--blue-soft)', color: 'var(--blue)' }}><Icon name="note" size={19} /></div><span>Email</span></button>
         <button type="button" className="act" onClick={() => call('copyText', c.phone || '')}><div className="ic" style={{ background: 'var(--card-2)', color: 'var(--text-2)' }}><Icon name="copy" size={19} /></div><span>Copy</span></button>
       </div>
-      {c.phone ? <div className="info-line" style={{ border: '1px solid var(--stroke)', borderRadius: 12, marginBottom: 8 }} onClick={() => call('copyText', c.phone)}><div className="ic"><Icon name="phone" size={16} /></div><div className="tx"><div className="k">Phone</div><div className="v">{c.phone}</div></div></div> : null}
-      {c.email ? <div className="info-line" style={{ border: '1px solid var(--stroke)', borderRadius: 12, marginBottom: 8 }} onClick={() => call('copyText', c.email)}><div className="ic"><Icon name="note" size={16} /></div><div className="tx"><div className="k">Email</div><div className="v">{c.email}</div></div></div> : null}
+      {c.phone ? <div {...clickableProps} className="info-line" style={{ border: '1px solid var(--stroke)', borderRadius: 12, marginBottom: 8 }} onClick={() => call('copyText', c.phone)}><div className="ic"><Icon name="phone" size={16} /></div><div className="tx"><div className="k">Phone</div><div className="v">{c.phone}</div></div></div> : null}
+      {c.email ? <div {...clickableProps} className="info-line" style={{ border: '1px solid var(--stroke)', borderRadius: 12, marginBottom: 8 }} onClick={() => call('copyText', c.email)}><div className="ic"><Icon name="note" size={16} /></div><div className="tx"><div className="k">Email</div><div className="v">{c.email}</div></div></div> : null}
       {c.notes ? <div className="info-line" style={{ border: '1px solid var(--stroke)', borderRadius: 12, marginBottom: 8 }}><div className="ic"><Icon name="edit" size={16} /></div><div className="tx"><div className="k">Notes</div><div className="v" style={{ fontSize: 14 }}>{c.notes}</div></div></div> : null}
       <Spacer />
       <div className="btn-row">

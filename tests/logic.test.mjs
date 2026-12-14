@@ -16,6 +16,8 @@ import {
   placeGridWidgetAtPointer,
   pointerToGridCell,
   snapGridX,
+  packStackedGrid,
+  displayGridLayout,
 } from '../src/home/homeWidgetGrid.ts';
 import { browserKeyProblem } from '../scripts/config-key.mjs';
 
@@ -1156,4 +1158,86 @@ test('account signup preserves the workspace invite in email confirmation', asyn
   const status = await sandbox.submitAccountAuth('signup', 'user@example.test', 'example-password', false);
   assert.equal(signup.options.emailRedirectTo, 'https://operate.test/?invite=example-invite');
   assert.match(status, /confirm your account/);
+});
+
+test('back-to-back shows without flights form one tour, and cancelled shows are left out', () => {
+  const sb = loadRunsHarness();
+  vm.runInContext(`
+    store = {
+      settings: { homeAirport: 'AMS' },
+      events: [
+        { id: 'm1', kind: 'show', date: '2026-12-16', city: 'Manchester', flights: [] },
+        { id: 'm2', kind: 'show', date: '2026-12-18', city: 'Manchester', flights: [] },
+        { id: 'x', kind: 'show', date: '2026-12-19', city: 'Leeds', status: 'cancelled', flights: [] },
+        { id: 'b', kind: 'show', date: '2026-12-23', city: 'Berlin', flights: [] }
+      ],
+      trips: []
+    };
+  `, sb);
+  const runs = sb.runs();
+  assert.equal(runs.length, 2);
+  assert.equal(runs[0].shows.map(s => s.id).join(','), 'm1,m2');
+  assert.equal(runs[0].title, 'Manchester');
+  assert.equal(runs[1].shows.map(s => s.id).join(','), 'b');
+  assert.equal(runs.some(r => r.shows.some(s => s.id === 'x')), false);
+});
+
+test('a show flying somewhere unconnected does not join the previous loose tour', () => {
+  const sb = loadRunsHarness();
+  vm.runInContext(`
+    store = {
+      settings: { homeAirport: 'AMS' },
+      events: [
+        { id: 'a', kind: 'show', date: '2026-12-16', city: 'Manchester', flights: [
+          { fromCode: 'LHR', toCode: 'MAN', dep: '2026-12-15 10:40' }
+        ]},
+        { id: 'b', kind: 'show', date: '2026-12-17', city: 'Lisbon', flights: [
+          { fromCode: 'BCN', toCode: 'LIS', dep: '2026-12-17 09:00' }
+        ]}
+      ],
+      trips: []
+    };
+  `, sb);
+  assert.equal(sb.runs().length, 2);
+});
+
+test('timeline steps without a time stay on their own day', () => {
+  const sb = loadRunsHarness();
+  const show = { date: '2026-12-16' };
+  const flight = { kind: 'flight', time: '10:40', dayOffset: -1 };
+  const hotel = { kind: 'hotel', time: '', dayOffset: -1, trueDate: '2026-12-15' };
+  const arrive = { kind: 'arrival', time: '21:30', dayOffset: 0 };
+  const loose = { kind: 'custom', time: '' };
+  const order = [arrive, loose, hotel, flight]
+    .sort((a, b) => sb.showTimelineSortKey(show, a) - sb.showTimelineSortKey(show, b));
+  assert.deepEqual(order.map(r => r.kind), ['flight', 'hotel', 'arrival', 'custom']);
+});
+
+test('rates left at one-for-one by an old base switch are repaired', () => {
+  const C = loadCurrencyHarness();
+  const settings = { baseCurrency: 'EUR', fx: { EUR: 1, GBP: 1 }, fxUpdatedAt: 123 };
+  C.ensureCurrencySettings(settings);
+  assert.ok(settings.fx.GBP > 1.1, `GBP should be worth more than a euro, got ${settings.fx.GBP}`);
+  assert.equal(settings.fxUpdatedAt, 0, 'repaired rates should be refreshed from the live feed');
+  const fine = { baseCurrency: 'GBP', fx: { GBP: 1, EUR: 0.86 } };
+  C.ensureCurrencySettings(fine);
+  assert.equal(fine.fx.EUR, 0.86);
+});
+
+test('a stacked half-width home layout fills both columns; custom layouts are kept', () => {
+  const stacked = [
+    { id: 'nextShow', x: 0, y: 0, w: 6, h: 3, size: 'medium' },
+    { id: 'todaySchedule', x: 0, y: 3, w: 6, h: 8, size: 'medium' },
+    { id: 'upcomingTravel', x: 0, y: 11, w: 6, h: 3, size: 'medium' },
+  ];
+  const packed = packStackedGrid(stacked, 12);
+  assert.deepEqual(packed.map(g => [g.id, g.x, g.y]), [
+    ['nextShow', 0, 0], ['todaySchedule', 6, 0], ['upcomingTravel', 0, 8],
+  ]);
+  const custom = [
+    { id: 'nextShow', x: 0, y: 0, w: 6, h: 3, size: 'medium' },
+    { id: 'todaySchedule', x: 6, y: 0, w: 6, h: 8, size: 'medium' },
+  ];
+  assert.deepEqual(packStackedGrid(custom, 12), custom);
+  assert.ok(displayGridLayout(stacked, 12).some(g => g.x > 0));
 });

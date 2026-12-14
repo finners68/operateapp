@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { call, getContactFilter, getRoles, getStore, pad, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -16,7 +17,7 @@ function ContactRow({ c }: Record<string, any>){
   const initial = ((c.name || '?').trim()[0] || '?').toUpperCase();
   const shows = call('contactShowLinks', c) || [];
   return (
-    <div className="row" onClick={() => call('contactCard', c.id)}>
+    <div {...clickableProps} className="row" onClick={() => call('contactCard', c.id)}>
       <div className="ic" style={{ background: `${col}22`, color: col, fontWeight: 600, fontSize: 15 }}>{initial}</div>
       <div className="body">
         <b>{c.name}</b>

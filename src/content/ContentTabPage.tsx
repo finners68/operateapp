@@ -2,6 +2,7 @@ import { useSyncExternalStore, useEffect, useRef, useState, useLayoutEffect, use
 import { call, getContentTabState, getIdeaTypes, getPrio, getSel, getSelectedIdeaId, getStore, notifyStore, pad, subscribeStore, timeAgo } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { useContentTransition } from '../app/useContentTransition.js';
+import { clickableProps } from '../components/clickable.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -30,7 +31,7 @@ function IdeaCard({ idea }: Record<string, any>){
   const link = call('ideaLinkLabel', idea) || '';
   const selected = getSelectedIdeaId() === idea.id;
   return (
-    <div
+    <div {...clickableProps}
       className={`idea ${idea.done ? 'is-done' : ''}${selected ? ' sel' : ''}`}
       data-idea={idea.id}
       style={{ background: `linear-gradient(160deg, ${t.color}22, var(--card))`, borderColor: `${t.color}33` }}
@@ -165,7 +166,7 @@ function NoteRow({ note, inFolder = false }: Record<string, any>){
   const preview = (note.body || '').split('\n').filter(Boolean)[0] || 'No additional text';
   const showFolderTag = !inFolder && sel?.noteBelongsToFolder && sel.noteBelongsToFolder(note);
   return (
-    <div className="note-row" onClick={() => call('openView', 'note', note.id)}>
+    <div {...clickableProps} className="note-row" onClick={() => call('openView', 'note', note.id)}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <b style={{ flex: 1 }}>{note.title || 'Untitled'}</b>
         {showFolderTag ? (
@@ -214,7 +215,7 @@ function NotesBody({ search }: Record<string, any>){
           {folderItems.map((f: any) => {
             const count = sel?.notesInFolder ? sel.notesInFolder(f.id).length : 0;
             return (
-              <div key={f.id} className="row" onClick={() => call('openView', 'noteFolder', f.id)}>
+              <div {...clickableProps} key={f.id} className="row" onClick={() => call('openView', 'noteFolder', f.id)}>
                 <div className="ic" style={{ background: 'var(--card-2)', color: 'var(--text-2)' }}><Icon name="folder" size={17} /></div>
                 <div className="body">
                   <b>{f.name || 'Folder'}</b>

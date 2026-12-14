@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { ListDropdown } from '../components/list-dropdown.js';
 import { SegmentedControl } from '../components/segmented-control.js';
-import { getIdeaTypes, getStore } from '../api/operate.js';
+import { call, getIdeaTypes, getStore } from '../api/operate.js';
+import { useStoreRevision } from './ui.jsx';
 
 export const SHOW_STATUS_OPTIONS = [
   { value: 'confirmed', label: 'Confirmed' },
@@ -15,17 +17,34 @@ export function isArtistAccount() {
 
 export function artistDropdownOptions(current?: string) {
   const store = getStore();
-  const names = new Set<string>();
-  const add = (n: string) => {
-    const t = String(n || '').trim();
-    if (t) names.add(t);
+  const rows: { name: string; org?: string }[] = [];
+  const seen = new Set<string>();
+  const add = (name: string, org?: string) => {
+    const t = String(name || '').trim();
+    if (!t) return;
+    const key = org ? `${org}\0${t.toLowerCase()}` : t.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    rows.push({ name: t, org: org || '' });
   };
-  (store?.artists || []).forEach((a: any) => add(a.name || a.display_name));
-  add(store?.settings?.artistName || '');
+  const sources = [
+    ...(store?._membershipArtists || []),
+    ...(store?.artists || []),
+  ];
+  sources.forEach((a: any) => add(a.name || a.display_name, a.organisationName));
   if (current) add(current);
-  return Array.from(names)
-    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
-    .map((n) => ({ value: n, label: n }));
+  const orgLabels = new Set(rows.map((r) => r.org).filter(Boolean));
+  const showOrg = orgLabels.size > 1;
+  return rows
+    .sort((a, b) => {
+      const c = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      if (c !== 0) return c;
+      return (a.org || '').localeCompare(b.org || '', undefined, { sensitivity: 'base' });
+    })
+    .map((r) => ({
+      value: r.name,
+      label: showOrg && r.org ? `${r.name} · ${r.org}` : r.name,
+    }));
 }
 
 /** Fixed order — matches Ideas content types; labels stay title case. */
@@ -112,7 +131,12 @@ export function ArtistBasicsControl({
   value: string;
   onChange: (next: string) => void;
 }) {
+  useStoreRevision();
   const store = getStore();
+  useEffect(() => {
+    if (isArtistAccount()) return;
+    void Promise.resolve(call('ensureMembershipArtistsLoaded')).catch(() => {});
+  }, []);
   if (isArtistAccount()) {
     const saveAs = store?.settings?.artistName || 'You';
     return (

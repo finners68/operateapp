@@ -1,11 +1,12 @@
 import { call, fmtBase, fmtMoney, getMoney, getStore } from '../api/operate.js';
 import { CompactAddRow, Icon } from './ui.jsx';
+import { clickableProps } from '../components/clickable.js';
 
 export default function DealGroup({ show }: Record<string, any>){
   const fin = show.finance || {};
   if(fin.notDisclosed){
     return (
-      <div className="show-deal-row" onClick={() => call('sheetFinance', show.id)}>
+      <div {...clickableProps} className="show-deal-row" onClick={() => call('sheetFinance', show.id)}>
         <div>
           <div className="deal-k">Deal</div>
           <div className="deal-card-v">Not disclosed</div>

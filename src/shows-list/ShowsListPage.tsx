@@ -3,6 +3,7 @@ import { call, fmtDate, getCats, getMon, getMonths, getSel, getShowsListRenderSn
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
 import { useContentTransition } from '../app/useContentTransition.js';
+import { clickableProps } from '../components/clickable.js';
 
 function listState(){
   const fn = getShowsListState;
@@ -119,7 +120,7 @@ function ShowRow({ show }: Record<string, any>){
   return (
     <div className="row show-row">
       <ShowListDate date={show.date} col={col} />
-      <div
+      <div {...clickableProps}
         className="show-row-wash show-row-card"
         style={{ ['--show-row-accent' as any]: stripe }}
         onClick={() => call('openView', 'event', show.id)}
@@ -253,7 +254,7 @@ function TourShowRow({ show }: Record<string, any>){
   return (
     <div className="row show-row tour-show-row">
       <ShowListDate date={show.date} col={col} />
-      <div
+      <div {...clickableProps}
         className="show-row-wash show-row-card"
         style={{ ['--show-row-accent' as any]: stripe }}
         onClick={() => call('openView', 'event', show.id)}
