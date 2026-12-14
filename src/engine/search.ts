@@ -1,5 +1,6 @@
-/* Global search — frontend-only, structured records with relevance ranking.
-   Modular API: globalSearch(q, opts) → ranked hits; backend can mirror later. */
+/* Global search — on-device only, structured records with relevance ranking.
+   The database still has global_search_v1 for a future "search older records"
+   option, but the app no longer calls it: everything it searches is already local. */
 
 var SEARCH_DEBOUNCE_MS = 150;
 
@@ -34,26 +35,6 @@ function fieldsMatch(tokens, fields){
     .trim();
   if(!blob) return false;
   return tokens.every(t => blob.includes(t));
-}
-
-function relevanceScore(query, tokens, primary, secondary){
-  const q = normalizeSearchQuery(query);
-  if(!q) return 0;
-  let best = 0;
-  const consider = (text, tiers) => {
-    const t = String(text || '').trim().toLowerCase();
-    if(!t) return;
-    if(t === q) best = Math.max(best, tiers[0]);
-    else if(q.length >= 2 && t.startsWith(q)) best = Math.max(best, tiers[1]);
-    else if(q.length >= 2 && t.includes(q)) best = Math.max(best, tiers[2]);
-    else if(tokens.length && tokens.every(tok => t.includes(tok))) best = Math.max(best, tiers[3]);
-  };
-  const primaryTiers = [1000, 850, 650, 450];
-  /* Secondary exact/prefix must be non-zero — e.g. city-only queries like "london". */
-  const secondaryTiers = [380, 350, 380, 280];
-  consider(primary, primaryTiers);
-  (secondary || []).forEach(s => consider(s, secondaryTiers));
-  return best;
 }
 
 function isUpcomingShowDate(dateStr){
@@ -98,7 +79,10 @@ function searchTypeIcon(type){
 function searchOpenResult(hit){
   if(!hit || !hit.type) return;
   if(hit.type === 'tour') return openView('trip', hit.id);
-  if(hit.type === 'contact') return openView('contacts');
+  if(hit.type === 'contact'){
+    if(typeof contactCard === 'function' && (store.contacts || []).some(c => c.id === hit.id)) return contactCard(hit.id);
+    return openView('contacts');
+  }
   if(hit.type === 'invoice') return openView('invoice', hit.id);
   const sid = hit.showId || hit.id;
   if(sid) return openView('event', sid);
@@ -186,243 +170,314 @@ function finalizeSearchResults(results, query, opts){
   return list.slice(0, 50);
 }
 
+/* ---------- On-device search index ----------
+   The whole workspace is already on the device, so search never asks the server:
+   results are instant, work offline and include changes that have not synced yet.
+   The text for every record is prepared once per data change; each keystroke only matches. */
+
+const SEARCH_INDEX_MAX_AGE_MS = 10000;
+let __searchIndex = null;
+
+function searchText(v){
+  return String(v == null ? '' : v).trim().toLowerCase();
+}
+function searchBlob(fields){
+  return fields
+    .map(f => String(f == null ? '' : f))
+    .join(' ')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+/* Relevance tiers: exact > starts with > contains > every word present.
+   Secondary fields (city, booking ref…) score lower. Text is already trimmed and lower-cased. */
+function scorePrepared(q, tokens, primary, secondary){
+  if(!q) return 0;
+  let best = 0;
+  const consider = (t, tiers) => {
+    if(!t) return;
+    if(t === q) best = Math.max(best, tiers[0]);
+    else if(q.length >= 2 && t.startsWith(q)) best = Math.max(best, tiers[1]);
+    else if(q.length >= 2 && t.includes(q)) best = Math.max(best, tiers[2]);
+    else if(tokens.length && tokens.every(tok => t.includes(tok))) best = Math.max(best, tiers[3]);
+  };
+  consider(primary, [1000, 850, 650, 450]);
+  for(let i = 0; i < secondary.length; i++) consider(secondary[i], [380, 350, 380, 280]);
+  return best;
+}
+function blobMatches(tokens, blob){
+  return !!blob && tokens.every(t => blob.includes(t));
+}
+const prep = list => list.map(searchText);
+
+function searchIndexKey(){
+  const s = typeof store !== 'undefined' ? store : null;
+  const today = new Date();
+  return [
+    s, s && s._seq, s && s.events, s && s.events && s.events.length,
+    s && s.contacts, s && s.contacts && s.contacts.length,
+    s && s.invoices, s && s.invoices && s.invoices.length,
+    today.getFullYear() + '-' + today.getMonth() + '-' + today.getDate()
+  ];
+}
+function sameSearchIndexKey(a, b){
+  return !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+function buildSearchIndex(){
+  const fmt = typeof fmtDate === 'function' ? fmtDate : d => d || '';
+  const events = typeof sel !== 'undefined' && sel.events ? sel.events() : [];
+  const index = { shows: [], tours: [], travelFlights: [], linked: [], contacts: [], invoices: [] };
+
+  events.forEach(e => {
+    const title = typeof showTitle === 'function' ? showTitle(e) : (e.eventName || e.venue || 'Show');
+    const venue = typeof cleanVenue === 'function' ? cleanVenue(e.venue) : String(e.venue || '').trim();
+    const ctx = [e.city, e.country, fmt(e.date), typeof relDay === 'function' ? relDay(e.date) : ''].filter(Boolean).join(' · ');
+    const upcoming = isUpcomingShowDate(e.date);
+    const row = {
+      e, title, venue, ctx, upcoming,
+      showPrimary: searchText(title),
+      showSecondary: prep([e.eventName, venue, e.venue, e.city, e.country, e.promoter && e.promoter.name, e.date, fmt(e.date)]),
+      showBlob: searchBlob([title, e.eventName, venue, e.venue, e.city, e.country, e.date, fmt(e.date)]),
+      venuePrimary: searchText(venue),
+      venueSecondary: prep([e.city, e.country, e.venue, e.eventName]),
+      venueBlob: venue ? searchBlob([venue, e.city, e.country, e.eventName]) : '',
+      hotel: null,
+      flights: []
+    };
+    const h = e.hotel;
+    if(h){
+      row.hotel = {
+        h,
+        primary: searchText(h.name),
+        secondary: prep([h.addr, h.bookingRef, h.confirmation, e.city])
+      };
+    }
+    (e.flights || []).forEach(f => {
+      if(typeof flightHasDetails === 'function' && !flightHasDetails(f)) return;
+      const codes = typeof flightEndpointCodes === 'function' ? flightEndpointCodes(f) : { from: f.from, to: f.to };
+      const code = String(f.code || f.flightNo || '').trim();
+      const route = [codes.from || f.from || '?', codes.to || f.to || '?'].join(' → ');
+      row.flights.push({
+        f, code, route,
+        primary: searchText(code || route),
+        secondary: prep([codes.from, codes.to, f.from, f.to, f.fromName, f.toName, f.bookingRef])
+      });
+    });
+    index.shows.push(row);
+  });
+
+  const runsList = typeof runs === 'function' ? runs() : [];
+  runsList.forEach(r => {
+    const dest = typeof runDestinationsSummary === 'function' ? runDestinationsSummary(r) : (r.title || 'Tour');
+    const dates = typeof runDateLabel === 'function' ? runDateLabel(r) : '';
+    index.tours.push({
+      r, dest, dates,
+      upcoming: isUpcomingShowDate(r.end || r.start),
+      primary: searchText(dest),
+      secondary: prep([dates, r.start, r.end].concat(r.cities || []))
+    });
+  });
+
+  (store.events || []).forEach(e => {
+    if(!e) return;
+    if(e.kind === 'travel' && (e.icon || 'plane') === 'plane'){
+      const codes: EngineRow = typeof travelFlightCodes === 'function' ? travelFlightCodes(e) : {};
+      const code = String(e.flightNo || e.code || '').trim();
+      const route = [codes.from || e.from || '?', codes.to || e.to || '?'].join(' → ');
+      const sh = e.showId && sel.event ? sel.event(e.showId) : null;
+      index.travelFlights.push({
+        e, code, route, sh,
+        subtitleTail: sh ? showTitle(sh) : fmt(e.date),
+        upcoming: sh ? isUpcomingShowDate(sh.date) : false,
+        primary: searchText(code || route),
+        secondary: prep([codes.from, codes.to, e.from, e.to, e.fromName, e.toName, e.bookingRef])
+      });
+    }
+  });
+
+  (store.events || []).forEach(e => {
+    if(!e || !e.showId) return;
+    const sh = sel.event ? sel.event(e.showId) : null;
+    const upcoming = !!(sh && isUpcomingShowDate(sh.date));
+    if(e.kind === 'stay'){
+      const title = e.title || e.place || 'Accommodation';
+      index.linked.push({ type: 'stay', e, sh, title, upcoming,
+        primary: searchText(title), secondary: prep([e.place, e.addr, e.bookingRef]) });
+    } else if(e.kind === 'travel' && (e.icon || 'plane') !== 'plane'){
+      const title = e.title || [e.from, e.to].filter(Boolean).join(' → ') || 'Travel';
+      index.linked.push({ type: 'ground', e, sh, title, upcoming,
+        primary: searchText(title), secondary: prep([e.from, e.to, e.fromName, e.toName, e.operator, e.bookingRef]) });
+    }
+  });
+
+  (store.contacts || []).forEach(c => {
+    const name = c.name || c.display_name || '';
+    index.contacts.push({ c, name,
+      primary: searchText(name), secondary: prep([c.role, c.company, c.phone, c.phone_number, c.email]) });
+  });
+
+  (store.invoices || []).forEach(inv => {
+    index.invoices.push({ inv, primary: searchText(inv.number), secondary: prep([inv.client]) });
+  });
+  return index;
+}
+
+function getSearchIndex(){
+  const key = searchIndexKey();
+  const now = Date.now();
+  if(__searchIndex && sameSearchIndexKey(__searchIndex.key, key) && now - __searchIndex.builtAt < SEARCH_INDEX_MAX_AGE_MS){
+    return __searchIndex.index;
+  }
+  const index = buildSearchIndex();
+  __searchIndex = { key, builtAt: now, index };
+  return index;
+}
+
+function searchCategoryWants(category, type){
+  if(category === 'all') return true;
+  if(category === 'hotel') return type === 'hotel' || type === 'stay';
+  return type === category;
+}
+
 function globalSearch(q, opts){
   const query = normalizeSearchQuery(q);
   const tokens = searchTokens(q);
   if(!tokens.length) return { query, results: [] };
 
   const category = (opts && opts.category) || 'all';
-  const fmt = typeof fmtDate === 'function' ? fmtDate : d => d || '';
-  const events = typeof sel !== 'undefined' && sel.events ? sel.events() : [];
-  const runsList = typeof runs === 'function' ? runs() : [];
+  const wants = type => searchCategoryWants(category, type);
+  const index = getSearchIndex();
   const results = [];
   const seen = new Set();
 
-  events.forEach(e => {
-    const title = typeof showTitle === 'function' ? showTitle(e) : (e.eventName || e.venue || 'Show');
-    const venue = typeof cleanVenue === 'function' ? cleanVenue(e.venue) : String(e.venue || '').trim();
-    const ctx = [e.city, e.country, fmt(e.date), typeof relDay === 'function' ? relDay(e.date) : ''].filter(Boolean).join(' · ');
-    const upcoming = isUpcomingShowDate(e.date) ? 40 : 0;
+  index.shows.forEach(row => {
+    const e = row.e;
+    const bonus = row.upcoming ? 40 : 0;
+    if(wants('show') || wants('venue')){
+      let showScore = scorePrepared(query, tokens, row.showPrimary, row.showSecondary);
+      if(showScore < 450 && blobMatches(tokens, row.showBlob)) showScore = Math.max(showScore, 450);
+      let venueScore = row.venue ? scorePrepared(query, tokens, row.venuePrimary, row.venueSecondary) : 0;
+      if(venueScore < 450 && row.venue && blobMatches(tokens, row.venueBlob)) venueScore = Math.max(venueScore, 450);
 
-    const showFields = [title, e.eventName, venue, e.venue, e.city, e.country, e.date, fmt(e.date)];
-    let showScore = relevanceScore(q, tokens, title, [
-      e.eventName, venue, e.venue, e.city, e.country, e.promoter && e.promoter.name, e.date, fmt(e.date)
-    ]);
-    if(showScore < 450 && fieldsMatch(tokens, showFields)) showScore = Math.max(showScore, 450);
-    let venueScore = venue
-      ? relevanceScore(q, tokens, venue, [e.city, e.country, e.venue, e.eventName])
-      : 0;
-    if(venueScore < 450 && venue && fieldsMatch(tokens, [venue, e.city, e.country, e.eventName])){
-      venueScore = Math.max(venueScore, 450);
-    }
-
-    if(showScore > 0 && showScore >= venueScore){
-      pushRanked(results, seen, {
-        type: 'show',
-        recordKey: 'show:' + e.id,
-        id: e.id,
-        showId: e.id,
-        title,
-        subtitle: ctx,
-        score: showScore + upcoming,
-        upcoming: isUpcomingShowDate(e.date),
-        color: e.color
-      });
-    } else if(venueScore > 0){
-      pushRanked(results, seen, {
-        type: 'venue',
-        recordKey: 'venue:' + e.id,
-        id: e.id,
-        showId: e.id,
-        title: venue,
-        subtitle: ctx,
-        score: venueScore + upcoming,
-        upcoming: isUpcomingShowDate(e.date),
-        color: e.color
-      });
-    }
-
-    const h = e.hotel;
-    if(h){
-      const hScore = relevanceScore(q, tokens, h.name, [h.addr, h.bookingRef, h.confirmation, e.city]);
-      if(hScore > 0){
-        pushRanked(results, seen, {
-          type: 'hotel',
-          recordKey: 'hotel:' + e.id,
-          id: e.id,
-          showId: e.id,
-          title: h.name || 'Hotel',
-          subtitle: [searchTypeLabel('hotel'), e.city, h.bookingRef].filter(Boolean).join(' · '),
-          score: hScore + upcoming,
-          upcoming: isUpcomingShowDate(e.date),
-          color: e.color
+      if(showScore > 0 && showScore >= venueScore){
+        if(wants('show')) pushRanked(results, seen, {
+          type: 'show', recordKey: 'show:' + e.id, id: e.id, showId: e.id,
+          title: row.title, subtitle: row.ctx, score: showScore + bonus, upcoming: row.upcoming, color: e.color
+        });
+      } else if(venueScore > 0){
+        if(wants('venue')) pushRanked(results, seen, {
+          type: 'venue', recordKey: 'venue:' + e.id, id: e.id, showId: e.id,
+          title: row.venue, subtitle: row.ctx, score: venueScore + bonus, upcoming: row.upcoming, color: e.color
         });
       }
     }
 
-    (e.flights || []).forEach(f => {
-      if(typeof flightHasDetails === 'function' && !flightHasDetails(f)) return;
-      const codes = typeof flightEndpointCodes === 'function' ? flightEndpointCodes(f) : { from: f.from, to: f.to };
-      const code = String(f.code || f.flightNo || '').trim();
-      const route = [codes.from || f.from || '?', codes.to || f.to || '?'].join(' → ');
-      const primary = code || route;
-      const fScore = relevanceScore(q, tokens, primary, [
-        codes.from, codes.to, f.from, f.to, f.fromName, f.toName, f.bookingRef
-      ]);
+    if(row.hotel && wants('hotel')){
+      const hScore = scorePrepared(query, tokens, row.hotel.primary, row.hotel.secondary);
+      if(hScore > 0){
+        const h = row.hotel.h;
+        pushRanked(results, seen, {
+          type: 'hotel', recordKey: 'hotel:' + e.id, id: e.id, showId: e.id,
+          title: h.name || 'Hotel',
+          subtitle: [searchTypeLabel('hotel'), e.city, h.bookingRef].filter(Boolean).join(' · '),
+          score: hScore + bonus, upcoming: row.upcoming, color: e.color
+        });
+      }
+    }
+
+    if(wants('flight')){
+      row.flights.forEach(fl => {
+        const fScore = scorePrepared(query, tokens, fl.primary, fl.secondary);
+        if(fScore <= 0) return;
+        const fid = fl.f.id || (e.id + ':' + fl.route);
+        const hit = {
+          type: 'flight', recordKey: 'flight:' + fid, id: fid, flightId: fl.f.id, showId: e.id,
+          title: fl.code ? (fl.code + ' · ' + fl.route) : fl.route,
+          subtitle: [searchTypeLabel('flight'), row.title, row.ctx].filter(Boolean).join(' · '),
+          score: fScore + bonus, upcoming: row.upcoming, color: e.color
+        };
+        const fk = flightDedupeKey(hit);
+        if(seen.has('flight-dedupe:' + fk)) return;
+        seen.add('flight-dedupe:' + fk);
+        pushRanked(results, seen, hit);
+      });
+    }
+  });
+
+  if(wants('tour')){
+    index.tours.forEach(t => {
+      const tScore = scorePrepared(query, tokens, t.primary, t.secondary);
+      if(tScore <= 0) return;
+      pushRanked(results, seen, {
+        type: 'tour', recordKey: 'tour:' + t.r.key, id: t.r.key, title: t.dest,
+        subtitle: [searchTypeLabel('tour'), t.dates].filter(Boolean).join(' · '),
+        score: tScore + (t.upcoming ? 40 : 0), upcoming: t.upcoming, color: t.r.color
+      });
+    });
+  }
+
+  if(wants('flight')){
+    index.travelFlights.forEach(t => {
+      const e = t.e;
+      if(e.showId && seen.has('flight:' + e.id)) return;
+      const fScore = scorePrepared(query, tokens, t.primary, t.secondary);
       if(fScore <= 0) return;
-      const fid = f.id || (e.id + ':' + route);
-      const row = {
-        type: 'flight',
-        recordKey: 'flight:' + fid,
-        id: fid,
-        flightId: f.id,
-        showId: e.id,
-        title: code ? (code + ' · ' + route) : route,
-        subtitle: [searchTypeLabel('flight'), title, ctx].filter(Boolean).join(' · '),
-        score: fScore + upcoming,
-        upcoming: isUpcomingShowDate(e.date),
-        color: e.color
+      const hit = {
+        type: 'flight', recordKey: 'flight:' + e.id, id: e.id, showId: e.showId || null,
+        title: t.code ? (t.code + ' · ' + t.route) : t.route,
+        subtitle: [searchTypeLabel('flight'), t.subtitleTail].filter(Boolean).join(' · '),
+        score: fScore, upcoming: t.upcoming, color: t.sh && t.sh.color
       };
-      const fk = flightDedupeKey(row);
+      const fk = flightDedupeKey(hit);
       if(seen.has('flight-dedupe:' + fk)) return;
       seen.add('flight-dedupe:' + fk);
-      pushRanked(results, seen, row);
+      pushRanked(results, seen, hit);
     });
-  });
+  }
 
-  runsList.forEach(r => {
-    const dest = typeof runDestinationsSummary === 'function' ? runDestinationsSummary(r) : (r.title || 'Tour');
-    const dates = typeof runDateLabel === 'function' ? runDateLabel(r) : '';
-    const tScore = relevanceScore(q, tokens, dest, [dates, r.start, r.end].concat(r.cities || []));
-    if(tScore <= 0) return;
-    const upcoming = isUpcomingShowDate(r.end || r.start) ? 40 : 0;
+  index.linked.forEach(l => {
+    if(!wants(l.type)) return;
+    const score = scorePrepared(query, tokens, l.primary, l.secondary);
+    if(score <= 0) return;
+    const e = l.e;
+    const tail = l.type === 'stay' ? e.bookingRef : (e.bookingRef || e.operator);
     pushRanked(results, seen, {
-      type: 'tour',
-      recordKey: 'tour:' + r.key,
-      id: r.key,
-      title: dest,
-      subtitle: [searchTypeLabel('tour'), dates].filter(Boolean).join(' · '),
-      score: tScore + upcoming,
-      upcoming: isUpcomingShowDate(r.end || r.start),
-      color: r.color
+      type: l.type, recordKey: l.type + ':' + e.id, id: e.id, showId: e.showId, title: l.title,
+      subtitle: [searchTypeLabel(l.type), tail, l.sh && l.sh.city].filter(Boolean).join(' · '),
+      score: score + (l.upcoming ? 40 : 0), upcoming: l.upcoming, color: l.sh && l.sh.color
     });
   });
 
-  (store.events || []).forEach(e => {
-    if(!e || e.kind !== 'travel' || (e.icon || 'plane') !== 'plane') return;
-    if(e.showId && seen.has('flight:' + e.id)) return;
-    const codes: EngineRow = typeof travelFlightCodes === 'function' ? travelFlightCodes(e) : {};
-    const code = String(e.flightNo || e.code || '').trim();
-    const route = [codes.from || e.from || '?', codes.to || e.to || '?'].join(' → ');
-    const fScore = relevanceScore(q, tokens, code || route, [
-      codes.from, codes.to, e.from, e.to, e.fromName, e.toName, e.bookingRef
-    ]);
-    if(fScore <= 0) return;
-    const sh = e.showId && sel.event ? sel.event(e.showId) : null;
-    const row = {
-      type: 'flight',
-      recordKey: 'flight:' + e.id,
-      id: e.id,
-      showId: e.showId || null,
-      title: code ? (code + ' · ' + route) : route,
-      subtitle: [searchTypeLabel('flight'), sh ? showTitle(sh) : fmt(e.date)].filter(Boolean).join(' · '),
-      score: fScore,
-      upcoming: sh ? isUpcomingShowDate(sh.date) : false,
-      color: sh && sh.color
-    };
-    const fk = flightDedupeKey(row);
-    if(seen.has('flight-dedupe:' + fk)) return;
-    seen.add('flight-dedupe:' + fk);
-    pushRanked(results, seen, row);
-  });
-
-  (store.events || []).forEach(e => {
-    if(!e || !e.showId) return;
-    const sh = sel.event ? sel.event(e.showId) : null;
-    const upcoming = sh && isUpcomingShowDate(sh.date) ? 40 : 0;
-  if(e.kind === 'stay'){
-      const title = e.title || e.place || 'Accommodation';
-      const sScore = relevanceScore(q, tokens, title, [e.place, e.addr, e.bookingRef]);
-      if(sScore <= 0) return;
+  if(wants('contact')){
+    index.contacts.forEach(ct => {
+      const cScore = scorePrepared(query, tokens, ct.primary, ct.secondary);
+      if(cScore <= 0) return;
+      const c = ct.c;
       pushRanked(results, seen, {
-        type: 'stay',
-        recordKey: 'stay:' + e.id,
-        id: e.id,
-        showId: e.showId,
-        title,
-        subtitle: [searchTypeLabel('stay'), e.bookingRef, sh && sh.city].filter(Boolean).join(' · '),
-        score: sScore + upcoming,
-        upcoming: !!(sh && isUpcomingShowDate(sh.date)),
-        color: sh && sh.color
+        type: 'contact', recordKey: 'contact:' + c.id, id: c.id, contactId: c.id,
+        title: ct.name || 'Contact',
+        subtitle: [searchTypeLabel('contact'), c.role, c.company].filter(Boolean).join(' · '),
+        score: cScore, upcoming: false
       });
-      return;
-    }
-    if(e.kind === 'travel' && (e.icon || 'plane') !== 'plane'){
-      const title = e.title || [e.from, e.to].filter(Boolean).join(' → ') || 'Travel';
-      const gScore = relevanceScore(q, tokens, title, [
-        e.from, e.to, e.fromName, e.toName, e.operator, e.bookingRef
-      ]);
-      if(gScore <= 0) return;
+    });
+  }
+
+  if(wants('invoice')){
+    index.invoices.forEach(iv => {
+      const iScore = scorePrepared(query, tokens, iv.primary, iv.secondary);
+      if(iScore <= 0) return;
+      const inv = iv.inv;
       pushRanked(results, seen, {
-        type: 'ground',
-        recordKey: 'ground:' + e.id,
-        id: e.id,
-        showId: e.showId,
-        title,
-        subtitle: [searchTypeLabel('ground'), e.bookingRef || e.operator, sh && sh.city].filter(Boolean).join(' · '),
-        score: gScore + upcoming,
-        upcoming: !!(sh && isUpcomingShowDate(sh.date)),
-        color: sh && sh.color
+        type: 'invoice', recordKey: 'invoice:' + inv.id, id: inv.id, invoiceId: inv.id,
+        title: inv.number || 'Invoice',
+        subtitle: [searchTypeLabel('invoice'), inv.client].filter(Boolean).join(' · '),
+        score: iScore, upcoming: false
       });
-    }
-  });
-
-  (store.contacts || []).forEach(c => {
-    const name = c.name || c.display_name || '';
-    const cScore = relevanceScore(q, tokens, name, [c.role, c.company, c.phone, c.phone_number, c.email]);
-    if(cScore <= 0) return;
-    pushRanked(results, seen, {
-      type: 'contact',
-      recordKey: 'contact:' + c.id,
-      id: c.id,
-      contactId: c.id,
-      title: name || 'Contact',
-      subtitle: [searchTypeLabel('contact'), c.role, c.company].filter(Boolean).join(' · '),
-      score: cScore,
-      upcoming: false
     });
-  });
+  }
 
-  (store.invoices || []).forEach(inv => {
-    const iScore = relevanceScore(q, tokens, inv.number, [inv.client]);
-    if(iScore <= 0) return;
-    pushRanked(results, seen, {
-      type: 'invoice',
-      recordKey: 'invoice:' + inv.id,
-      id: inv.id,
-      invoiceId: inv.id,
-      title: inv.number || 'Invoice',
-      subtitle: [searchTypeLabel('invoice'), inv.client].filter(Boolean).join(' · '),
-      score: iScore,
-      upcoming: false
-    });
-  });
-
-  results.sort((a, b) => {
-    if(b.score !== a.score) return b.score - a.score;
-    if(b.upcoming !== a.upcoming) return (b.upcoming ? 1 : 0) - (a.upcoming ? 1 : 0);
-    return String(a.title || '').localeCompare(String(b.title || ''));
-  });
-
-  const filtered = category === 'all'
-    ? results
-    : results.filter(r => {
-      if(category === 'hotel') return r.type === 'hotel' || r.type === 'stay';
-      if(category === 'ground') return r.type === 'ground';
-      return r.type === category;
-    });
-
-  const finalized = finalizeSearchResults(filtered, q, opts);
+  const finalized = finalizeSearchResults(results, q, opts);
   return { query, results: finalized, total: finalized.length };
 }
 
@@ -494,15 +549,6 @@ function indexSearchHits(pack){
   });
   return pack;
 }
-function filterSearchResultsByCategory(results, category){
-  const cat = category || 'all';
-  if(cat === 'all') return results || [];
-  return (results || []).filter(r => {
-    if(cat === 'hotel') return r.type === 'hotel' || r.type === 'stay';
-    if(cat === 'ground') return r.type === 'ground';
-    return r.type === cat;
-  });
-}
 function sortSearchResults(results){
   return (results || []).slice().sort((a, b) => {
     if(b.score !== a.score) return b.score - a.score;
@@ -513,62 +559,8 @@ function sortSearchResults(results){
 function globalSearchWithIndex(q, opts){
   return indexSearchHits(globalSearch(q, opts));
 }
-async function fetchGlobalSearchFromCloud(q, opts){
-  const sb = typeof getSupabase === 'function' ? getSupabase() : null;
-  const orgId = typeof currentOrgId !== 'undefined' ? currentOrgId : null;
-  if(!sb || !orgId) return null;
-  const category = (opts && opts.category) || 'all';
-  try{
-    const { data, error } = await sb.rpc('global_search_v1', {
-      p_organisation_id: orgId,
-      p_query: String(q || ''),
-      p_category: category,
-    });
-    if(error) return { error };
-    if(!data) return { error: 'empty' };
-    const results = Array.isArray(data.results) ? data.results : [];
-    return {
-      query: data.query || normalizeSearchQuery(q),
-      results,
-      total: data.total != null ? data.total : results.length,
-    };
-  }catch(e){
-    return { error: e };
-  }
-}
-function supplementComputedTourHits(q, opts, results){
-  const category = (opts && opts.category) || 'all';
-  if(category !== 'all' && category !== 'tour') return results;
-  const seen = new Set((results || []).map(h => h.recordKey).filter(Boolean));
-  const local = globalSearch(q, Object.assign({}, opts || {}, { category: 'tour' }));
-  (local.results || []).forEach(h => {
-    if(h.type === 'tour' && h.recordKey && !seen.has(h.recordKey)){
-      results.push(h);
-      seen.add(h.recordKey);
-    }
-  });
-  return results;
-}
+/* Kept for callers that still await search: it is on-device and returns at once. */
 async function globalSearchWithIndexAsync(q, opts){
-  const tokens = searchTokens(q);
-  if(!tokens.length) return { query: normalizeSearchQuery(q), results: [], total: 0 };
-  const useCloud = typeof syncActive === 'function' && syncActive()
-    && typeof getSupabase === 'function' && getSupabase();
-  if(useCloud){
-    const cloud = await fetchGlobalSearchFromCloud(q, opts);
-    if(cloud && !cloud.error && Array.isArray(cloud.results)){
-      let results = cloud.results.slice();
-      results = supplementComputedTourHits(q, opts, results);
-      const category = (opts && opts.category) || 'all';
-      results = filterSearchResultsByCategory(results, category);
-      results = finalizeSearchResults(results, q, opts);
-      return indexSearchHits({
-        query: cloud.query || normalizeSearchQuery(q),
-        results,
-        total: results.length,
-      });
-    }
-  }
   return globalSearchWithIndex(q, opts);
 }
 

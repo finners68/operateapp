@@ -723,6 +723,39 @@ test('global search returns one row per show for multi-word queries', () => {
   assert.equal(forShow.length, 1);
 });
 
+test('search sees in-place edits once the store reports a change', () => {
+  const sb = loadSearch();
+  const show = { id: 's1', kind: 'show', eventName: 'Parklife', venue: 'Heaton Park', city: 'Manchester', date: '2026-06-20', flights: [] };
+  Object.assign(sb.store, { events: [show], contacts: [], invoices: [] });
+  assert.equal(sb.globalSearch('glastonbury').results.length, 0);
+  show.eventName = 'Glastonbury';
+  sb.store._seq = (sb.store._seq || 0) + 1;
+  const after = sb.globalSearch('glastonbury');
+  assert.equal(after.results.length, 1);
+  assert.equal(after.results[0].id, 's1');
+});
+
+test('search never calls the server and filters by category on the device', async () => {
+  const sb = loadSearch();
+  sb.getSupabase = () => { throw new Error('search must not use the network'); };
+  sb.syncActive = () => true;
+  Object.assign(sb.store, {
+    events: [
+      { id: 's1', kind: 'show', eventName: 'London Calling', venue: 'Roundhouse', city: 'London', date: '2026-06-20',
+        hotel: { name: 'London Hotel' }, flights: [{ id: 'f1', code: 'BA1', from: 'LHR', to: 'JFK', fromName: 'London' }] }
+    ],
+    contacts: [{ id: 'c1', name: 'Sam London', role: 'Promoter' }],
+    invoices: []
+  });
+  const all = await sb.globalSearchWithIndexAsync('london', { category: 'all' });
+  assert.ok(all.results.length >= 3);
+  for(const [category, types] of [['hotel', ['hotel', 'stay']], ['contact', ['contact']], ['flight', ['flight']], ['show', ['show']]]){
+    const pack = sb.globalSearch('london', { category });
+    assert.ok(pack.results.length >= 1, category);
+    assert.ok(pack.results.every(r => types.includes(r.type)), category);
+  }
+});
+
 test('home persona follows the saved account type and falls back to DJ', () => {
   const sandbox = {
     window: { addEventListener() {} },

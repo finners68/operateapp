@@ -1,8 +1,8 @@
-import { useSyncExternalStore, useEffect, useRef, useState } from 'react';
+import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from 'react';
 import { call, getSearchQ, subscribeStore, getStore, getCats, iconHtml } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 
-const DEBOUNCE_MS = 150;
+const DEBOUNCE_MS = 80;
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -80,26 +80,12 @@ export default function SearchPage(){
     }
   }, []);
 
-  const [pack, setPack] = useState<{ results: any[]; total: number }>(() => ({ results: [], total: 0 }));
-
-  useEffect(() => {
-    let cancelled = false;
+  /* Search runs on the device against data already loaded, so results are computed
+     directly: no network request, no waiting, and unsynced edits are included. */
+  const pack = useMemo<{ results: any[]; total: number }>(() => {
     const tokens = call('searchTokens', debouncedQ) || [];
-    if(!tokens.length){
-      setPack({ results: [], total: 0 });
-      return () => { cancelled = true; };
-    }
-    const run = async () => {
-      const asyncFn = typeof window !== 'undefined' ? (window as any).globalSearchWithIndexAsync : null;
-      const next = typeof asyncFn === 'function'
-        ? await asyncFn(debouncedQ, { category })
-        : call('globalSearchWithIndex', debouncedQ, { category });
-      if(!cancelled){
-        setPack(next || { results: [], total: 0 });
-      }
-    };
-    run();
-    return () => { cancelled = true; };
+    if(!tokens.length) return { results: [], total: 0 };
+    return call('globalSearchWithIndex', debouncedQ, { category }) || { results: [], total: 0 };
   }, [debouncedQ, category, storeTick]);
 
   const tokens = call('searchTokens', debouncedQ) || [];
