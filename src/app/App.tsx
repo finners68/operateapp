@@ -90,8 +90,16 @@ function ViewOutlet(){
 
 function ReadyWorkspace({ children, placeholder = false }: { children: React.ReactNode; placeholder?: boolean }){
   useSyncExternalStore(subscribeChrome,getChromeSeq,() => 0);
-  if(authState.open || authState.sending || call('authRequired')){
-    return placeholder ? <div className="app-boot-placeholder" aria-busy="true" role="status"><b>Operate</b><span>Loading your workspace…</span></div> : null;
+  /* Only block the main view while cloud workspace data is loading — not during sign-in. */
+  if(authState.sending){
+    return placeholder ? (
+      <div className="app-boot-placeholder" aria-busy="true" role="status">
+        <b>Operate</b><span>Loading your workspace…</span>
+      </div>
+    ) : null;
+  }
+  if(call('authRequired')){
+    return placeholder ? null : null;
   }
   return children;
 }

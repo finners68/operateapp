@@ -169,14 +169,12 @@ export function EventMenuSheet({ eid }: Record<string, any>){
       <div className="edit-section-grid">
         <button type="button" className="edit-section-btn" onClick={open('sheetEvent')}><Icon name="edit" size={16}/><span><b>Show basics</b><small>Venue, date, times, status</small></span></button>
         <button type="button" className="edit-section-btn" onClick={open('sheetHotel')}><Icon name="bed" size={16}/><span><b>Accommodation</b><small>Stay & confirmation</small></span></button>
-        <button type="button" className="edit-section-btn" onClick={open('sheetFlight')}><Icon name="plane" size={16}/><span><b>Flights</b><small>Route, gate, seats & passes</small></span></button>
-        <button type="button" className="edit-section-btn" onClick={open('sheetDriver')}><Icon name="car" size={16}/><span><b>Transport</b><small>Pre-arranged or arrange at time</small></span></button>
-        <button type="button" className="edit-section-btn" onClick={open('sheetPromoter')}><Icon name="users" size={16}/><span><b>Artist Liaison</b><small>Show-day contact</small></span></button>
+        <button type="button" className="edit-section-btn" onClick={open('sheetShowTravel')}><Icon name="plane" size={16}/><span><b>Travel</b><small>Flights, ground & other legs</small></span></button>
         <button type="button" className="edit-section-btn" onClick={open('sheetAdvance')}><Icon name="file" size={16}/><span><b>Show-day details</b><small>Stage, catering, access</small></span></button>
         <button type="button" className="edit-section-btn" onClick={open('sheetFinance')}><Icon name="coins" size={16}/><span><b>Deal</b><small>Fee, expenses, paid</small></span></button>
-        <button type="button" className="edit-section-btn" onClick={open('sheetShowTimeline')}><Icon name="clock" size={16}/><span><b>Day timeline</b><small>Schedule steps</small></span></button>
+        <button type="button" className="edit-section-btn" onClick={open('sheetShowTimeline')}><Icon name="clock" size={16}/><span><b>Day timeline</b><small>Schedule for show day</small></span></button>
         <button type="button" className="edit-section-btn" onClick={open('sheetShowChecklist')}><Icon name="checkList" size={16}/><span><b>Checklist</b><small>Prep tasks</small></span></button>
-        <button type="button" className="edit-section-btn" onClick={open('sheetKeyContacts')}><Icon name="users" size={16}/><span><b>Key contacts</b><small>View, add or remove people</small></span></button>
+        <button type="button" className="edit-section-btn" onClick={open('sheetKeyContacts')}><Icon name="users" size={16}/><span><b>Contacts</b><small>Liaison, drivers & key people</small></span></button>
       </div>
       <Spacer />
       <button type="button" className="btn danger" onClick={() => { call('closeSheet', true, { noReturn: true }); if(typeof window !== 'undefined') window.sheetReturnStack = []; call('confirmDeleteEvent', eid); }}>

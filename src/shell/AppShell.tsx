@@ -263,7 +263,7 @@ export function SheetHost(){
   return createPortal(
     <div ref={sheetRef} className={`sheet${full ? ' full' : ''}${shown && !sheet.closing ? ' on' : ''}`}>
       {full ? (
-        <div className="sheet-head sheet-full-head bordered">
+        <div className="sheet-head sheet-full-head show-cta-head bordered">
           <button type="button" className="link-btn plain" onClick={() => call('closeSheet')}>Cancel</button>
           <div className="sheet-title">{sheet.title}</div>
           <button
@@ -276,7 +276,7 @@ export function SheetHost(){
           </button>
         </div>
       ) : (
-        <>
+        <div className="sheet-top show-cta-head">
           <div className="grabber" />
           <div className="sheet-head">
             <div className="sheet-title">{sheet.title}</div>
@@ -287,7 +287,7 @@ export function SheetHost(){
               <Icon name="x" size={18} />
             </button>
           </div>
-        </>
+        </div>
       )}
       <div className="sheet-body">
         {reactBody || (

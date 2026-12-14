@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { call, getIdeaTypes, getStore } from '../api/operate.js';
-import { Subsection, EmptyTap, CompactAddRow, Icon } from './ui.jsx';
+import { contentCaptureCanonical } from './showBasicsFields.jsx';
+import { Subsection, PrepBlock, EmptyTap, CompactAddRow, Icon, useStoreRevision } from './ui.jsx';
 import { NoteItemsEditor } from './NoteItems.jsx';
 import { LiveTimelineStepRow, TimelineDayRow } from './timelineShared.jsx';
 import { openTimelineStep } from './openTimelineStep.js';
@@ -25,55 +26,56 @@ function previewRows(show: any, tl: any){
   return rows;
 }
 
-/** Day plan — standalone header on phone accordion, compact when inside a section panel. */
-export function DayOverview({ show, embedded }: Record<string, any>){
+/** Show overview timeline rows — shared by show page, edit panel, and timeline sheet. */
+export function DayTimelineBody({ show, empty }: Record<string, any>){
+  useStoreRevision();
   const tl = call('showDayTimeline', show) || show.timeline || [];
   const rows = tl.length ? previewRows(show, tl) : [];
   const openEdit = () => call('sheetShowTimeline', show.id);
-  const copy = tl.length
-    ? 'Travel, stay and show schedule'
-    : 'Builds from flights, hotel, transport and set time';
+  if(!tl.length){
+    return empty ?? (
+      <EmptyTap
+        icon="clock"
+        title="No schedule yet"
+        sub="Add show details — this overview fills in automatically"
+        onClick={openEdit}
+      />
+    );
+  }
+  return (
+    <div className="timeline show-day-timeline tl-preview">
+      {rows.map((row: any) => {
+        if(row.type === 'day') return <TimelineDayRow key={row.key} label={row.label} today={row.today} />;
+        return (
+          <LiveTimelineStepRow
+            key={row.key}
+            step={row.step}
+            live={null}
+            onToggle={() => call('toggleShowTimelineStep', show.id, row.step.id)}
+            onOpen={(s: any) => openTimelineStep(show, s)}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** Day plan — same subsection card header as Travel, Venue, Day prep blocks. */
+export function DayOverview({ show, embedded }: Record<string, any>){
+  const tl = call('showDayTimeline', show) || show.timeline || [];
+  const openEdit = () => call('sheetShowTimeline', show.id);
+  const addLabel = tl.length ? 'Edit' : 'Add';
   return (
     <section className={`show-day-overview${embedded ? ' is-embedded' : ''}`}>
-      {!embedded ? (
-        <div className="show-day-overview-head">
-          <div>
-            <div className="block-title">Show timeline</div>
-            <div className="show-day-overview-sub">{copy}</div>
-          </div>
-          <div className="show-day-overview-actions">
-            <button type="button" className="show-day-overview-edit" onClick={openEdit}>
-              {tl.length ? 'Edit' : 'Add'}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {embedded ? <div className="block-title show-day-overview-embedded-title">Show timeline</div> : null}
-      {tl.length ? (
-        <div className="timeline show-day-timeline tl-preview">
-          {rows.map((row: any) => {
-            if(row.type === 'day') return <TimelineDayRow key={row.key} label={row.label} today={row.today} />;
-            return (
-              <LiveTimelineStepRow
-                key={row.key}
-                step={row.step}
-                live={null}
-                onToggle={() => call('toggleShowTimelineStep', show.id, row.step.id)}
-                onOpen={(s: any) => openTimelineStep(show, s)}
-              />
-            );
-          })}
-        </div>
-      ) : embedded ? (
-        <p className="show-day-overview-empty hint" style={{ textAlign: 'left', padding: '4px 2px 0', margin: 0 }}>
-          No schedule yet
-        </p>
-      ) : (
-        <div className="show-compact-row" onClick={openEdit}>
-          <span>No schedule yet</span>
-          <button type="button" className="add" onClick={openEdit}>Add</button>
-        </div>
-      )}
+      <Subsection
+        id={`ss-${show.id}-timeline`}
+        title="Show timeline"
+        addLabel={addLabel}
+        onAdd={openEdit}
+        defaultOpen
+      >
+        <DayTimelineBody show={show} />
+      </Subsection>
     </section>
   );
 }
@@ -123,25 +125,105 @@ export function Timeline({ show }: Record<string, any>){
   );
 }
 
+function fmtReminderWhen(at: number){
+  try{
+    return new Date(at).toLocaleString('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }catch{
+    return '';
+  }
+}
+
+function remindersForShow(show: any){
+  const manual = call('reminderFor', show.id);
+  const usb = (getStore()?.reminders || []).find(
+    (r: any) => r.showId === show.id && !r.fired && (r.kind || '') === 'usb',
+  );
+  const rows: any[] = [];
+  if(manual) rows.push(manual);
+  if(usb && usb.id !== manual?.id) rows.push(usb);
+  return rows;
+}
+
+export function Reminders({ show }: Record<string, any>){
+  useStoreRevision();
+  const rows = remindersForShow(show);
+  const has = rows.length > 0;
+  const openSheet = () => call('sheetReminder', show.id);
+  return (
+    <PrepBlock
+      title="Reminders"
+      addLabel={has ? 'Edit' : 'Add'}
+      onAdd={openSheet}
+    >
+      {!has ? (
+        <EmptyTap
+          icon="reminder"
+          title="Set a show reminder"
+          sub="Ping before set time or on the morning of the show"
+          onClick={openSheet}
+        />
+      ) : (
+        <div className="card flush">
+          {rows.map((r: any) => {
+            const title = r.kind === 'usb' ? "Don't forget your USB" : (r.label || 'Reminder');
+            const when = r.at ? fmtReminderWhen(r.at) : '';
+            return (
+              <div key={r.id} className="row" onClick={openSheet}>
+                <div className="ic" style={{ background: 'var(--orange-soft)', color: 'var(--orange)' }}>
+                  <Icon name="reminder" size={16} />
+                </div>
+                <div className="body">
+                  <b>{title}</b>
+                  {when ? <span>{when}</span> : null}
+                </div>
+                <Icon name="chevR" size={15} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </PrepBlock>
+  );
+}
+
+/** Day prep — four separate subsection cards. */
+export function DayPrep({ show }: Record<string, any>){
+  return (
+    <>
+      <Reminders show={show} />
+      <Checklist show={show} />
+      <ContentBlock show={show} />
+      <Notes show={show} />
+    </>
+  );
+}
+
 export function Checklist({ show }: Record<string, any>){
   const list = show.checklist || [];
   const done = list.filter((i: any) => i.done).length;
   const title = list.length ? `Checklist · ${done}/${list.length}` : 'Checklist';
-  if(!list.length){
-    return <CompactAddRow label="Checklist" onAdd={() => call('sheetShowChecklist', show.id)} />;
-  }
   return (
-    <Subsection
-      id={`ss-${show.id}-checklist`}
+    <PrepBlock
       title={title}
       addLabel="Add"
       onAdd={() => call('sheetShowChecklist', show.id)}
-      defaultOpen={false}
-      className="is-priority"
     >
-      <div className="card flush">
+      {!list.length ? (
+        <EmptyTap
+          icon="checkList"
+          title="Add a checklist item"
+          onClick={() => call('sheetShowChecklist', show.id)}
+        />
+      ) : (
+      <div className="card flush show-prep-checklist">
         {list.map((item: any) => (
-          <div key={item.id} className={`check ${item.done ? 'done' : ''}`} data-id={item.id}>
+          <div key={item.id} className={`check show-prep-check ${item.done ? 'done' : ''}`} data-id={item.id}>
             <div className="box" onClick={() => call('toggleEventCheck', show.id, item.id)}>
               <Icon name="check" size={15} />
             </div>
@@ -154,29 +236,27 @@ export function Checklist({ show }: Record<string, any>){
           </div>
         ))}
       </div>
-    </Subsection>
+      )}
+    </PrepBlock>
   );
 }
 
 export function Notes({ show }: Record<string, any>){
   const editorRef = useRef<any>(null);
   const has = !!(typeof call === 'function' && call('noteItemsHas', show.notes));
-  if(!has){
-    return (
-      <CompactAddRow
-        label="Internal notes"
-        onAdd={() => call('sheetEvent', show.id)}
-      />
-    );
-  }
   return (
-    <Subsection
-      id={`ss-${show.id}-notes`}
+    <PrepBlock
       title="Internal notes"
       addLabel="Add"
-      onAdd={() => editorRef.current && editorRef.current.add()}
-      defaultOpen={false}
+      onAdd={() => (has ? editorRef.current?.add() : call('sheetShowNotes', show.id))}
     >
+      {!has ? (
+        <EmptyTap
+          icon="edit"
+          title="Add internal notes"
+          onClick={() => call('sheetShowNotes', show.id)}
+        />
+      ) : (
       <NoteItemsEditor
         ref={editorRef}
         listId={`show-notes-${show.id}`}
@@ -184,7 +264,8 @@ export function Notes({ show }: Record<string, any>){
         placeholder="Anything to remember about this show…"
         onCommit={(items: any) => call('saveEventNotes', show.id, items)}
       />
-    </Subsection>
+      )}
+    </PrepBlock>
   );
 }
 
@@ -194,21 +275,22 @@ export function ContentBlock({ show }: Record<string, any>){
   const types = getIdeaTypes() || {};
   const has = !!(show.content || linked.length);
 
-  if(!has){
-    return <CompactAddRow label="Content" onAdd={() => call('attachIdeaPickForEvent', show.id)} />;
-  }
   return (
-    <Subsection
-      id={`ss-${show.id}-content`}
-      title="Content to capture"
-      addLabel="Add idea"
+    <PrepBlock
+      title="Content To Capture"
+      addLabel={has ? 'Add idea' : 'Add'}
       onAdd={() => call('attachIdeaPickForEvent', show.id)}
-      defaultOpen={false}
     >
+      {!has ? (
+        <EmptyTap
+          icon="camera"
+          title="Plan content for this show"
+          onClick={() => call('attachIdeaPickForEvent', show.id)}
+        />
+      ) : null}
       {show.content ? (
-        <div className="card show-brief" style={{ background: 'linear-gradient(150deg,var(--accent-soft),var(--card))', margin: 10 }}>
-          <div className="show-brief-k"><Icon name="camera" size={14} /> Brief</div>
-          <div className="show-brief-v">{show.content}</div>
+        <div className="card show-content-plan">
+          <div className="show-content-plan-text">{contentCaptureCanonical(show.content)}</div>
         </div>
       ) : null}
       {linked.length ? (
@@ -230,7 +312,7 @@ export function ContentBlock({ show }: Record<string, any>){
           })}
         </div>
       ) : null}
-    </Subsection>
+    </PrepBlock>
   );
 }
 

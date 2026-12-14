@@ -1,6 +1,14 @@
 ﻿import { useState } from 'react';
 import { Icon } from '../../show/ui.jsx';
 import { ShowListTitle } from '../../show/ShowListTitle.jsx';
+import {
+  ArtistBasicsControl,
+  ContentCaptureControl,
+  ShowStatusControl,
+  artistDropdownOptions,
+  contentCaptureCanonical,
+  isArtistAccount,
+} from '../../show/showBasicsFields.jsx';
 import { call, fmtDate, getCats, getMon, getStore, parseDT, showTitle } from '../../api/operate.js';
 
 const Field=({label,id,value='',placeholder,type='text',children,...rest}: Record<string, any>)=><div className="field"><label>{label}</label>{children||<input id={id} type={type} className="input" defaultValue={value||''} placeholder={placeholder} {...rest}/>}</div>;
@@ -95,15 +103,20 @@ export function ItinerarySendingSheet({ variant = 'new', phase = 'loading', mess
   return <><div className="empty" style={{padding:'28px 10px'}}><div className="ic"><Icon name="file" size={28}/></div><b>Sending your file…</b><span>Reading the itinerary. Waiting for show basics.</span></div><Spacer/></>;
 }
 
-const statuses=['confirmed','hold','cancelled'];
 export function ItineraryReviewSheet({id,fields}: Record<string, any>){
   const it=itinerary(id),f=fields||it.scanFields||{},settings=store().settings||{};
   const normalDate=call('normalizeScanDate',f.date), normalTime=(v: any)=>call('normalizeScanTime',v)||'';
   const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   const venue=f.venue||f.venueName||'';
   const eventName=f.eventName||f.event_name||f.event||f.name||'';
-  const date=normalDate||it.date||today,status=f.status||'confirmed',cat=f.color||'purple';
+  const date=normalDate||it.date||today,cat=f.color||'purple';
   const color=(getCats()||{})[cat]||'#7c3aed';
+  const scanArtist = String(f.artist || settings.artistName || '').trim();
+  const [status, setStatus] = useState(f.status || 'confirmed');
+  const [artist, setArtist] = useState(
+    scanArtist || (isArtistAccount() ? '' : artistDropdownOptions(scanArtist)[0]?.value || ''),
+  );
+  const [content, setContent] = useState(contentCaptureCanonical(f.content));
   return <>
     <div className="dhero sheet-event-preview" id="ev-preview" style={{borderColor:'var(--stroke)'}}><div className="cat-bar" style={{background:color}}/><div className="sheet-event-tone" style={{fontSize:12,fontWeight:700,textTransform:'uppercase',letterSpacing:'.06em',color}}>New show from itinerary</div><div id="ev-preview-venue" style={{fontSize:20,fontWeight:600,marginTop:4}}>{eventName||venue||'Event name'}</div>{eventName&&venue?<div style={{fontSize:13,opacity:.75,marginTop:2}}>{venue}</div>:null}</div>
     <Field label="Event name" id="itn-rev-event-name" value={eventName} placeholder="e.g. Parklife, Support slot" onInput={()=>call('updateEventPreviewVenue')}/>
@@ -114,9 +127,18 @@ export function ItineraryReviewSheet({id,fields}: Record<string, any>){
     <div className="row-2"><Field label="Postcode" id="itn-rev-postcode" value={f.venuePostcode||f.postcode} placeholder="1012 AB"/><Field label="Country" id="itn-rev-country" value={f.country} placeholder="Netherlands"/></div>
     <Field label="Date" id="itn-rev-date" type="date" value={date}/>
     <div className="row-2"><Field label="Arrival" id="itn-rev-arr" type="time" value={normalTime(f.arrival)}/><Field label="Set time" id="itn-rev-set" type="time" value={normalTime(f.setTime)||'23:00'}/></div>
-    <div className="row-2"><Field label="End time" id="itn-rev-end" type="time" value={normalTime(f.endTime)}/><Field label="Artist" id="itn-rev-artist" value={f.artist||settings.artistName} placeholder={settings.artistName||'Artist'}/></div>
-    <Field label="Status"><div className="seg" id="itn-rev-status">{statuses.map((s: any)=><button type="button" data-v={s} className={status===s?'on':''} key={s} onClick={(e: any)=>call('segPick',e.currentTarget)}>{s[0].toUpperCase()+s.slice(1)}</button>)}</div></Field>
-    <Field label="Content to capture" id="itn-rev-content" value={f.content} placeholder="e.g. 2x reels · crowd clip"/>
+    <div className="row-2">
+      <Field label="End time" id="itn-rev-end" type="time" value={normalTime(f.endTime)}/>
+      <Field label="Artist">
+        <ArtistBasicsControl inputId="itn-rev-artist" value={artist} onChange={setArtist} />
+      </Field>
+    </div>
+    <Field label="Status">
+      <ShowStatusControl controlId="itn-rev-status" value={status} onChange={setStatus} />
+    </Field>
+    <Field label="Content To Capture">
+      <ContentCaptureControl inputId="itn-rev-content" value={content} onChange={setContent} />
+    </Field>
     <div className="field"><label>Internal notes</label><textarea id="itn-rev-notes" className="textarea" defaultValue={f.notes||f.remarks||''} placeholder="Team-only notes"/></div>
     <Field label="Colour"><div className="swatches" id="itn-rev-cat">{Object.entries(getCats()||{}).map(([k,v]: any)=><div className={`sw${k===cat?' on':''}`} style={{background:v}} data-cat={k} key={k} onClick={(e: any)=>call('pickCat',e.currentTarget)}/>)}</div></Field>
     <button className="btn" id="itn-rev-save" onClick={()=>call('saveItineraryReview',id)}>Create show</button>

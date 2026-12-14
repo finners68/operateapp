@@ -34,6 +34,7 @@ Use these **names in chat and UI copy reviews** so we mean the same control ever
 - Purple fill / ring: `var(--accent)`, Button 1 hover: `color-mix(in srgb, var(--accent) 78%, #fff)`.
 - CTA gradient: `--cta-gradient-bg`, hover `--cta-gradient-bg-hover` (see `:root` in `styles.css`).
 - Travel subsection headers (Flights, Ground transport, Trains, …): flat chip surface like `.show-qa-chip` (hover matches too). All journey cards (flight, ground, train, coach, …) use the purple CTA header bar (`.flight-card-flight`).
+- **Show CTA header bar** (`.show-cta-head` or `--cta-gradient-bg` + bottom border): travel/contact card title band. Use on show view section accordion heads (`.show-group-head`, `.show-subsection-head`), venue mini heads (`.show-adv-mini-head`), timeline block titles, stay card top row, and contact buckets (`.show-contacts-bucket-head`).
 
 ## Show detail (desktop ≥900px)
 

@@ -6,7 +6,7 @@ import { TravelLegsGroup, StayGroup } from './Travel.jsx';
 import VenueGroup from './Venue.jsx';
 import ContactsGroup from './Contacts.jsx';
 import DealGroup from './Deal.jsx';
-import { DayOverview, Checklist, Notes, ContentBlock, Attachments } from './Prep.jsx';
+import { DayOverview, DayPrep, Attachments } from './Prep.jsx';
 
 function useShow(showId: any){
   /* Snapshot is only a change-detector. The page always reads the live show
@@ -99,6 +99,7 @@ function ShowPage({ showId }: Record<string, any>){
   const attachmentsSummary = safeSummary('attachmentsGroupSummary');
   const dealSummary = safeSummary('dealGroupSummary');
   const prepSummary = safeSummary('prepGroupSummary');
+  const advancing = call('showAdvancingStatus', show) || { state: 'in_progress', stateLabel: 'In progress' };
   const timelineSteps = call('showDayTimeline', show) || show.timeline || [];
   const timelineSummary = timelineSteps.length
     ? `${timelineSteps.length} schedule step${timelineSteps.length > 1 ? 's' : ''}`
@@ -134,7 +135,7 @@ function ShowPage({ showId }: Record<string, any>){
     },
     {
       id: `sg-${show.id}-venue`,
-      title: 'Venue & show day',
+      title: 'Show & Venue',
       icon: 'pin',
       iconHtml: iconHtml('pin', 20),
       summary: venueSummary,
@@ -157,13 +158,7 @@ function ShowPage({ showId }: Record<string, any>){
       iconHtml: iconHtml('checkList', 20),
       summary: prepSummary,
       className: 'is-mid',
-      body: (
-        <>
-          <Checklist show={show} />
-          <ContentBlock show={show} />
-          <Notes show={show} />
-        </>
-      ),
+      body: <DayPrep show={show} />,
     },
     {
       id: `sg-${show.id}-attachments`,
@@ -213,13 +208,22 @@ function ShowPage({ showId }: Record<string, any>){
 
         <div className="dhero show-hero">
           <div className="cat-bar" style={{ background: c }} />
-          <div className="show-hero-top">
-            <span className={`tag ${show.status}`}>{show.status}</span>
-            {trip ? (
-              <span className="tag" style={{ background: `${c}22`, color: c }} onClick={() => call('openView', 'trip', trip.id)}>
-                {trip.name}
-              </span>
-            ) : null}
+          <div className="show-hero-head">
+            <div className="show-hero-top">
+              <span className={`tag ${show.status}`}>{show.status}</span>
+              {trip ? (
+                <span className="tag" style={{ background: `${c}22`, color: c }} onClick={() => call('openView', 'trip', trip.id)}>
+                  {trip.name}
+                </span>
+              ) : null}
+            </div>
+            <div
+              className={`show-hero-advancing is-${advancing.state}`}
+              aria-label={`Show advancing: ${advancing.stateLabel}`}
+            >
+              <span className="show-hero-advancing-k">Show advancing</span>
+              <span className="show-hero-advancing-v">{advancing.stateLabel}</span>
+            </div>
           </div>
           <h1 className="show-hero-title">{show.eventName || show.venue || 'Untitled show'}</h1>
           {(() => {

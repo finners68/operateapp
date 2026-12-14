@@ -2,8 +2,17 @@
 import { HoldToConfirm } from '../../components/hold-to-confirm.js';
 import { SegmentedControl } from '../../components/segmented-control.js';
 import { ListDropdown } from '../../components/list-dropdown.js';
-import { NoteItemsField } from '../../show/NoteItems.jsx';
-import { AddTravelPicker } from '../../show/Travel.jsx';
+import { NoteItemsEditor, NoteItemsField } from '../../show/NoteItems.jsx';
+import { AddTravelPicker, TravelLegsGroup } from '../../show/Travel.jsx';
+import { DayTimelineBody } from '../../show/Prep.jsx';
+import {
+  ArtistBasicsControl,
+  ContentCaptureControl,
+  ShowStatusControl,
+  artistDropdownOptions,
+  contentCaptureCanonical,
+  isArtistAccount,
+} from '../../show/showBasicsFields.jsx';
 import { Icon } from '../../show/ui.jsx';
 import { call, enhanceDateTimeFields, getCats, getDaySheetText, getDriverJourneys, getEvent, getPassFileAccept, getStore, parseDT, subscribeStore } from '../../api/operate.js';
 
@@ -249,14 +258,17 @@ export function ShowEventSheet({ eid, event }: Record<string, any>){
   const now = new Date();
   const date = e?.date || `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   const cat = e?.color || 'purple';
-  const textCat = e?.textColor || '';
   const color = (getCats() || {})[cat] || '#7c3aed';
-  const titleColor = textCat ? ((getCats() || {})[textCat] || color) : undefined;
+  const initialArtist = e?.artist || (isArtistAccount() ? '' : artistDropdownOptions(e?.artist)[0]?.value || '');
+  const initialContent = contentCaptureCanonical(e?.content);
+  const [status, setStatus] = useState(e?.status || 'confirmed');
+  const [artist, setArtist] = useState(initialArtist);
+  const [content, setContent] = useState(initialContent);
   return <>
     <div className="dhero sheet-event-preview" id="ev-preview" style={{ background:`linear-gradient(155deg,${color}33,var(--card) 65%)`, borderColor:`${color}44` }}>
       <div className="cat-bar" style={{ background:color }} />
       <div className="sheet-event-tone" style={{ fontSize:12,fontWeight:700,textTransform:'uppercase',letterSpacing:'.06em',color }}>{eid?'Edit show':'New show'}</div>
-      <div id="ev-preview-venue" style={{fontSize:20,fontWeight:600,marginTop:4, color: titleColor || undefined}}>{e?.eventName || e?.venue || 'Event name'}</div>
+      <div id="ev-preview-venue" style={{fontSize:20,fontWeight:600,marginTop:4}}>{e?.eventName || e?.venue || 'Event name'}</div>
       {e?.eventName && e?.venue ? <div style={{fontSize:13,opacity:.75,marginTop:2}}>{e.venue}</div> : null}
       <div id="ev-preview-meta" style={{ fontSize: 14, opacity: 0.88, marginTop: 8, color: 'var(--text-2)' }}>
         {call('eventPreviewMeta', e) || 'Place and date'}
@@ -277,17 +289,21 @@ export function ShowEventSheet({ eid, event }: Record<string, any>){
       <>
         <div className="row-2">
           <div className="field picker-field" onClick={() => picker('ev-end')}><label>End time</label><input id="ev-end" type="time" className="input" defaultValue={e?.endTime || ''} onClick={(x: any)=>{x.stopPropagation();picker('ev-end')}} /></div>
-          <Field label="Artist" id="ev-artist" value={e?.artist} placeholder={getStore()?.settings?.artistName || 'Artist'} />
+          <Field label="Artist">
+            <ArtistBasicsControl inputId="ev-artist" value={artist} onChange={setArtist} />
+          </Field>
         </div>
         {e?.endTime && e?.setTime && e.endTime < e.setTime ? <div className="hint" style={{ textAlign:'left', padding:'0 2px 10px' }}>Ends after midnight — treated as the next morning, still on this show day.</div> : null}
       </>
     ) : null}
-    <Field label="Status"><Seg id="ev-status" values={['confirmed','hold','cancelled']} selected={e?.status || 'confirmed'} /></Field>
-    <Field label="Content to capture" id="ev-content" value={e?.content} placeholder="e.g. 2x reels · crowd clip" />
+    <Field label="Status">
+      <ShowStatusControl controlId="ev-status" value={status} onChange={setStatus} />
+    </Field>
+    <Field label="Content To Capture">
+      <ContentCaptureControl inputId="ev-content" value={content} onChange={setContent} />
+    </Field>
     {eid ? <NoteItemsField label="Internal notes" listId="ev-notes" value={e?.notes} placeholder="Team-only notes" /> : null}
     <Field label="Colour"><Swatches id="ev-cat" selected={cat} /></Field>
-    <Field label="Text colour"><Swatches id="ev-text-cat" selected={textCat} allowDefault /></Field>
-    <div className="hint" style={{ textAlign:'left', padding:'0 2px 10px' }}>Text colour tints titles on this show page. Default keeps normal app text.</div>
     {eid ? <button type="button" className="btn secondary" style={{marginBottom:10}} onClick={()=>{call('closeSheet',true,{noReturn:true});call('eventMenu',eid)}}><Icon name="edit" size={16} /> All show sections…</button> : null}
     <button type="button" className="btn" id="ev-save" onClick={()=>call('saveEvent',eid||'')}>{eid?'Save changes':'Add show'}</button><Spacer />
   </>;
@@ -299,6 +315,16 @@ export function ShowAddTravelSheet({ eid }: Record<string, any>){
   return <>
     <p className="sheet-lede">Choose how you are getting there.</p>
     <AddTravelPicker show={e} inSheet />
+    <Spacer />
+  </>;
+}
+
+export function ShowTravelSheet({ eid }: Record<string, any>){
+  const e = eventOf({ eid });
+  if(!e) return <div className="hint">Show not found.</div>;
+  return <>
+    <p className="sheet-lede">Flights, ground transport, trains and other legs for this show.</p>
+    <TravelLegsGroup show={e} />
     <Spacer />
   </>;
 }
@@ -1303,38 +1329,27 @@ export function ShowContactSheet({ eid, cid, contact }: Record<string, any>){
     <Spacer />
   </>;
 }
-export function ShowChecklistSheet({eid,items}: Record<string, any>){const list=items||eventOf({eid}).checklist||[];return <>{list.length?<div className="card flush">{list.map((i: any)=><div className={`check${i.done?' done':''}`} data-id={i.id} key={i.id}><div className="box" onClick={()=>call('toggleEventCheck',eid,i.id)}><Icon name="check" size={15}/></div><div className="lbl" onClick={()=>call('toggleEventCheck',eid,i.id)}>{i.label}</div><button className="del" onClick={()=>call('delEventCheck',eid,i.id)}><Icon name="x" size={16}/></button></div>)}</div>:<div className="hint" style={{padding:'8px 4px 12px'}}>No items yet — add what you need to prep.</div>}<Field label="New item" id="ck-new" placeholder="e.g. Track ID list"/><button className="btn" onClick={()=>call('addEventCheckFromSheet',eid)}><Icon name="plus" size={16}/> Add item</button><Spacer /></>;}
-function openShowTimelineRow(eid: any, s: any){
-  if(!s.auto) return call('sheetShowTimelineStep', eid, s.id);
-  if(s.kind==='flight' && s.refId) return call('sheetFlight', eid, s.refId);
-  if(s.kind==='hotel') return call('sheetHotel', eid);
-  if(s.kind==='transport'){
-    const list=call('showDrivers', eventOf({eid}))||[];
-    const idx=list.findIndex((d: any)=>String(d.id)===String(s.refId));
-    return idx>=0 ? call('sheetDriver', eid, idx) : call('sheetDriver', eid);
-  }
-  if(s.kind==='set' || s.kind==='arrival') return call('sheetEvent', eid);
-  if(s.kind==='advance') return call('sheetAdvance', eid);
-}
-export function ShowTimelineSheet({eid,steps}: Record<string, any>){
-  const e=eventOf({eid});
-  const list=steps||call('showDayTimeline',e)||e.timeline||[];
-  const grouped=call('groupShowTimelineByDay',e,list)||{ multi:false, groups:[{ steps:list }] };
-  const renderStep=(s: any)=>(
-    <div className={`check is-circle${s.done?' done':''}`} data-id={s.id} key={s.id}>
-      <div className="box" onClick={()=>call('toggleShowTimelineStep',eid,s.id)}><Icon name="check" size={15}/></div>
-      <div className="lbl" onClick={()=>openShowTimelineRow(eid,s)}>{s.time?`${s.time} · `:''}{s.title}{s.sub?` — ${s.sub}`:''}</div>
-      {!s.auto?<button className="del" onClick={()=>call('delShowTimelineStep',eid,s.id)}><Icon name="x" size={16}/></button>:null}
-    </div>
+export function ShowChecklistSheet({eid,items}: Record<string, any>){const list=items||eventOf({eid}).checklist||[];return <>{list.length?<div className="card flush show-prep-checklist">{list.map((i: any)=><div className={`check show-prep-check${i.done?' done':''}`} data-id={i.id} key={i.id}><div className="box" onClick={()=>call('toggleEventCheck',eid,i.id)}><Icon name="check" size={15}/></div><div className="lbl" onClick={()=>call('toggleEventCheck',eid,i.id)}>{i.label}</div><button className="del" onClick={()=>call('delEventCheck',eid,i.id)}><Icon name="x" size={16}/></button></div>)}</div>:<div className="hint" style={{padding:'8px 4px 12px'}}>No items yet — add what you need to prep.</div>}<Field label="New item" id="ck-new" placeholder="e.g. Track ID list"/><button className="btn" onClick={()=>call('addEventCheckFromSheet',eid)}><Icon name="plus" size={16}/> Add item</button><Spacer /></>;}
+export function ShowNotesSheet({ eid }: Record<string, any>){
+  const e = eventOf({ eid });
+  return (
+    <>
+      <p className="sheet-lede">Team-only notes for this show. Saved as you type.</p>
+      <NoteItemsEditor
+        listId={`show-notes-sheet-${eid}`}
+        value={e?.notes}
+        placeholder="Anything to remember about this show…"
+        onCommit={(items: any) => call('saveEventNotes', eid, items)}
+      />
+      <Spacer />
+    </>
   );
+}
+export function ShowTimelineSheet({eid}: Record<string, any>){
+  const e=eventOf({eid});
   return <>
     <p className="sheet-lede">Full itinerary. Tap a row for details. Tick the circle when a step is done.</p>
-    {list.length?<div className="card flush">{(grouped.groups||[]).map((g: any,i: any)=>(
-      <div key={g.date||i}>
-        {grouped.multi && g.label ? <div className={`tl-day-head${g.today?' today':''}`} style={{margin:'10px 8px 4px'}}>{g.label}</div> : null}
-        {(g.steps||[]).map(renderStep)}
-      </div>
-    ))}</div>:<div className="hint" style={{padding:'8px 4px 12px'}}>Add travel, accommodation, transport or set time to build this timeline.</div>}
+    <DayTimelineBody show={e} />
     <button className="btn secondary" style={{marginTop:12}} onClick={()=>call('sheetShowTimelineStep',eid)}><Icon name="plus" size={16}/> Add custom step</button>
     <Spacer />
   </>;

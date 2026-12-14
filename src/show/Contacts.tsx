@@ -2,7 +2,7 @@ import { call } from '../api/operate.js';
 import { CompactAddRow, Icon } from './ui.jsx';
 
 const CONTACT_GROUPS = [
-  { key: 'show', title: 'Show / venue', hint: 'Venue staff, organisers and other show-day contacts', icon: 'user' as const },
+  { key: 'show', title: 'Show & Venue', hint: 'Venue staff, organisers and other show-day contacts', icon: 'user' as const },
   { key: 'drivers', title: 'Drivers', hint: 'Ground transport for this show', icon: 'car' as const },
   { key: 'hotel', title: 'Hotel', hint: 'Reception and accommodation contacts', icon: 'bed' as const },
 ] as const;
@@ -13,6 +13,7 @@ type ContactPerson = {
   phone: string;
   whatsapp: string;
   notes: string;
+  journey?: string;
   kind: 'liaison' | 'contact' | 'driver' | 'hotel';
   id?: string;
   contactId?: string;
@@ -59,12 +60,14 @@ function buildShowContactsGrouped(show: any): Record<(typeof CONTACT_GROUPS)[num
     if(d.noGround && !(d.phone || d.whatsapp) && !d.name) return;
     if(!d.name && !d.phone && !d.whatsapp) return;
     const jl = call('driverJourneyLabel', d) || d.journey || '';
-    const notes = [jl, d.time || d.start, d.notes || d.pickup].filter(Boolean).join(' · ');
+    const journey = [jl, d.time || d.start].filter(Boolean).join(' · ');
+    const notes = String(d.notes || d.pickup || '').trim();
     drivers.push({
       role: '',
       name: d.name || 'Driver',
       phone: d.phone || '',
       whatsapp: d.whatsapp || '',
+      journey,
       notes,
       kind: 'driver',
       driverIdx: idx,
@@ -134,8 +137,10 @@ function ContactEntry({ show, person: p }: { show: any; person: ContactPerson })
         onClick={() => openPerson(show, p)}
       >
         <span className="show-contacts-entry-role">{p.role}</span>
+        {p.journey ? <span className="show-contacts-entry-journey">{p.journey}</span> : null}
         <span className="show-contacts-entry-name">{p.name}</span>
         <span className="show-contacts-entry-number">{displayNumber(p)}</span>
+        {p.notes ? <span className="show-contacts-entry-notes">{p.notes}</span> : null}
       </button>
       {canReach ? (
         <div className="show-contacts-entry-actions">

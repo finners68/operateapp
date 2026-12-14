@@ -464,6 +464,26 @@ function countAdvanceFields(a){
   ['access','soundcheck','curfew','dressingRoom','guestlist','catering','parking','wifi','navAddr','remarks'].forEach(k=>{ if(a[k]) n++; });
   return n;
 }
+/** Hero badge: day-of prep / advancing — complete vs in progress. */
+function showAdvancingStatus(e){
+  if(!e) return { state: 'in_progress', stateLabel: 'In progress' };
+  const cp = sel.eventChecklistProgress(e);
+  const advN = countAdvanceFields(e.advance);
+  const hasVenue = !!(cleanVenue(e.venue) || e.eventName || e.city);
+  const hasTimes = !!(e.setTime || e.arrival);
+  const hasContacts = contactsGroupSummary(e) !== 'Add contacts';
+  const checklistClear = !cp.total || cp.done >= cp.total;
+  const advanceReady = advN >= 3;
+  const complete = hasVenue && hasTimes && hasContacts && checklistClear && advanceReady;
+  return {
+    state: complete ? 'complete' : 'in_progress',
+    stateLabel: complete ? 'Complete' : 'In progress',
+  };
+}
+function showAdvancingStatusHtml(e){
+  const s = showAdvancingStatus(e);
+  return `<div class="show-hero-advancing is-${esc(s.state)}" aria-label="Show advancing: ${esc(s.stateLabel)}"><span class="show-hero-advancing-k">Show advancing</span><span class="show-hero-advancing-v">${esc(s.stateLabel)}</span></div>`;
+}
 function travelLegsGroupSummary(e){
   const flightLegs = showLegs(e.id).filter(x=>x.kind==='travel' && (x.icon||'plane')==='plane').length;
   const manualFlights = (e.flights&&e.flights.length)||0;
@@ -590,25 +610,50 @@ function hotelMapQuery(e){
     .filter(x=>{ if(!x) return false; const k=x.toLowerCase(); if(seen.has(k)) return false; seen.add(k); return true; })
     .join(', ');
 }
+function hotelStayCardHtml(e){
+  const h = e.hotel;
+  if(!h) return '';
+  const addr = typeof formatHotelAddress === 'function'
+    ? formatHotelAddress(h)
+    : [h.address, h.postcode].filter(Boolean).join(', ');
+  const conf = typeof hotelBookingRef === 'function' ? hotelBookingRef(h) : (h.conf || h.bookingRef || '');
+  const mapQ = hotelMapQuery(e);
+  const inn = h.checkin ? fmtDate(h.checkin) : (h.checkin || '');
+  const out = h.checkout ? fmtDate(h.checkout) : (h.checkout || '');
+  const dates = [inn, out].filter(Boolean).join(' → ');
+  const nameHtml = h.name ? `<div class="show-stay-name">${esc(h.name)}</div>` : '';
+  const addrHtml = addr ? `<div class="show-stay-addr">${esc(addr)}</div>` : '';
+  const datesHtml = dates ? `<div class="show-stay-meta">${esc(dates)}</div>` : '';
+  const confHtml = conf ? `<div class="show-stay-meta">Ref ${esc(conf)}</div>` : '';
+  const mapsBtn = mapQ
+    ? `<button type="button" class="show-stay-maps" title="Open in Maps" onclick="event.stopPropagation();openMaps('${jsAttr(mapQ)}')">${ICON.map(16)} Maps</button>`
+    : '';
+  const phoneHtml = h.phone
+    ? `<div class="show-stay-extra" onclick="event.stopPropagation();callNumber('${jsAttr(h.phone)}')">${esc(h.phone)}</div>`
+    : '';
+  const emailHtml = h.email
+    ? `<div class="show-stay-extra" onclick="event.stopPropagation();copyText('${jsAttr(h.email)}')">${esc(h.email)}</div>`
+    : '';
+  const notesHtml = noteItemsHas(h.notes)
+    ? `<div class="show-stay-notes" onclick="event.stopPropagation()">${noteItemsReadHtml('Room notes', h.notes)}</div>`
+    : '';
+  return `<div class="card flush show-stay-card" onclick="sheetHotel('${e.id}')">
+    <div class="show-stay-head">
+      <span class="show-stay-head-ic" aria-hidden="true">${ICON.bed(18)}</span>
+      <span class="show-stay-head-title">Accommodation</span>
+    </div>
+    <div class="show-stay-main">
+      <div class="show-stay-body">${nameHtml}${addrHtml}${datesHtml}${confHtml}</div>
+      ${mapsBtn}
+    </div>
+    ${phoneHtml}${emailHtml}${notesHtml}
+  </div>`;
+}
 function hotelStayBody(e){
   const legs = showLegs(e.id).filter(x=>x.kind==='stay').sort(legSort);
   let body = '';
   if(legs.length) body += `<div class="card flush">${legs.map(journeyRow).join('')}</div>`;
-  if(e.hotel){
-    const addr = typeof formatHotelAddress === 'function'
-      ? formatHotelAddress(e.hotel)
-      : [e.hotel.address, e.hotel.postcode].filter(Boolean).join(', ');
-    const conf = typeof hotelBookingRef === 'function' ? hotelBookingRef(e.hotel) : (e.hotel.conf || e.hotel.bookingRef || '');
-    body += `<div class="card flush">
-      <div class="info-line info-line-stacked"><div class="ic">${ICON.bed(17)}</div>${detailTx(esc(e.hotel.name||'Accommodation'), esc(addr || 'Tap to add address'))}
-        <button class="header-btn" style="width:34px;height:34px;align-self:center" onclick="openMaps('${jsAttr(hotelMapQuery(e))}')">${ICON.map(16)}</button></div>
-      <div class="info-line"><div class="ic">${ICON.clock(17)}</div>${fieldTx('Check in / out', `${e.hotel.checkin?fmtDate(e.hotel.checkin):'—'} → ${e.hotel.checkout?fmtDate(e.hotel.checkout):'—'}`)}</div>
-      ${conf?`<div class="info-line" onclick="copyText('${jsAttr(conf)}')"><div class="ic">${ICON.ticket(17)}</div>${fieldTx('Confirmation', esc(conf))}<button class="header-btn" style="width:34px;height:34px;align-self:center">${ICON.copy(16)}</button></div>`:''}
-      ${e.hotel.phone?`<div class="info-line" onclick="callNumber('${jsAttr(e.hotel.phone)}')"><div class="ic">${ICON.phone(17)}</div>${fieldTx('Phone', esc(e.hotel.phone))}<button class="header-btn" style="width:34px;height:34px;align-self:center">${ICON.phone(16)}</button></div>`:''}
-      ${e.hotel.email?`<div class="info-line" onclick="copyText('${jsAttr(e.hotel.email)}')"><div class="ic">${ICON.chat(17)}</div>${fieldTx('Email', esc(e.hotel.email))}<button class="header-btn" style="width:34px;height:34px;align-self:center">${ICON.copy(16)}</button></div>`:''}
-      ${noteItemsHas(e.hotel.notes)?`<div class="info-line" style="align-items:flex-start"><div class="ic">${ICON.note(17)}</div>${noteItemsReadHtml('Room notes', e.hotel.notes)}</div>`:''}
-    </div>`;
-  }
+  if(e.hotel) body += hotelStayCardHtml(e);
   if(!body){
     body = `<div class="show-compact-row" onclick="sheetHotel('${e.id}')"><span>There is currently no accommodation</span><button type="button" class="add" onclick="event.stopPropagation();sheetHotel('${e.id}')">Add</button></div>`;
   }
@@ -1158,20 +1203,20 @@ function contentSubsection(e){
   const linked = store.ideas.filter(x=>x.eventId===e.id);
   const addBtn = `<button type="button" class="add" onclick="attachIdeaPickForEvent('${e.id}')">Add idea</button>`;
   let body = '';
-  if(e.content) body += `<div class="card show-brief" style="background:linear-gradient(150deg,var(--accent-soft),var(--card));margin:10px"><div class="show-brief-k">${ICON.camera(14)} Brief</div><div class="show-brief-v">${esc(e.content)}</div></div>`;
+  if(e.content) body += `<div class="card show-content-plan" style="margin:0 0 8px"><div class="show-content-plan-text">${esc(e.content)}</div></div>`;
   if(linked.length) body += `<div class="card flush">${linked.map(i=>{const t=IDEA_TYPES[i.type]||IDEA_TYPES.other;return `<div class="row" onclick="openView('idea','${i.id}')"><div class="ic" style="background:${t.color}22;color:${t.color}">${ICON[t.icon](16)}</div><div class="body"><b>${esc(i.title)}</b><span>${t.label}${i.done?' · done':''}</span></div>${ICON.chevR(15)}</div>`;}).join('')}</div>`;
   if(!body) body = `<div class="card tap" onclick="sheetEvent('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600;margin:10px">${ICON.camera(20)} Set what to film / capture</div>`;
   const has = !!(e.content || linked.length);
-  return showSubsection('ss-'+e.id+'-content', 'Content to capture', addBtn, body, has);
+  return showSubsectionFlat('ss-'+e.id+'-content', 'Content To Capture', addBtn, body);
 }
 function checklistSubsection(e){
   const cp = sel.eventChecklistProgress(e);
   const addBtn = `<button type="button" class="add" onclick="sheetShowChecklist('${e.id}')">Add</button>`;
   const title = cp.total ? `Checklist · ${cp.done}/${cp.total}` : 'Checklist';
   const body = e.checklist&&e.checklist.length
-    ? `<div class="card flush">${e.checklist.map(i=>`<div class="check ${i.done?'done':''}" data-id="${esc(i.id)}"><div class="box" onclick="toggleEventCheck('${e.id}','${i.id}')">${ICON.check(15)}</div><div class="lbl" onclick="toggleEventCheck('${e.id}','${i.id}')">${esc(i.label)}</div><button class="del" onclick="delEventCheck('${e.id}','${i.id}')">${ICON.x(16)}</button></div>`).join('')}</div>`
+    ? `<div class="card flush show-prep-checklist">${e.checklist.map(i=>`<div class="check show-prep-check ${i.done?'done':''}" data-id="${esc(i.id)}"><div class="box" onclick="toggleEventCheck('${e.id}','${i.id}')">${ICON.check(15)}</div><div class="lbl" onclick="toggleEventCheck('${e.id}','${i.id}')">${esc(i.label)}</div><button class="del" onclick="delEventCheck('${e.id}','${i.id}')">${ICON.x(16)}</button></div>`).join('')}</div>`
     : `<div class="card tap" onclick="sheetShowChecklist('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.checkList(20)} Add a checklist item</div>`;
-  return showSubsection('ss-'+e.id+'-checklist', title, addBtn, body, false);
+  return showSubsectionFlat('ss-'+e.id+'-checklist', title, addBtn, body);
 }
 function timelineStepRow(e, s, opts: EngineRow={}){
   const eid = e.id;
@@ -1319,7 +1364,7 @@ function dayOverviewStepRow(e, s, live){
 }
 function dayOverviewBlock(e){
   const tl = typeof showDayTimeline==='function' ? showDayTimeline(e) : (e.timeline||[]);
-  const editBtn = `<button type="button" class="show-day-overview-edit" onclick="sheetShowTimeline('${e.id}')">${tl.length?'Edit':'Add'}</button>`;
+  const addBtn = `<button type="button" class="add" onclick="sheetShowTimeline('${e.id}')">${tl.length?'Edit':'Add'}</button>`;
   const grouped = typeof groupShowTimelineByDay==='function' ? groupShowTimelineByDay(e, tl) : { multi:false, groups:[{ steps:tl }] };
   const body = tl.length
     ? `<div class="timeline show-day-timeline tl-preview">${(grouped.groups||[]).map(g=>{
@@ -1329,13 +1374,7 @@ function dayOverviewBlock(e){
         return head+steps.map(s=>dayOverviewStepRow(e,s,null)).join('');
       }).join('')}</div>`
     : `<div class="card tap" onclick="sheetShowTimeline('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.clock(20)} Add show details — this overview fills in automatically</div>`;
-  return `<section class="show-day-overview">
-    <div class="show-day-overview-head">
-      <div><div class="block-title">Show timeline</div><div class="show-day-overview-sub">${esc(showTimelineOverviewCopy(tl))}</div></div>
-      <div class="show-day-overview-actions">${editBtn}</div>
-    </div>
-    ${body}
-  </section>`;
+  return `<section class="show-day-overview is-embedded">${showSubsection('ss-'+e.id+'-timeline', 'Show timeline', addBtn, body, true)}</section>`;
 }
 function timelineSubsection(e){
   const tl = typeof showDayTimeline==='function' ? showDayTimeline(e) : (e.timeline||[]);
@@ -1353,6 +1392,29 @@ function attachmentsSubsection(e){
   const body = has ? attachmentsThumbBody(e) : '';
   return showSubsection('ss-'+e.id+'-attachments', 'Attachments', '', body, has);
 }
+function remindersSubsection(e){
+  const manual = typeof reminderFor==='function' ? reminderFor(e.id) : null;
+  const usb = (store.reminders||[]).find(r=>r.showId===e.id && !r.fired && (r.kind||'')==='usb');
+  const rows = [];
+  if(manual) rows.push(manual);
+  if(usb && (!manual || usb.id!==manual.id)) rows.push(usb);
+  const has = rows.length > 0;
+  const addBtn = `<button type="button" class="add" onclick="sheetReminder('${e.id}')">${has?'Edit':'Add'}</button>`;
+  const fmtWhen = at=>{
+    try{
+      return new Date(at).toLocaleString('en-GB',{ weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+    }catch(err){ return ''; }
+  };
+  const rowHtml = r=>{
+    const title = r.kind==='usb' ? "Don't forget your USB" : (r.label||'Reminder');
+    const when = r.at ? fmtWhen(r.at) : '';
+    return `<div class="row" onclick="sheetReminder('${e.id}')"><div class="ic" style="background:var(--orange-soft);color:var(--orange)">${ICON.reminder(16)}</div><div class="body"><b>${esc(title)}</b>${when?`<span>${esc(when)}</span>`:''}</div>${ICON.chevR(15)}</div>`;
+  };
+  const body = has
+    ? `<div class="card flush">${rows.map(rowHtml).join('')}</div>`
+    : `<div class="card tap" onclick="sheetReminder('${e.id}')" style="text-align:center;color:var(--text-3);padding:18px;font-weight:600">${ICON.reminder(20)} Set a show reminder<div style="margin-top:4px;font-size:12px;font-weight:400">Before set time or on the morning of the show</div></div>`;
+  return showSubsectionFlat('ss-'+e.id+'-reminders', 'Reminders', addBtn, body);
+}
 function notesSubsection(e){
   const has = typeof noteItemsHas==='function' ? noteItemsHas(e.notes) : !!(e.notes && String(e.notes).trim());
   const items = (typeof parseNoteItems==='function' ? parseNoteItems(e.notes) : []);
@@ -1364,10 +1426,13 @@ function notesSubsection(e){
   const body = `<div class="note-items" data-note-list="show-notes-${e.id}">${rows}
     <button type="button" class="btn secondary note-items-add" onclick="addNoteItemRow(this,'Anything to remember about this show…')">${ICON.plus(15)} Add note</button>
   </div>`;
-  return showSubsection('ss-'+e.id+'-notes', 'Internal notes', `<button type="button" class="add" onclick="addNoteItemRow(document.querySelector('[data-note-list=\\'show-notes-${e.id}\\'] .note-items-add'),'Anything to remember about this show…')">Add</button>`, body, has);
+  const notesAdd = has
+    ? `<button type="button" class="add" onclick="addNoteItemRow(document.querySelector('[data-note-list=\\'show-notes-${e.id}\\'] .note-items-add'),'Anything to remember about this show…')">Add</button>`
+    : `<button type="button" class="add" onclick="sheetShowNotes('${e.id}')">Add</button>`;
+  return showSubsectionFlat('ss-'+e.id+'-notes', 'Internal notes', notesAdd, body);
 }
 function prepGroupBody(e){
-  return contentSubsection(e)+checklistSubsection(e)+notesSubsection(e);
+  return remindersSubsection(e)+checklistSubsection(e)+contentSubsection(e)+notesSubsection(e);
 }
 function moneyGroupBody(e){
   if(e.finance && e.finance.notDisclosed){
@@ -1434,9 +1499,12 @@ function viewEvent(id){
   <div class="screen-pad stagger show-detail${titleColor?' show-title-toned':''}" style="--show-color:${c}${titleColor?`;--show-title:${titleColor}`:''}">
     <div class="dhero show-hero">
       <div class="cat-bar" style="background:${c}"></div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-        <span class="tag ${e.status}">${e.status}</span>
-        ${trip?`<span class="tag" style="background:${c}22;color:${c}" onclick="openView('trip','${trip.id}')">${esc(trip.name)}</span>`:''}
+      <div class="show-hero-head">
+        <div class="show-hero-top">
+          <span class="tag ${e.status}">${e.status}</span>
+          ${trip?`<span class="tag" style="background:${c}22;color:${c}" onclick="openView('trip','${trip.id}')">${esc(trip.name)}</span>`:''}
+        </div>
+        ${showAdvancingStatusHtml(e)}
       </div>
       <div class="show-hero-eyebrow">${ICON.music(12)} Show · ${esc(relDay(e.date))}</div>
       <h1 class="show-hero-title">${esc(e.eventName||e.venue||'Untitled show')}</h1>
@@ -1459,7 +1527,7 @@ function viewEvent(id){
     <div class="show-groups">
       ${showGroup('sg-'+e.id+'-travel', 'Travel', ICON.plane(20), travelLegsGroupSummary(e), travelGroupBody(e))}
       ${showGroup('sg-'+e.id+'-stay', 'Stay', ICON.bed(20), stayGroupSummary(e), stayGroupBody(e))}
-      ${showGroup('sg-'+e.id+'-venue', 'Venue & show day', ICON.pin(20), venueGroupSummary(e), venueGroupBody(e), false, 'show-venue-panel')}
+      ${showGroup('sg-'+e.id+'-venue', 'Show & Venue', ICON.pin(20), venueGroupSummary(e), venueGroupBody(e), false, 'show-venue-panel')}
       ${showGroup('sg-'+e.id+'-contacts', 'Contacts', ICON.users(20), contactsGroupSummary(e), contactsGroupBody(e))}
       ${showGroup('sg-'+e.id+'-prep', 'Day prep', ICON.checkList(20), prepGroupSummary(e), prepGroupBody(e))}
       ${showGroup('sg-'+e.id+'-attachments', 'Attachments', ICON.file(20), attachmentsGroupSummary(e), attachmentsGroupBody(e))}
@@ -1644,7 +1712,6 @@ function pickCat(el){
   haptic();
   const groupId = el.parentElement && el.parentElement.id;
   if(groupId === 'ev-cat' && el.dataset.cat) applyEventSheetColor(el.dataset.cat);
-  if(groupId === 'ev-text-cat') applyEventSheetTextColor(el.dataset.cat || '');
 }
 function segPick(el){ el.parentElement.querySelectorAll('button').forEach(b=>b.classList.remove('on')); el.classList.add('on'); haptic(); }
 function getSeg(id){
@@ -1682,7 +1749,7 @@ function saveEvent(eid){
     city:val('ev-city'), country:val('ev-country'), date:val('ev-date')||rawVal('ev-date'),
     setTime:rawVal('ev-set'), arrival:rawVal('ev-arr'), status:getSeg('ev-status')||'confirmed',
     content:val('ev-content'), color:getCat('ev-cat'),
-    textColor: getTextCat('ev-text-cat'),
+    textColor: null,
   };
   if(eid){
     Object.assign(data, {
@@ -1760,6 +1827,11 @@ function sheetAddTravel(eid){
   openSheetReact('Add travel', 'show.addTravel', { eid });
 }
 window.sheetAddTravel = sheetAddTravel;
+function sheetShowTravel(eid){
+  const e=sel.event(eid); if(!e) return;
+  openSheetReact('Travel', 'show.travel', { eid }, { full: true });
+}
+window.sheetShowTravel = sheetShowTravel;
 function addTravelMode(eid, mode){
   if(mode === 'flight'){ sheetFlight(eid, '__new__'); return; }
   if(mode === 'ground'){ sheetDriver(eid); return; }
@@ -2963,10 +3035,12 @@ function sheetShowChecklist(eid){
   const e = sel.event(eid);
   if(!e) return;
   if(!e.checklist) e.checklist = [];
-  const rows = e.checklist.length
-    ? `<div class="card flush">${e.checklist.map(i=>`<div class="check ${i.done?'done':''}" data-id="${esc(i.id)}"><div class="box" onclick="toggleEventCheck('${eid}','${i.id}')">${ICON.check(15)}</div><div class="lbl" onclick="toggleEventCheck('${eid}','${i.id}')">${esc(i.label)}</div><button class="del" onclick="delEventCheck('${eid}','${i.id}')">${ICON.x(16)}</button></div>`).join('')}</div>`
-    : `<div class="hint" style="padding:8px 4px 12px">No items yet — add what you need to prep.</div>`;
   openSheetReact('Checklist', 'show.checklist', { eid });
+}
+function sheetShowNotes(eid){
+  const e = sel.event(eid);
+  if(!e) return;
+  openSheetReact('Internal notes', 'show.notes', { eid });
 }
 function sheetShowTimeline(eid){
   const e = sel.event(eid);

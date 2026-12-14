@@ -328,10 +328,13 @@ function Accommodation({ show, embedded }: Record<string, any>){
       {!h && legs.length ? <JourneyCards legs={legs} /> : null}
       {h ? (
         <div className="card flush show-stay-card" onClick={() => call('sheetHotel', show.id)}>
+          <div className="show-stay-head">
+            <span className="show-stay-head-ic" aria-hidden="true"><Icon name="bed" size={18} /></span>
+            <span className="show-stay-head-title">Accommodation</span>
+          </div>
           <div className="show-stay-main">
-            <div className="ic"><Icon name="bed" size={17} /></div>
             <div className="show-stay-body">
-              <div className="show-stay-name">{h.name || 'Accommodation'}</div>
+              {h.name ? <div className="show-stay-name">{h.name}</div> : null}
               {addr ? <div className="show-stay-addr">{addr}</div> : null}
               {(() => {
                 const inn = h.checkin && fmtDate ? fmtDate(h.checkin) : (h.checkin || '');
@@ -437,7 +440,7 @@ export function TravelLegsGroup({ show }: Record<string, any>){
   if(!hasTravel){
     return (
       <div className="show-travel-empty">
-        <div className="block-title" style={{ margin: '2px 2px 8px' }}>Add travel</div>
+        <div className="block-title">Add travel</div>
         <AddTravelPicker show={show} />
       </div>
     );

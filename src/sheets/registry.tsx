@@ -1,12 +1,12 @@
 import { createElement } from 'react';
 import { ConfirmSheetBody, HoldConfirmSheetBody, PromptSheetBody } from './common.jsx';
 import {
-  ShowEventSheet, ShowAddTravelSheet, ShowTravelLegSheet, ShowHotelSheet, ShowFlightsListSheet, ShowContactsListSheet, ShowFlightSheet,
+  ShowEventSheet, ShowAddTravelSheet, ShowTravelSheet, ShowTravelLegSheet, ShowHotelSheet, ShowFlightsListSheet, ShowContactsListSheet, ShowFlightSheet,
   ShowFlightPassengersSheet,
   ShowContactDriverSheet, ShowTransportListSheet, ShowContactLiaisonSheet, ShowContactReachSheet,
   ShowReminderSheet, ShowFlightInfoSheet, ShowTransportSheet, ShowVenueSheet,
   ShowArtistLiaisonSheet, ShowDayDetailsSheet, ShowContactSheet,
-  ShowChecklistSheet, ShowTimelineSheet, ShowTimelineStepSheet,
+  ShowChecklistSheet, ShowNotesSheet, ShowTimelineSheet, ShowTimelineStepSheet,
   ShowTimelineAddSheet, ShowEmergencySheet, ShowDealSheet, ShowExpenseSheet,
   ShowDaySheet,
 } from './show/ShowSheets.jsx';
@@ -42,6 +42,7 @@ export const SHEET_KINDS = Object.freeze({
 
   'show.event': ShowEventSheet,
   'show.addTravel': ShowAddTravelSheet,
+  'show.travel': ShowTravelSheet,
   'show.travelLeg': ShowTravelLegSheet,
   'show.hotel': ShowHotelSheet,
   'show.flightsList': ShowFlightsListSheet,
@@ -61,6 +62,7 @@ export const SHEET_KINDS = Object.freeze({
   'show.dayDetails': ShowDayDetailsSheet,
   'show.contact': ShowContactSheet,
   'show.checklist': ShowChecklistSheet,
+  'show.notes': ShowNotesSheet,
   'show.timeline': ShowTimelineSheet,
   'show.timelineStep': ShowTimelineStepSheet,
   'show.timelineAdd': ShowTimelineAddSheet,

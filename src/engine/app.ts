@@ -866,15 +866,17 @@ function openSheet(title, bodyHTML, opts: EngineRow={}){
   const s = document.createElement('div');
   s.className = 'sheet'+(opts.full?' full':'');
   const head = opts.full
-    ? `<div class="sheet-head sheet-full-head bordered">
+    ? `<div class="sheet-head sheet-full-head show-cta-head bordered">
          <button class="link-btn plain" onclick="closeSheet()">Cancel</button>
          <div class="sheet-title">${esc(title)}</div>
          <button class="link-btn" id="sheet-action" ${opts.action?'':'style="visibility:hidden"'} onclick="${opts.action||''}">${opts.actionLabel||'Save'}</button>
        </div>`
-    : `<div class="grabber"></div>
-       <div class="sheet-head">
-         <div class="sheet-title">${esc(title)}</div>
-         <button class="header-btn" onclick="closeSheet()" style="width:32px;height:32px">${ICON.x(18)}</button>
+    : `<div class="sheet-top show-cta-head">
+         <div class="grabber"></div>
+         <div class="sheet-head">
+           <div class="sheet-title">${esc(title)}</div>
+           <button class="header-btn" onclick="closeSheet()" style="width:32px;height:32px">${ICON.x(18)}</button>
+         </div>
        </div>`;
   s.innerHTML = head + `<div class="sheet-body">${bodyHTML}</div>`;
   app.appendChild(s);
@@ -1112,7 +1114,7 @@ function renderDatePickerBody(){
   }
   const selLabel = selected ? fmtDateLong(selected) : 'Choose a date';
   const html = `
-    <div class="dt-picker-head">
+    <div class="dt-picker-head show-cta-head">
       <button type="button" class="header-btn" style="width:32px;height:32px" onclick="closeDateTimePicker()">${ICON.x(18)}</button>
       <div class="dt-picker-title">${esc(title)}</div>
       <button type="button" class="link-btn" onclick="dtConfirmDate()">Done</button>
@@ -1217,7 +1219,7 @@ function renderTimePickerBody(){
   const hours = Array.from({length:24}, (_,i)=>i);
   const mins = Array.from({length:12}, (_,i)=>i*5);
   const html = `
-    <div class="dt-picker-head dt-picker-head-compact">
+    <div class="dt-picker-head dt-picker-head-compact show-cta-head">
       <button type="button" class="dt-icon-btn" onclick="closeDateTimePicker()" aria-label="Close">${ICON.x(16)}</button>
       <div class="dt-picker-title">${esc(title)}</div>
       <button type="button" class="link-btn dt-done" onclick="dtConfirmTime()">Done</button>

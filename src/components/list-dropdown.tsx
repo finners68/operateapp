@@ -11,6 +11,8 @@ type Props = {
   options: ListDropdownOption[];
   placeholder?: string;
   disabled?: boolean;
+  /** No max-height cap — use for short option lists (e.g. content types). */
+  showAllOptions?: boolean;
 };
 
 export function ListDropdown({
@@ -20,27 +22,34 @@ export function ListDropdown({
   options,
   placeholder = 'Select…',
   disabled,
+  showAllOptions,
 }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const selected = options.find((o) => o.value === value);
+  const selected = options.find((o) => o.value === value)
+    || options.find((o) => o.value && o.value.toLowerCase() === value.toLowerCase());
   const showPlaceholder = !value;
 
-  /* Arrangement swap panels use overflow:hidden for height — room for the open menu. */
+  /* Extra room when the menu would be clipped (sheet body, driver arrange swap). */
   useLayoutEffect(() => {
-    const shell = wrapRef.current?.closest('.driver-arrange-swap') as HTMLElement | null;
+    const shell =
+      (wrapRef.current?.closest('.driver-arrange-swap') as HTMLElement | null)
+      || (wrapRef.current?.closest('.sheet-body') as HTMLElement | null);
     if (!shell) return;
+    const isSwap = shell.classList.contains('driver-arrange-swap');
     const clear = () => {
-      shell.classList.remove('has-open-list-dd');
+      if (isSwap) shell.classList.remove('has-open-list-dd');
       shell.style.paddingBottom = '';
-      shell.style.overflow = '';
+      if (isSwap) shell.style.overflow = '';
     };
     if (!open) {
       clear();
       return;
     }
-    shell.classList.add('has-open-list-dd');
-    shell.style.overflow = 'visible';
+    if (isSwap) {
+      shell.classList.add('has-open-list-dd');
+      shell.style.overflow = 'visible';
+    }
     const pad = () => {
       const menu = wrapRef.current?.querySelector('.op-list-dd-menu');
       if (!menu) return;
@@ -56,7 +65,7 @@ export function ListDropdown({
       ro?.disconnect();
       clear();
     };
-  }, [open, options.length]);
+  }, [open, options.length, showAllOptions]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,7 +113,12 @@ export function ListDropdown({
         <Icon name="chevDown" size={14} />
       </button>
       {open ? (
-        <div className="card flush op-list-dd-menu" id={`${id}-menu`} role="listbox" aria-label="Options">
+        <div
+          className={`card flush op-list-dd-menu${showAllOptions ? ' is-show-all' : ''}`}
+          id={`${id}-menu`}
+          role="listbox"
+          aria-label="Options"
+        >
           {options.map((o) => {
             const on = o.value === value;
             return (

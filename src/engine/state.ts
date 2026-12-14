@@ -937,6 +937,16 @@ function showSubsection(id, title, addBtnHTML, bodyHTML, defOpen?, travelHead?){
     <div class="fold-body show-subsection-fold"><div class="show-subsection-body">${bodyHTML}</div></div>
   </div>`;
 }
+/** Day prep blocks — same header bar, body always visible (no accordion). */
+function showSubsectionFlat(id, title, addBtnHTML, bodyHTML){
+  return `<div class="show-subsection show-subsection--flat open" id="fold-${id}">
+    <div class="show-subsection-head show-subsection-head--static">
+      <span>${esc(title)}</span>
+      <div class="show-subsection-actions">${addBtnHTML || ''}</div>
+    </div>
+    <div class="show-subsection-body">${bodyHTML}</div>
+  </div>`;
+}
 function showSourceLabel(text){
   return `<div class="show-source-label">${esc(text)}</div>`;
 }

@@ -3,7 +3,7 @@ import { Icon } from '../../show/ui.jsx';
 const Spacer = () => <div className="spacer" />;
 
 const CATEGORIES = [
-  { key: 'show', title: 'Show / venue', hint: 'Venue staff, organisers and other show-day contacts' },
+  { key: 'show', title: 'Show & Venue', hint: 'Venue staff, organisers and other show-day contacts' },
   { key: 'drivers', title: 'Drivers', hint: 'Ground transport in journey order' },
   { key: 'hotel', title: 'Hotel', hint: 'Reception and accommodation contacts' }
 ];

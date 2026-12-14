@@ -148,6 +148,23 @@ export function Group({ id, title, icon, summary, defaultOpen = false, className
   );
 }
 
+/** Purple header + body always visible (Day prep cards). */
+export function PrepBlock({ title, addLabel, onAdd, className, children }: Record<string, any>){
+  return (
+    <div className={`show-subsection show-subsection--flat open${className ? ` ${className}` : ''}`}>
+      <div className="show-subsection-head show-subsection-head--static">
+        <span>{title}</span>
+        <div className="show-subsection-actions">
+          {onAdd ? (
+            <button type="button" className="add" onClick={onAdd}>{addLabel || 'Add'}</button>
+          ) : null}
+        </div>
+      </div>
+      <div className="show-subsection-body">{children}</div>
+    </div>
+  );
+}
+
 export function Subsection({ id, title, addLabel, onAdd, defaultOpen = false, className, travelHead, children }: Record<string, any>){
   const open = isOpen(id, defaultOpen);
   const toggle = () => setFold(id, !open);
