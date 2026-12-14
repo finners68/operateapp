@@ -1,8 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { call, getIdeaTypes, getStore } from '../api/operate.js';
 import { contentCaptureCanonical } from './showBasicsFields.jsx';
 import { Subsection, PrepBlock, EmptyTap, CompactAddRow, Icon, useStoreRevision } from './ui.jsx';
 import { NoteItemsEditor } from './NoteItems.jsx';
+import { ShowReminderForm } from './ReminderForm.jsx';
 import { LiveTimelineStepRow, TimelineDayRow } from './timelineShared.jsx';
 import { openTimelineStep } from './openTimelineStep.js';
 
@@ -155,19 +156,25 @@ export function Reminders({ show }: Record<string, any>){
   useStoreRevision();
   const rows = remindersForShow(show);
   const has = rows.length > 0;
-  const openSheet = () => call('sheetReminder', show.id);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if(has) setEditing(false);
+  }, [has]);
+  const openInline = () => setEditing(true);
   return (
     <PrepBlock
       title="Reminders"
-      addLabel={has ? 'Edit' : 'Add'}
-      onAdd={openSheet}
+      addLabel={editing ? undefined : has ? 'Edit' : 'Add'}
+      onAdd={editing ? undefined : openInline}
     >
-      {!has ? (
+      {editing ? (
+        <ShowReminderForm eid={show.id} inline />
+      ) : !has ? (
         <EmptyTap
           icon="reminder"
           title="Set a show reminder"
           sub="Ping before set time or on the morning of the show"
-          onClick={openSheet}
+          onClick={openInline}
         />
       ) : (
         <div className="card flush">
@@ -175,7 +182,7 @@ export function Reminders({ show }: Record<string, any>){
             const title = r.kind === 'usb' ? "Don't forget your USB" : (r.label || 'Reminder');
             const when = r.at ? fmtReminderWhen(r.at) : '';
             return (
-              <div {...clickableProps} key={r.id} className="row" onClick={openSheet}>
+              <div {...clickableProps} key={r.id} className="row" onClick={() => setEditing(true)}>
                 <div className="ic" style={{ background: 'var(--orange-soft)', color: 'var(--orange)' }}>
                   <Icon name="reminder" size={16} />
                 </div>
@@ -245,26 +252,32 @@ export function Checklist({ show }: Record<string, any>){
 export function Notes({ show }: Record<string, any>){
   const editorRef = useRef<any>(null);
   const has = !!(typeof call === 'function' && call('noteItemsHas', show.notes));
+  const [draftOpen, setDraftOpen] = useState(false);
+  const showEditor = has || draftOpen;
+  const openDraft = () => setDraftOpen(true);
   return (
     <PrepBlock
       title="Internal notes"
       addLabel="Add"
-      onAdd={() => (has ? editorRef.current?.add() : call('sheetShowNotes', show.id))}
+      onAdd={showEditor ? () => editorRef.current?.add() : openDraft}
     >
-      {!has ? (
+      {!showEditor ? (
         <EmptyTap
           icon="edit"
           title="Add internal notes"
-          onClick={() => call('sheetShowNotes', show.id)}
+          onClick={openDraft}
         />
       ) : (
-      <NoteItemsEditor
-        ref={editorRef}
-        listId={`show-notes-${show.id}`}
-        value={show.notes}
-        placeholder="Anything to remember about this show…"
-        onCommit={(items: any) => call('saveEventNotes', show.id, items)}
-      />
+        <NoteItemsEditor
+          ref={editorRef}
+          listId={`show-notes-${show.id}`}
+          value={show.notes}
+          placeholder="Anything to remember about this show…"
+          onCommit={(items: any) => {
+            call('saveEventNotes', show.id, items);
+            if(!items.length) setDraftOpen(false);
+          }}
+        />
       )}
     </PrepBlock>
   );

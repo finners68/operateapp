@@ -5,6 +5,7 @@ import { ListDropdown } from '../../components/list-dropdown.js';
 import { NoteItemsEditor, NoteItemsField } from '../../show/NoteItems.jsx';
 import { AddTravelPicker, TravelLegsGroup } from '../../show/Travel.jsx';
 import { DayTimelineBody } from '../../show/Prep.jsx';
+import { ShowReminderForm } from '../../show/ReminderForm.jsx';
 import {
   ArtistBasicsControl,
   ContentCaptureControl,
@@ -893,18 +894,8 @@ export function ShowContactLiaisonSheet({ eid, liaison }: Record<string, any>){
   return <ShowContactReachSheet name={p.name} phone={p.phone} whatsapp={p.whatsapp || p.phone} subtitle="Artist liaison" />;
 }
 
-export function ShowReminderSheet({ eid, existing, options = [], morningAt, warning }: Record<string, any>){
-  const e=eventOf({eid}), now=Date.now(), current=existing||call('reminderFor',eid)||null;
-  const base=call('setStartMs',e.date,e.setTime);
-  const generated=base==null?[]:[[0,'At set time'],[30,'30 min before set'],[60,'1 hour before set'],[120,'2 hours before set'],[180,'3 hours before set']].map(([mins,label]: any)=>({at:base-mins*60000,label})).filter((o: any)=>o.at>now);
-  const morning=morningAt || call('parseDT',e.date,'09:00')?.getTime?.();
-  return <>{current?<div className="hint" style={{padding:'0 2px 12px'}}>A reminder is already set for this show. Pick a new time to replace it, or remove it below.</div>:null}
-    <Field label="What to remind you of" id="rem-note" value={current?.label} placeholder="e.g. Bring your USB · check monitors"/>
-    {(options.length?options:generated).map((o: any,i: any)=><button key={i} className="btn secondary" style={{marginBottom:8}} onClick={()=>call('setShowReminder',eid,o.at,o.label)}><Icon name="reminder" size={15}/> {o.label}</button>)}
-    {morning>now?<button className="btn secondary" style={{marginBottom:8}} onClick={()=>call('setShowReminder',eid,morning,'Morning of show')}><Icon name="reminder" size={15}/> On the morning · 9am</button>:null}
-    <Field label="Custom time" id="rem-when" type="datetime-local"/><button className="btn" onClick={()=>call('setShowReminderCustom',eid)}>Set custom reminder</button>
-    {current?<button className="btn danger" style={{marginTop:10}} onClick={()=>call('clearShowReminder',eid)}><Icon name="trash" size={16}/> Remove reminder</button>:null}
-    {warning?<div className="hint" style={{padding:'12px 2px 0',lineHeight:1.4}}>{warning}</div>:null}<Spacer /></>;
+export function ShowReminderSheet(props: Record<string, any>){
+  return <><ShowReminderForm {...props} /><Spacer /></>;
 }
 export function ShowFlightInfoSheet({ id, item }: Record<string, any>){
   const e=item || (getStore()?.events||[]).find((x: any)=>x.id===id) || {}, has=e.flightNo||e.gate||e.terminal||e.fstatus||e.delay;

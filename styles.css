@@ -2587,7 +2587,7 @@ body.home-widget-dragging{touch-action:none;user-select:none;-webkit-user-select
 .sheet-lede{font-size:14px;line-height:1.45;color:var(--text-2);margin:0 0 16px;}
 .edit-section-grid{display:grid;grid-template-columns:1fr;gap:8px;}
 .edit-section-btn{
-  display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:left;
+  display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px 13px 20px;text-align:left;
   background:var(--card);border:1px solid var(--stroke);border-radius:14px;color:var(--text);cursor:pointer;font:inherit;
   box-shadow:none;
   -webkit-tap-highlight-color:transparent;
@@ -6715,6 +6715,8 @@ button.show-compact-row{width:100%;background:none;border:none;text-align:left;f
 }
 .note-item-del:hover,.note-item-del:active{color:var(--text);}
 .note-items-add{margin-top:2px;width:auto;align-self:flex-start;}
+.show-prep-reminder-form{padding-top:2px;}
+.show-prep-reminder-form .btn.secondary{width:100%;justify-content:flex-start;}
 .note-items-add.chip.cta-filter-chip,
 label.chip.cta-filter-chip.fl-pass-chip{
   display:inline-flex;

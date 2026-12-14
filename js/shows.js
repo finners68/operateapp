@@ -1811,12 +1811,17 @@ function sheetReminder(eid) {
             : (!triggersSupported() ? `On this device reminders fire while Operate is open or backgrounded; delivery when fully closed isn't guaranteed (common on iPhone).` : ''));
     openSheetReact('Set a reminder', 'show.reminder', { eid, existing, morningAt, warning: warn });
 }
-function setShowReminder(eid, atMs, label) {
+function setShowReminder(eid, atMs, label, keepOpen) {
     const noteEl = document.getElementById('rem-note');
     const note = noteEl ? noteEl.value.trim() : '';
-    scheduleReminder(eid, atMs, note || label).then(ok => { closeSheet(); softRender(); toast(ok ? 'Reminder set' : 'Saved — enable notifications to be pinged', ok ? 'reminder' : 'x'); });
+    scheduleReminder(eid, atMs, note || label).then(ok => {
+        if (!keepOpen)
+            closeSheet();
+        softRender();
+        toast(ok ? 'Reminder set' : 'Saved — enable notifications to be pinged', ok ? 'reminder' : 'x');
+    });
 }
-function setShowReminderCustom(eid) {
+function setShowReminderCustom(eid, keepOpen) {
     const el = document.getElementById('rem-when');
     const v = el ? el.value : '';
     if (!v) {
@@ -1828,9 +1833,15 @@ function setShowReminderCustom(eid) {
         toast('Pick a future time', 'x');
         return;
     }
-    setShowReminder(eid, at, 'Reminder');
+    setShowReminder(eid, at, 'Reminder', keepOpen);
 }
-function clearShowReminder(eid) { cancelReminder(eid); closeSheet(); softRender(); toast('Reminder removed', 'trash'); }
+function clearShowReminder(eid, keepOpen) {
+    cancelReminder(eid);
+    if (!keepOpen)
+        closeSheet();
+    softRender();
+    toast('Reminder removed', 'trash');
+}
 /* ---- Flight status widget: gate / terminal / status / delay.
    Lives on each flight (and travel logistics legs). ---- */
 function flightInfoWidget(e) {
