@@ -3258,12 +3258,13 @@ async function markItineraryUploadComplete(showId, itineraryId, message) {
         title: 'Itinerary uploaded',
         message: message || 'Details are ready on this show.'
     });
-    toast(message || 'Itinerary details are ready', 'check');
+    /* Silent: the fresh details are already on the page and the top progress
+       bar finishing is the signal. Clear the state once the bar has faded. */
     setTimeout(() => {
         if (itineraryFullUploadByShow[showId]?.status === 'done') {
             setItineraryUploadState(showId, null);
         }
-    }, 10000);
+    }, 1500);
 }
 async function watchItineraryUploadComplete(showId, itineraryId) {
     if (!showId)
@@ -3303,19 +3304,14 @@ async function watchItineraryUploadComplete(showId, itineraryId) {
                 await markItineraryUploadComplete(showId, itineraryId, 'Itinerary details uploaded successfully.');
                 return;
             }
-            if (elapsed > 15000 && typeof currentOrgId !== 'undefined' && currentOrgId && typeof loadFromSupabase === 'function') {
-                try {
-                    await loadFromSupabase(currentOrgId);
-                }
-                catch (_) { }
-                refreshIfViewingShow(showId);
-            }
+            /* No partial reloads while waiting: the show refreshes once, when the
+               details have landed, so it lines up with the progress bar finishing. */
             setItineraryUploadState(showId, {
                 status: 'uploading',
                 title: 'Itinerary is being uploaded',
                 message: elapsed > 45000
-                    ? 'Still working — please keep this show open. Accommodation, travel and contacts will appear when ready.'
-                    : 'Please wait — hotel, travel and the rest will appear on this show.',
+                    ? 'Still working — hotel, travel and contacts will appear when ready.'
+                    : 'Adding itinerary details… hotel, travel and the rest will appear on this show.',
                 itineraryId,
                 baselineScore: baseline,
                 startedAt
@@ -3383,7 +3379,7 @@ async function confirmItineraryAndWatch(it, showId) {
     setItineraryUploadState(showId, {
         status: 'uploading',
         title: 'Itinerary is being uploaded',
-        message: 'Please wait — hotel, travel and the rest will appear on this show.',
+        message: 'Adding itinerary details… hotel, travel and the rest will appear on this show.',
         itineraryId,
         baselineScore,
         startedAt: Date.now()
