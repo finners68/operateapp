@@ -1889,7 +1889,7 @@ async function flightTrack(id) {
         toast('Sign in to track flights', 'x');
         return;
     }
-    toast('Checking live status…', 'plane');
+    toast('Checking live status…', 'loader');
     try {
         const res = await fetch(OPERATE_CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/flight-status', {
             method: 'POST',

@@ -10,6 +10,12 @@
    ============================================================ */
 /* ---------- Icons (Lucide-style, stroked) ---------- */
 const I = (p, s=24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+/* The Operate O: a ring with a dash through the middle. Cropped close to the
+   ring so it sits at the same visual size as the line icons. */
+function operateLoaderSvg(size, cls){
+  const s = size || 16;
+  return `<svg class="${cls}" width="${s}" height="${s}" viewBox="236 236 552 552" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><circle cx="512" cy="512" r="232" stroke-width="72"/><path class="op-loader-dash" d="M 446 512 L 578 512" stroke-width="56"/></svg>`;
+}
 const ICON = {
   home:      p=>I('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',p),
   calendar:  p=>I('<rect x="3" y="4.5" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/>',p),
@@ -82,7 +88,10 @@ const ICON = {
   walk:      p=>I('<circle cx="13" cy="4" r="1.6"/><path d="M11 21l1.5-6L10 12l1-5 3 3 3 1M8 21l2.5-6"/>',p),
   cycle:     p=>I('<circle cx="6.5" cy="17" r="3"/><circle cx="17.5" cy="17" r="3"/><path d="M6.5 17l4-9h5l3 9M10.5 8l4 9"/>',p),
   bus:       p=>I('<path d="M4 15h16v3H4Z"/><path d="M6 15V6a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v9"/><path d="M7 18v2M17 18v2"/><path d="M8 8h8M8 11h8"/>',p),
-  refresh:   p=>I('<path d="M21 12a9 9 0 1 1-2.6-6.2"/><path d="M21 3v6h-6"/>',p),
+  /* Refresh = the Operate O. Its dash steps round in half turns whenever the
+     app is refreshing (html.is-refreshing). loader = the same O, always turning. */
+  refresh:   p=>operateLoaderSvg(p, 'op-loader sync-aware'),
+  loader:    p=>operateLoaderSvg(p, 'op-loader spin'),
 };
 
 /* Content types for Ideas */

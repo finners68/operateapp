@@ -287,7 +287,7 @@ function drawWrappedCanvas(y, name){
 function shareWrapped(){
   const y=computeYearStats(); const name=wrappedName();
   let cv; try{ cv=drawWrappedCanvas(y,name); }catch(e){ toast('Could not build image','x'); return; }
-  toast('Building your card…','image');
+  toast('Building your card…','loader');
   cv.toBlob(async (blob)=>{
     if(!blob){ toast('Could not build image','x'); return; }
     const file=new File([blob], 'operate-'+y.year+'.png', {type:'image/png'});

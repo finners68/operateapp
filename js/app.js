@@ -1792,7 +1792,7 @@ function withButton(btn, work, successMsg) {
     }
     const orig = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = `<span class="spin"></span>`;
+    btn.innerHTML = ICON.loader(20);
     setTimeout(() => {
         try {
             work();
@@ -2277,7 +2277,7 @@ function blankShowFromBasics(basics) {
 }
 function submitItinerary(input, mode) {
     const uploadMode = mode || itineraryUploadMode || 'new';
-    toast('Reading…', 'image');
+    toast('Reading…', 'loader');
     readFiles(input, async (imgs) => {
         if (!imgs.length) {
             toast('Nothing added', 'x');
@@ -2420,7 +2420,7 @@ function sheetCalendarUpload() {
     openSheetReact('Upload calendar', 'calendar.upload', {});
 }
 function submitCalendarUpload(input) {
-    toast('Reading…', 'image');
+    toast('Reading…', 'loader');
     readFiles(input, async (imgs) => {
         const images = (imgs || []).filter(im => im && im.kind === 'image' && im.data);
         if (!images.length) {
@@ -2428,7 +2428,7 @@ function submitCalendarUpload(input) {
             return;
         }
         closeSheet(true);
-        toast(images.length === 1 ? 'Sending screenshot…' : `Sending ${images.length} screenshots…`, 'image');
+        toast(images.length === 1 ? 'Sending screenshot…' : `Sending ${images.length} screenshots…`, 'loader');
         const result = await postCalendarScreenshotsToMake(images);
         if (result.error) {
             toast(itineraryScanErrorToast(result.error), 'x');
@@ -2663,7 +2663,7 @@ async function sendItineraryToMake(id) {
         return;
     }
     openSheetReact('Sending itinerary', 'itinerary.sending', {});
-    toast('Sending itinerary…', 'image');
+    toast('Sending itinerary…', 'loader');
     try {
         const result = await postItineraryFileToMake(it, { stage: 'basics' });
         if (result.error) {
@@ -2702,7 +2702,7 @@ async function sendExistingItineraryUpload(id) {
         return;
     }
     openSheetReact('Adding to show', 'itinerary.sending', { variant: 'existing', phase: 'loading' }, { scrimClose: false });
-    toast('Uploading itinerary…', 'image');
+    toast('Uploading itinerary…', 'loader');
     try {
         const result = await postItineraryFileToMake(it, { stage: 'existing' });
         if (result.error) {
@@ -3563,9 +3563,9 @@ function delItinShot(id, imid) {
     persist('itinerary_submissions', id);
     openItineraryEntry(id);
 }
-function uploadAttachment(eid, input) { toast('Uploading…', 'image'); readFile(input, att => { const e = sel.event(eid); (e.attachments = e.attachments || []).push(att); persist('shows', eid); softRender(); toast('Attached', 'check'); hostImg(att, eid, 'attachment'); }); }
+function uploadAttachment(eid, input) { toast('Uploading…', 'loader'); readFile(input, att => { const e = sel.event(eid); (e.attachments = e.attachments || []).push(att); persist('shows', eid); softRender(); toast('Attached', 'check'); hostImg(att, eid, 'attachment'); }); }
 function delAttachment(eid, aid) { const e = sel.event(eid); e.attachments = e.attachments.filter(a => a.id !== aid); persist('shows', eid); softRender(); toast('Removed', 'trash'); }
-function uploadPass(eid, fid, input, passengerId) { toast('Uploading pass…', 'ticket'); readFile(input, att => { attachPassToShowFlight(eid, fid, att, passengerId).then(ok => { if (ok)
+function uploadPass(eid, fid, input, passengerId) { toast('Uploading pass…', 'loader'); readFile(input, att => { attachPassToShowFlight(eid, fid, att, passengerId).then(ok => { if (ok)
     toast('Boarding pass added', 'check');
 else
     toast('Could not attach pass', 'x'); }); }); }
@@ -4042,7 +4042,7 @@ function saveHomeHeaderFrame(x, y) {
         renderView();
     }
     closeSheet();
-    toast(fresh ? 'Saving photo…' : 'Saving…', 'image');
+    toast(fresh ? 'Saving photo…' : 'Saving…', 'loader');
     (async () => {
         if (fresh)
             await saveHomeHeaderToCloud(fresh, pos);

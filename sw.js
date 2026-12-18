@@ -1,5 +1,5 @@
 /* Operate service worker — app-shell offline cache */
-const VERSION = 'operate-f664d7c5bdeb';
+const VERSION = 'operate-0a84c3e04311';
 const SHELL = [
   "./",
   "./index.html",
@@ -11,7 +11,7 @@ const SHELL = [
   "./assets/operate-wordmark1.png",
   "./assets/operate-wordmark.png",
   "./js/config.js",
-  "./styles.css?v=82f6160b0cb6",
+  "./styles.css?v=9a69fbb243ee",
   "./js/react-show.css?v=2fac6c29c81a",
   "./js/vendor/supabase.js?v=41d8bb734a81",
   "./js/theme.js?v=b6b81898cbe4",
@@ -19,7 +19,7 @@ const SHELL = [
   "./js/tour-logistics-catalog.js?v=3ba6b2b60917",
   "./js/geo.js?v=50d7545c4cab",
   "./js/db-v2-state.js?v=cadff1375218",
-  "./js/state.js?v=03fb617f0b0d",
+  "./js/state.js?v=dea5b17fb1c4",
   "./js/currency.js?v=126e476a32df",
   "./js/db-v2-maps.js?v=fc92b638ae3e",
   "./js/db-v2-journeys.js?v=bb2f38ed74d9",
@@ -29,17 +29,17 @@ const SHELL = [
   "./js/db-v2-push.js?v=b7e1e92be906",
   "./js/db.js?v=ef8e8604e9c1",
   "./js/sync.js?v=2fa1c5966bf3",
-  "./js/auth.js?v=02ec7d630f81",
-  "./js/shows.js?v=409e120ca046",
-  "./js/trip.js?v=2a594ed96a08",
+  "./js/auth.js?v=59c63c089056",
+  "./js/shows.js?v=8ba0be04b01e",
+  "./js/trip.js?v=22df3bb62936",
   "./js/calendar.js?v=2d6c8e2dc509",
   "./js/ideas.js?v=3e0832db746d",
   "./js/notes.js?v=1b61c16a5bdd",
   "./js/search.js?v=b3b021dab139",
   "./js/home-widgets.js?v=56393168d0f4",
-  "./js/app.js?v=1d93a6476aec",
-  "./js/wrapped.js?v=5cc2dfcc69f9",
-  "./js/react-show.js?v=3a8f6c05ddee",
+  "./js/app.js?v=1606c8dd8cb3",
+  "./js/wrapped.js?v=025382c1361a",
+  "./js/react-show.js?v=793273c9fd6a",
   "./js/pwa.js?v=a8a6f158fe54"
 ];
 

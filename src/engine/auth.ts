@@ -826,7 +826,7 @@ async function switchOrganisation(orgId, opts){
   }
 
   try{
-    if(!quiet) toast('Switching to ' + match.name + '…');
+    if(!quiet) toast('Switching to ' + match.name + '…', 'loader');
     await loadOrganisationWorkspace(nextId, match.name);
     if(!quiet){
       if(typeof isDevHardwireMode === 'function' && isDevHardwireMode()) sheetAccount();

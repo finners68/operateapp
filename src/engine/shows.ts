@@ -1643,7 +1643,7 @@ async function flightTrack(id){
   if(!isSupabaseConfigured() || !authUser){ toast('Sign in to track flights','x'); return; }
   const token = await getAccessToken();
   if(!token){ toast('Sign in to track flights','x'); return; }
-  toast('Checking live status…','plane');
+  toast('Checking live status…','loader');
   try{
     const res=await fetch(OPERATE_CONFIG.SUPABASE_URL.replace(/\/$/,'')+'/functions/v1/flight-status', {
       method:'POST',

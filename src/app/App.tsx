@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom';
 import { HashRouter, Routes, Route, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { StoreProvider } from '../api/StoreProvider.jsx';
-import { notifyStore, call } from '../api/operate.js';
+import { notifyStore, call, iconHtml } from '../api/operate.js';
 import { subscribeChrome, getChromeSeq, authState } from '../shell/chromeState.js';
 import {
   setNavigate, setAppMounted, locationToLegacy, bootstrapHashFromNav, clearNavReturn,
@@ -94,7 +94,7 @@ function ReadyWorkspace({ children, placeholder = false }: { children: React.Rea
   if(authState.sending){
     return placeholder ? (
       <div className="app-boot-placeholder" aria-busy="true" role="status">
-        <b>Operate</b><span>Loading your workspace…</span>
+        <span className="app-boot-mark" dangerouslySetInnerHTML={{ __html: iconHtml('loader', 34) }} /><b>Operate</b><span>Loading your workspace…</span>
       </div>
     ) : null;
   }

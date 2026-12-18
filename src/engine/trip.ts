@@ -268,7 +268,7 @@ function viewItemPass(itemId, passId){
 function uploadItemPass(itemId, input){
   const it = store.events.find(x => x.id === itemId);
   const ticketTravel = it && it.kind === 'travel' && (it.icon || 'plane') !== 'plane' && (it.icon || 'plane') !== 'car';
-  toast(ticketTravel ? 'Uploading ticket…' : 'Uploading pass…','ticket');
+  toast(ticketTravel ? 'Uploading ticket…' : 'Uploading pass…','loader');
   readFile(input, att=>{
     attachPassToLogisticsItem(itemId, att).then(ok=>{
       if(ok) toast(ticketTravel ? 'Ticket added' : 'Boarding pass added','check');

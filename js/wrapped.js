@@ -459,7 +459,7 @@ function shareWrapped() {
         toast('Could not build image', 'x');
         return;
     }
-    toast('Building your card…', 'image');
+    toast('Building your card…', 'loader');
     cv.toBlob(async (blob) => {
         if (!blob) {
             toast('Could not build image', 'x');

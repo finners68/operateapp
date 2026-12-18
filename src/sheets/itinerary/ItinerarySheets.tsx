@@ -94,14 +94,14 @@ export function ItinerarySendingSheet({ variant = 'new', phase = 'loading', mess
   if(variant === 'existing'){
     return <>
       <div className="empty" style={{ padding:'28px 10px' }}>
-        <div className="ic"><Icon name="file" size={28}/></div>
+        <div className="ic"><Icon name="loader" size={28}/></div>
         <b>Adding to show…</b>
         <span>Please wait while your itinerary is uploaded and processed.</span>
       </div>
       <Spacer/>
     </>;
   }
-  return <><div className="empty" style={{padding:'28px 10px'}}><div className="ic"><Icon name="file" size={28}/></div><b>Sending your file…</b><span>Reading the itinerary. Waiting for show basics.</span></div><Spacer/></>;
+  return <><div className="empty" style={{padding:'28px 10px'}}><div className="ic"><Icon name="loader" size={28}/></div><b>Sending your file…</b><span>Reading the itinerary. Waiting for show basics.</span></div><Spacer/></>;
 }
 
 export function ItineraryReviewSheet({id,fields}: Record<string, any>){
