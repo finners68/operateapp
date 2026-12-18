@@ -600,8 +600,24 @@ function initKeyboard() {
             closeDateTimePicker();
             return;
         }
-        /* React sheets live in the shell, not in sheetEl — check the DOM. */
-        if (sheetEl || document.querySelector('#app .sheet'))
+        /* React sheets live in the shell, not in sheetEl — check the DOM.
+           Esc behaves like the sheet's own close button: a sheet with a close
+           handler (e.g. itinerary review → cancel) runs it, and a locked sheet
+           (scrimClose:false, e.g. "Adding to show") stays open. */
+        const openSheetDom = document.querySelector('#app .sheet');
+        if (openSheetDom) {
+            const handler = openSheetDom.dataset.closeHandler;
+            if (handler) {
+                const fn = window[handler];
+                if (typeof fn === 'function')
+                    fn(openSheetDom.dataset.closeArg);
+                return;
+            }
+            if (openSheetDom.dataset.dismiss === 'locked')
+                return;
+            closeSheet();
+        }
+        else if (sheetEl)
             closeSheet();
         else if (overlay)
             back();
@@ -2568,7 +2584,7 @@ async function postItineraryFileToMake(it, opts = {}) {
     if (!blob)
         return { error: 'bad_file' };
     const orgId = resolveOperateOrgId();
-    const stage = opts.stage || (it.mode === 'existing' ? 'existing' : (it.showId ? 'full' : 'basics'));
+    const stage = opts.stage || (it.mode === 'existing' ? 'existing' : 'basics');
     const form = new FormData();
     const name = file.name || (file.kind === 'image' ? 'itinerary.jpg' : 'itinerary.pdf');
     form.append('file', blob, name);
@@ -2582,7 +2598,7 @@ async function postItineraryFileToMake(it, opts = {}) {
     if (it.showId)
         form.append('show_id', it.showId);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), (stage === 'full' || stage === 'existing') ? 120000 : 90000);
+    const timer = setTimeout(() => controller.abort(), stage === 'existing' ? 120000 : 90000);
     try {
         const res = await automationRequest(stage, {
             method: 'POST',
@@ -2823,13 +2839,16 @@ function sheetExistingItineraryReview(id) {
     });
     armItineraryReviewSheet(id);
 }
+/* Tell Make whether the upload was confirmed (a show was created or the
+   existing show accepted it) or cancelled. Resolves true once Make accepted it.
+   Confirmations carry the show id; Make uses it to apply the stored scan. */
 function notifyItineraryDecision(it, status, extra = {}) {
     if (!it || !status)
-        return;
+        return Promise.resolve(false);
     if (it.decisionNotified === 'confirmed')
-        return;
+        return Promise.resolve(true);
     if (it.decisionNotified === status)
-        return;
+        return Promise.resolve(true);
     const orgId = resolveOperateOrgId();
     const existing = it.mode === 'existing';
     const form = new FormData();
@@ -2844,15 +2863,16 @@ function notifyItineraryDecision(it, status, extra = {}) {
         form.append('reason', String(extra.reason));
     if (extra.cloud_synced != null)
         form.append('cloud_synced', extra.cloud_synced ? 'true' : 'false');
-    automationRequest(existing ? 'existing_decision' : 'decision', { method: 'POST', body: form, keepalive: true })
+    return automationRequest(existing ? 'existing_decision' : 'decision', { method: 'POST', body: form, keepalive: true })
         .then(res => {
         if (!res.ok)
             throw new Error('Could not notify the itinerary service.');
         it.decisionNotified = status;
         if (status !== 'cancelled')
             persist('itinerary_submissions', it.id);
+        return true;
     })
-        .catch(err => console.warn('itinerary decision webhook failed', err));
+        .catch(err => { console.warn('itinerary decision webhook failed', err); return false; });
 }
 function clearItineraryReviewGuards() {
     itineraryReviewActiveId = null;
@@ -3077,10 +3097,10 @@ async function saveItineraryReview(id) {
         console.error('saveItineraryReview sync', err);
         synced = false;
     }
-    /* Always tell Make the user confirmed — even if cloud sync is still catching up.
-       Include the final show id (may have been reminted during sync). */
+    /* Creating the show is the confirmation. Make needs the show to exist in the
+       cloud (the server checks it belongs to this organisation), so confirm only
+       after sync — Retry on the show page sends it once sync catches up. */
     const finalShowId = it.showId || showId;
-    notifyItineraryDecision(it, 'confirmed', { show_id: finalShowId, cloud_synced: !!synced });
     if (!synced) {
         setItineraryUploadState(finalShowId, {
             status: 'error',
@@ -3096,7 +3116,7 @@ async function saveItineraryReview(id) {
         delete itineraryFullUploadByShow[showId];
         persistItineraryUploadState();
     }
-    startItineraryFullUpload(id, finalShowId);
+    await confirmItineraryAndWatch(it, finalShowId);
 }
 async function confirmExistingItineraryReview(id) {
     const it = itineraryForReview(id);
@@ -3120,7 +3140,9 @@ async function confirmExistingItineraryReview(id) {
         attachOriginalItineraryToShow(show, it);
         if (show)
             persist('shows', showId);
-        notifyItineraryDecision(it, 'confirmed', { show_id: showId });
+        if (!(await notifyItineraryDecision(it, 'confirmed', { show_id: showId }))) {
+            throw new Error('decision_failed');
+        }
         it.fullUploadDone = true;
         persist('itinerary_submissions', it.id);
         if (typeof currentOrgId !== 'undefined' && currentOrgId && typeof loadFromSupabase === 'function') {
@@ -3349,77 +3371,36 @@ function onPendingShowImportRealtime(row) {
         toast('Itinerary upload failed', 'x');
     }
 }
-async function startItineraryFullUpload(itineraryId, showId, stage) {
-    const it = (store.itineraries || []).find(x => x.id === itineraryId);
+/* New show confirmed: tell Make (with the show id) and wait while it applies
+   the stored scan. There is no second file upload — the backend already has
+   the itinerary from the scan. The watcher finishes on status=applied. */
+async function confirmItineraryAndWatch(it, showId) {
     if (!it || !showId)
         return;
     it.showId = showId;
-    const sendStage = stage || (it.mode === 'existing' ? 'existing' : 'full');
+    const itineraryId = it.id;
     const baselineScore = await queryShowEnrichmentScore(showId);
     setItineraryUploadState(showId, {
         status: 'uploading',
         title: 'Itinerary is being uploaded',
-        message: 'Please wait — sending the file, then filling hotel, travel and the rest.',
+        message: 'Please wait — hotel, travel and the rest will appear on this show.',
         itineraryId,
         baselineScore,
         startedAt: Date.now()
     });
-    watchItineraryUploadComplete(showId, itineraryId);
-    try {
-        const result = await postItineraryFileToMake(it, { stage: sendStage });
-        if (result.error) {
-            stopItineraryUploadWatch(showId);
-            setItineraryUploadState(showId, {
-                status: 'error',
-                title: 'Upload didn’t finish',
-                message: itineraryScanErrorToast(result.error),
-                itineraryId
-            });
-            toast(itineraryScanErrorToast(result.error), 'x');
-            return;
-        }
-        const payload = result.payload || {};
-        const ok = payload.ok === true || payload.ok === 'true' || payload.success === true || !('ok' in payload && payload.ok === false);
-        if (!ok) {
-            stopItineraryUploadWatch(showId);
-            const message = 'The upload finished but reported a problem.';
-            setItineraryUploadState(showId, {
-                status: 'error',
-                title: 'Upload didn’t finish',
-                message,
-                itineraryId
-            });
-            toast(message, 'x');
-            return;
-        }
-        /* HTTP ok only means Make accepted the job. Keep the waiting bar until
-           status=applied (or hotel/travel rows appear) so the show updates for real. */
-        const appliedNow = payload.applied === true
-            || payload.status === 'applied'
-            || String(payload.message || '').toLowerCase().includes('applied');
-        if (appliedNow) {
-            await markItineraryUploadComplete(showId, itineraryId, 'Itinerary details uploaded successfully.');
-            return;
-        }
-        setItineraryUploadState(showId, {
-            status: 'uploading',
-            title: 'Itinerary is being uploaded',
-            message: 'File received — please wait while hotel, travel and the rest appear on this show.',
-            itineraryId,
-            baselineScore,
-            startedAt: (itineraryFullUploadByShow[showId] && itineraryFullUploadByShow[showId].startedAt) || Date.now()
-        });
-    }
-    catch (err) {
+    const ok = await notifyItineraryDecision(it, 'confirmed', { show_id: showId, cloud_synced: true });
+    if (!ok) {
         stopItineraryUploadWatch(showId);
         setItineraryUploadState(showId, {
             status: 'error',
             title: 'Upload didn’t finish',
-            message: 'Couldn’t send the itinerary — try again',
+            message: 'Couldn’t confirm this itinerary with the itinerary service. Tap Retry.',
             itineraryId
         });
-        toast('Couldn’t finish the itinerary upload', 'x');
+        toast('Couldn’t confirm the itinerary upload', 'x');
+        return;
     }
+    watchItineraryUploadComplete(showId, itineraryId);
 }
 async function retryItineraryFullUpload(showId) {
     const it = (store.itineraries || []).find(x => x.showId === showId);
@@ -3455,10 +3436,7 @@ async function retryItineraryFullUpload(showId) {
         toast('Cloud sync needed before the full upload', 'x');
         return;
     }
-    if (it.decisionNotified !== 'confirmed') {
-        notifyItineraryDecision(it, 'confirmed', { show_id: showId });
-    }
-    startItineraryFullUpload(it.id, showId);
+    await confirmItineraryAndWatch(it, showId);
 }
 function sheetItinerary(id) {
     const it = (store.itineraries || []).find(x => x.id === id);

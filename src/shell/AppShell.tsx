@@ -274,7 +274,10 @@ export function SheetHost(){
   const reactBody = sheet.bodyKind ? resolveSheetBody(sheet.bodyKind, sheet.bodyProps || {}) : null;
 
   return createPortal(
-    <div ref={sheetRef} className={`sheet${full ? ' full' : ''}${shown && !sheet.closing ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label={sheet.title || undefined}>
+    <div ref={sheetRef} className={`sheet${full ? ' full' : ''}${shown && !sheet.closing ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label={sheet.title || undefined}
+      data-close-handler={opts.closeHandler || undefined}
+      data-close-arg={opts.closeHandler && opts.closeArg != null ? String(opts.closeArg) : undefined}
+      data-dismiss={opts.scrimClose === false && !opts.closeHandler ? 'locked' : undefined}>
       {full ? (
         <div className="sheet-head sheet-full-head show-cta-head bordered">
           <button type="button" className="link-btn plain" onClick={() => call('closeSheet')}>Cancel</button>

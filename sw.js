@@ -1,5 +1,5 @@
 /* Operate service worker — app-shell offline cache */
-const VERSION = 'operate-01c88dc569c7';
+const VERSION = 'operate-63875bbb1880';
 const SHELL = [
   "./",
   "./index.html",
@@ -37,9 +37,9 @@ const SHELL = [
   "./js/notes.js?v=1b61c16a5bdd",
   "./js/search.js?v=b3b021dab139",
   "./js/home-widgets.js?v=56393168d0f4",
-  "./js/app.js?v=84607b72a636",
+  "./js/app.js?v=be3edff086ad",
   "./js/wrapped.js?v=5cc2dfcc69f9",
-  "./js/react-show.js?v=42166be9090f",
+  "./js/react-show.js?v=aa959e4ae315",
   "./js/pwa.js?v=a8a6f158fe54"
 ];
 

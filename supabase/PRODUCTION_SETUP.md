@@ -19,11 +19,16 @@ Add the replacement addresses as Supabase Edge Function secrets:
 | Secret | Scenario |
 | --- | --- |
 | `MAKE_ITINERARY_WEBHOOK_URL` | New show: basic scan |
-| `MAKE_ITINERARY_FULL_WEBHOOK_URL` | New show: full scan |
 | `MAKE_ITINERARY_EXISTING_WEBHOOK_URL` | Existing show scan |
 | `MAKE_ITINERARY_DECISION_WEBHOOK_URL` | New show decision |
 | `MAKE_ITINERARY_EXISTING_DECISION_WEBHOOK_URL` | Existing show decision |
 | `MAKE_CALENDAR_WEBHOOK_URL` | Calendar screenshots |
+
+The app no longer uses a separate full-scan webhook. For a new show, creating the show is the
+confirmation: the app sends the decision (with the new show's id) to the decision webhook, and the
+backend applies the stored scan, marking the `pending_show_imports` row `applied` (or `failed`).
+Closing or discarding the review sends a cancellation instead. `MAKE_ITINERARY_FULL_WEBHOOK_URL`
+is not needed.
 
 Only HTTPS Make webhook URLs are accepted. Keep secrets out of `js/config.js`, frontend source, and chat.
 The proxy refuses requests until both its address and `MAKE_WEBHOOK_API_KEY` are configured.

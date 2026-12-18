@@ -226,7 +226,7 @@ sheetItineraryStart
 sheetPacking
 showEnrichmentScoreLocal
 softRender
-startItineraryFullUpload
+confirmItineraryAndWatch
 statTile
 stopItineraryUploadWatch
 submitCalendarUpload

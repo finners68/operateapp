@@ -306,6 +306,7 @@ Open them with `openSheetReact(title, kind, props)`. Do not build one-off overla
 - **Footer:** one `btn` (Save) at full width. Secondary actions go above it as Button 4.
 - **Keyboard & dismissal (current behaviour):**
   - Esc closes the top layer in this order: viewer, then date picker, then sheet. It does nothing while focus is in an input, textarea or select.
+  - Esc on a sheet does what its own close button does: a sheet opened with `closeHandler` runs that handler (e.g. the itinerary review sends its cancellation), and a sheet opened with `scrimClose:false` and no handler (e.g. "Adding to show") stays open.
   - A scrim click closes the sheet.
   - While a sheet is open the page behind does not scroll (`#app.sheet-open #screen{overflow:hidden}`), and heavy `backdrop-filter`s are switched off for smooth motion.
 - **Focus:**
