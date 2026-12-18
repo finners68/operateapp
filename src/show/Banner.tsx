@@ -1,63 +1,22 @@
-import { useEffect, useState } from 'react';
 import { call, getItineraryFullUploadByShow, getPassFileAccept, getStore } from '../api/operate.js';
 import { Icon } from './ui.jsx';
-
-/* Progress for an itinerary upload, from when it started. Eases towards 92%
-   and only reaches 100% when the details have actually landed (status done). */
-function uploadProgress(st: any, now: number){
-  if(st.status === 'done') return 1;
-  const elapsed = Math.max(0, now - (st.startedAt || now));
-  return Math.min(0.92, 0.06 + 0.86 * (1 - Math.exp(-elapsed / 35000)));
-}
-
-/* Thin bar across the top of the screen while an itinerary fills this show. */
-function UploadProgressBar({ st }: Record<string, any>){
-  const [now, setNow] = useState(() => Date.now());
-  const [hidden, setHidden] = useState(false);
-  const done = st.status === 'done';
-  useEffect(() => {
-    if(done){
-      setHidden(false);
-      const t = setTimeout(() => setHidden(true), 900);
-      return () => clearTimeout(t);
-    }
-    const t = setInterval(() => setNow(Date.now()), 400);
-    return () => clearInterval(t);
-  }, [done]);
-  if(hidden) return null;
-  const pct = Math.round(uploadProgress(st, now) * 1000) / 10;
-  return (
-    <div
-      className={`itin-progress${done ? ' is-done' : ''}`}
-      role="progressbar"
-      aria-label="Adding itinerary details"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
-    >
-      <div className="itin-progress-fill" style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
 
 export function UploadBanner({ showId }: Record<string, any>){
   const map = getItineraryFullUploadByShow() || {};
   const st = map[showId];
   if(!st) return null;
 
-  if(st.status === 'uploading' || st.status === 'done'){
-    /* Same tree for both states, so the bar animates from where it is to 100%. */
+  if(st.status === 'uploading'){
+    /* The Operate O spins while the details arrive; once they land the show
+       refreshes quietly and this disappears. */
     return (
-      <>
-        <UploadProgressBar st={st} />
-        {st.status === 'uploading' ? (
-          <div className="hint" style={{ textAlign: 'left', margin: '0 0 14px', padding: '12px 14px', borderRadius: 11, background: 'var(--accent-soft)', color: 'var(--text-1)', fontWeight: 500 }}>
-            {call('publicItineraryMessage', st.message, 'Adding itinerary details… hotel, travel and the rest will appear on this show.') || st.message}
-          </div>
-        ) : null}
-      </>
+      <div className="itin-loading" role="status" aria-live="polite">
+        <Icon name="loader" size={20} />
+        <span>{call('publicItineraryMessage', st.message, 'Adding itinerary details… hotel, travel and the rest will appear on this show.') || st.message}</span>
+      </div>
     );
   }
+  if(st.status === 'done') return null;
   if(st.status === 'error'){
     return (
       <div className="hint" style={{ textAlign: 'left', margin: '0 0 14px', padding: '12px 14px', borderRadius: 11, background: 'rgba(239,68,68,.12)', color: 'var(--text-1)', fontWeight: 500 }}>

@@ -1381,7 +1381,6 @@ html:has(.nav-foot){
 .home-widgets-grid:not(.is-editing-grid) .home-widget-slot[data-widget="nextShow"][data-size="small"] .home-widget,
 .home-widgets-grid:not(.is-editing-grid) .home-widget-slot[data-widget="nextShow"][data-size="medium"] .home-widget,
 .home-widgets-grid:not(.is-editing-grid) .home-widget-slot[data-widget="nextShow"][data-size="large"] .home-widget{
-  padding:0;
   background:var(--home-next-show-bg);
   box-shadow:none;
 }
@@ -1395,7 +1394,6 @@ html:has(.nav-foot){
 }
 /* Large Upcoming Travel — journey card on charcoal tile */
 .home-widgets-grid:not(.is-editing-grid) .home-widget-slot[data-widget="upcomingTravel"][data-size="large"] .home-widget{
-  padding:0;
   background:var(--home-next-show-bg);
   box-shadow:none;
 }
@@ -4239,23 +4237,13 @@ html.is-refreshing .op-loader.sync-aware .op-loader-dash{
 .back-btn{display:flex;align-items:center;gap:3px;color:var(--accent-2);font-size:16px;font-weight:600;padding:6px 6px 6px 2px;}
 .back-btn:active{opacity:.55;}
 
-/* Itinerary upload progress: a thin bar across the top of the screen while
-   the details arrive. It reaches 100% when they land, then fades. */
-.itin-progress{
-  position:fixed;left:0;right:0;top:0;z-index:60;
-  height:calc(var(--safe-top) + 3px);
-  pointer-events:none;
-  display:flex;align-items:flex-end;
+/* Itinerary upload in progress: the Operate O loader beside the message. */
+.itin-loading{
+  display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:12px 14px;border-radius:11px;
+  background:var(--card-2);border:1px solid var(--stroke);
+  font-size:14px;font-weight:500;line-height:1.35;color:var(--text-2);
 }
-.itin-progress-fill{
-  height:3px;
-  background:var(--accent-2);
-  border-radius:0 999px 999px 0;
-  box-shadow:0 0 8px color-mix(in srgb, var(--accent-2) 60%, transparent);
-  transition:width .4s ease-out;
-}
-.itin-progress.is-done{animation:itin-progress-out .4s ease-in .5s forwards;}
-@keyframes itin-progress-out{to{opacity:0;}}
+.itin-loading .op-loader{flex-shrink:0;}
 
 /* Detail hero banner */
 .dhero{border-radius:16px;padding:20px;position:relative;overflow:hidden;border:1px solid var(--stroke);background:var(--card);box-shadow:none;margin-bottom:6px;}

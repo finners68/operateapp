@@ -39,6 +39,10 @@ import {
   swapOptionsForWidget, writeHomeWidgetGrid,
 } from './homeWidgetMeta.js';
 import { DailyOverview, buildDailyOverviewLines } from './dailyOverview.jsx';
+import {
+  DateTile, WidgetAction, WidgetActions, WidgetEmpty, WidgetFacts, WidgetHead, WidgetLink, WidgetPill,
+  initialsOf, nightsBetween,
+} from './widgetKit.jsx';
 
 import { clickableProps } from '../components/clickable.js';
 function useStoreTick(){
@@ -124,65 +128,16 @@ function HomePanel({ title, link, children, className = '' }: Record<string, any
 
 function NoShowsCard(){
   return (
-    <div className="home-empty-card">
-      <b>No upcoming shows</b>
-      <span>Add a show to start planning travel and show day.</span>
-      <button type="button" className="chip cta-filter-chip" onClick={() => call('sheetEvent')}>
-        <Icon name="plus" size={14} /> Add show
-      </button>
+    <div className="wg">
+      <WidgetHead icon="music" label="Next show" />
+      <WidgetEmpty
+        icon="music"
+        title="No upcoming shows"
+        sub="Add a show to start planning travel and show day."
+        action={<WidgetAction icon="plus" primary onClick={() => call('sheetEvent')}>Add show</WidgetAction>}
+      />
     </div>
   );
-}
-
-function showArtworkUrl(show: any){
-  const att = (show?.attachments || []).find((a: any) => a && a.kind === 'image' && a.data);
-  return att?.data || null;
-}
-
-function showVenueTimeNote(show: any){
-  const tz = show?.venueTimezone || show?.venue_timezone || show?.showTimezone || show?.show_timezone;
-  if(tz){
-    try{
-      const parts = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date());
-      const zn = parts.find((p: any) => p.type === 'timeZoneName')?.value;
-      if(zn) return `Venue time · ${zn}`;
-    }catch(_){}
-    return 'Venue local time';
-  }
-  if(show?.city) return `Venue time · ${show.city}`;
-  return null;
-}
-
-function showStatusTag(show: any){
-  const st = show?.status || 'confirmed';
-  if(st === 'hold'){
-    return <span className="tag hold home-next-show-status">Tentative</span>;
-  }
-  if(st === 'cancelled'){
-    return <span className="tag cancelled home-next-show-status">Cancelled</span>;
-  }
-  if(st === 'confirmed'){
-    return <span className="tag confirmed home-next-show-status">Confirmed</span>;
-  }
-  return null;
-}
-
-function nextShowMediumStatus(show: any){
-  const st = show?.status || 'confirmed';
-  if(st === 'hold'){
-    return <span className="home-next-show-medium-status is-hold">Tentative</span>;
-  }
-  if(st === 'confirmed'){
-    return <span className="home-next-show-medium-status is-confirmed">Confirmed</span>;
-  }
-  return null;
-}
-
-function nextShowCountdownMs(show: any){
-  const setMs = call('setStartMs', show.date, show.setTime);
-  if(setMs) return setMs;
-  const d = parseDT ? parseDT(show.date) : null;
-  return d ? d.getTime() : null;
 }
 
 function findNextShow(sel: any){
@@ -194,7 +149,7 @@ function findNextShow(sel: any){
   }) || null;
 }
 
-/** Small Next Show widget — e.g. "In 3 days" from calendar day of `show.date`. */
+/** "Today", "Tomorrow" or "In 3 days" from the calendar day of `show.date`. */
 function nextShowSnippetCountdown(show: any){
   const d = parseDT ? parseDT(show?.date) : null;
   if(!d) return '';
@@ -209,280 +164,144 @@ function nextShowSnippetCountdown(show: any){
   return `In ${diff} days`;
 }
 
+function showStatusPill(show: any){
+  const st = show?.status || 'confirmed';
+  if(st === 'hold') return <WidgetPill tone="orange">Tentative</WidgetPill>;
+  if(st === 'cancelled') return <WidgetPill tone="red">Cancelled</WidgetPill>;
+  if(st === 'confirmed') return <WidgetPill tone="green">Confirmed</WidgetPill>;
+  return null;
+}
+
 function nextShowExtraDetails(show: any){
   const a = show?.advance;
   if(!a) return [];
   const rows: any[] = [];
-  if(a.access){
-    rows.push({ key: 'access', label: 'Doors / access', value: String(a.access), icon: 'clock' });
-  }
-  if(a.soundcheck){
-    rows.push({ key: 'soundcheck', label: 'Sound check', value: String(a.soundcheck), icon: 'music' });
-  }
-  if(a.curfew){
-    rows.push({ key: 'curfew', label: 'Curfew', value: String(a.curfew), icon: 'clock' });
-  }
-  (a.schedule || []).forEach((s: any, i: number) => {
-    if(!(s?.time || s?.label || s?.title)) return;
-    const title = s.label || s.title || 'Schedule';
-    const value = [s.time, s.title && s.title !== title ? s.title : ''].filter(Boolean).join(' · ') || title;
-    rows.push({ key: `sched-${i}`, label: title, value, icon: 'clock' });
-  });
-  return rows.slice(0, 6);
+  if(a.stage) rows.push({ key: 'stage', label: 'Stage', value: String(a.stage) });
+  if(a.soundcheck) rows.push({ key: 'soundcheck', label: 'Soundcheck', value: String(a.soundcheck) });
+  if(a.access) rows.push({ key: 'access', label: 'Access', value: String(a.access) });
+  if(a.curfew) rows.push({ key: 'curfew', label: 'Curfew', value: String(a.curfew) });
+  if(a.guestlist) rows.push({ key: 'guestlist', label: 'Guestlist', value: String(a.guestlist) });
+  return rows.slice(0, 5);
 }
 
 function NextShowHero({ show, density = 'default' }: Record<string, any>){
   const compact = density === 'compact';
   const expanded = density === 'expanded';
   const title = show.eventName || show.venue || 'Show';
-  const venueLine = show.eventName && show.venue ? show.venue : (!show.eventName && show.venue ? null : (show.venue && show.venue !== title ? show.venue : null));
+  const venueLine = show.eventName && show.venue && show.venue !== title ? show.venue : '';
   const location = [show.city, show.country].filter(Boolean).join(', ');
-  const dateLine = fmtDateLong ? fmtDateLong(show.date) : (fmtDate ? fmtDate(show.date) : show.date);
+  const placeLine = [venueLine, location].filter(Boolean).join(' · ');
+  const countdownLine = nextShowSnippetCountdown(show);
   const drivers = call('showDrivers', show) || [];
-  const hasContacts = showKeyContacts(show).length > 0
-    || drivers.some((d: any) => !d.noGround && (d.phone || d.whatsapp));
-  const venueQ = call('venueMapQuery', show)
-    || call('formatVenueAddress', show)
-    || location;
+  const contacts = showKeyContacts(show);
+  const hasContacts = contacts.length > 0 || drivers.some((d: any) => !d.noGround && (d.phone || d.whatsapp));
+  const venueQ = call('venueMapQuery', show) || call('formatVenueAddress', show) || location;
+  const open = () => call('openView', 'event', show.id);
+  const head = (
+    <WidgetHead
+      icon="music"
+      label="Next show"
+      meta={<>{countdownLine ? <WidgetPill tone="accent">{countdownLine}</WidgetPill> : null}{!compact ? showStatusPill(show) : null}</>}
+    />
+  );
 
   if(compact){
-    const countdownLine = nextShowSnippetCountdown(show);
-    const dateShort = show.date
-      ? (fmtDate ? fmtDate(show.date) : show.date)
-      : '';
     return (
-      <div {...clickableProps}
-        className="hero tap nextshow home-next-show is-compact is-snippet"
-        onClick={() => call('openView', 'event', show.id)}
-      >
-        <div className="home-next-show-snippet-top">
-          <span className="home-next-show-snippet-label">
-            <Icon name="music" size={13} /> Next Show
-          </span>
-          {countdownLine ? (
-            <span className="home-next-show-snippet-cd">{countdownLine}</span>
-          ) : null}
-        </div>
-        <h2 className="home-next-show-snippet-title">{title}</h2>
-        {location ? <p className="home-next-show-snippet-loc">{location}</p> : null}
-        {dateShort || show.setTime ? (
-          <div className="home-next-show-snippet-meta">
-            {dateShort ? (
-              <span className="home-next-show-snippet-date">
-                <Icon name="calendar" size={13} />
-                <span>{dateShort}</span>
-              </span>
-            ) : null}
-            {dateShort && show.setTime ? <span className="home-next-show-snippet-dot" aria-hidden>·</span> : null}
-            {show.setTime ? <span className="home-next-show-snippet-time">{show.setTime}</span> : null}
+      <div {...clickableProps} className="wg wg-show is-small tap" onClick={open}>
+        {head}
+        <div className="wg-show-main">
+          {show.date ? <DateTile ymd={show.date} size="sm" /> : null}
+          <div className="wg-show-text">
+            <h3 className="wg-title">{title}</h3>
+            {show.setTime ? <span className="wg-sub wg-num">Set {show.setTime}</span> : null}
           </div>
-        ) : null}
+        </div>
       </div>
     );
   }
+
+  const times = [
+    show.arrival ? { k: 'Arrive', v: show.arrival } : null,
+    show.setTime ? { k: 'Set', v: show.endTime ? `${show.setTime}–${show.endTime}` : show.setTime } : null,
+  ].filter(Boolean) as any[];
+
+  const actions = (
+    <WidgetActions>
+      {venueQ ? <WidgetAction icon="map" onClick={() => call('openMaps', venueQ)}>Directions</WidgetAction> : null}
+      {hasContacts ? <WidgetAction icon="users" onClick={() => call('openTourContacts', show.id)}>Contacts</WidgetAction> : null}
+      {expanded ? <WidgetAction icon="chevR" onClick={open}>Open show</WidgetAction> : null}
+    </WidgetActions>
+  );
+
+  const main = (
+    <div className="wg-show-main">
+      {show.date ? <DateTile ymd={show.date} /> : null}
+      <div className="wg-show-text">
+        <h3 className="wg-title">{title}</h3>
+        {placeLine ? <p className="wg-sub">{placeLine}</p> : null}
+      </div>
+    </div>
+  );
+  const timeBoxes = times.length ? (
+    <div className="wg-show-times">
+      {times.map((t: any) => (
+        <div key={t.k} className="wg-show-time">
+          <span className="wg-show-time-k">{t.k}</span>
+          <span className="wg-show-time-v">{t.v}</span>
+        </div>
+      ))}
+    </div>
+  ) : null;
 
   if(!expanded){
-    const countdownLine = nextShowSnippetCountdown(show);
-    const dateShort = show.date
-      ? (fmtDate ? fmtDate(show.date) : show.date)
-      : '';
-    const setLine = show.setTime
-      ? (show.endTime ? `${show.setTime} – ${show.endTime}` : show.setTime)
-      : '';
-    const placeParts = [venueLine, location].filter(Boolean);
-    const placeLine = placeParts.join(placeParts.length > 1 ? ' · ' : '');
-    const statusChip = nextShowMediumStatus(show);
-
     return (
-      <div className="hero nextshow home-next-show is-medium-panel">
-        <div {...clickableProps}
-          className="home-next-show-medium-main tap"
-          onClick={() => call('openView', 'event', show.id)}
-        >
-          <div className="home-next-show-snippet-top">
-            <span className="home-next-show-snippet-label">
-              <Icon name="music" size={13} /> Next Show
-            </span>
-            {countdownLine ? (
-              <span className="home-next-show-snippet-cd">{countdownLine}</span>
-            ) : null}
-          </div>
-          <h2 className="home-next-show-snippet-title home-next-show-medium-title">{title}</h2>
-          {placeLine ? <p className="home-next-show-medium-place">{placeLine}</p> : null}
-          {dateShort || setLine ? (
-            <div className="home-next-show-medium-datetime">
-              {dateShort ? (
-                <span className="home-next-show-medium-dt">
-                  <Icon name="calendar" size={13} />
-                  <span>{dateShort}</span>
-                </span>
-              ) : null}
-              {setLine ? (
-                <span className="home-next-show-medium-dt">
-                  <Icon name="music" size={13} />
-                  <span>{setLine}</span>
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          {statusChip ? <div className="home-next-show-medium-status-wrap">{statusChip}</div> : null}
-        </div>
-        {(venueQ || hasContacts) ? (
-          <div className="home-next-show-medium-actions">
-            {venueQ ? (
-              <button
-                type="button"
-                className="home-next-show-medium-action"
-                onClick={(e: any) => { e.stopPropagation(); call('openMaps', venueQ); }}
-              >
-                <Icon name="map" size={14} /> Directions
-              </button>
-            ) : null}
-            {hasContacts ? (
-              <button
-                type="button"
-                className="home-next-show-medium-action"
-                onClick={(e: any) => { e.stopPropagation(); call('openTourContacts', show.id); }}
-              >
-                <Icon name="users" size={14} /> Key contacts
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+      <div {...clickableProps} className="wg wg-show tap" onClick={open}>
+        {head}
+        {main}
+        {timeBoxes}
+        {actions}
       </div>
     );
   }
 
-  const countdownLine = nextShowSnippetCountdown(show);
-  const setLine = show.setTime
-    ? (show.endTime ? `${show.setTime} – ${show.endTime}` : show.setTime)
-    : '';
-  const venueAddress = call('formatVenueAddress', show) || '';
-  const extraDetails = nextShowExtraDetails(show);
-  const contacts = showKeyContacts(show);
-  const primaryContact = contacts[0] || null;
-  const statusChip = nextShowMediumStatus(show);
-
+  const details = nextShowExtraDetails(show);
+  const primary = contacts[0] || null;
+  const address = String(call('formatVenueAddress', show) || '');
   return (
-    <div className="hero nextshow home-next-show is-large-panel">
-      <div className="home-next-show-large-top">
-        <span className="home-next-show-snippet-label">
-          <Icon name="music" size={13} /> Next Show
-        </span>
-        <div className="home-next-show-large-top-meta">
-          {countdownLine ? (
-            <span className="home-next-show-snippet-cd">{countdownLine}</span>
-          ) : null}
-          {statusChip}
+    <div className="wg wg-show is-large">
+      {head}
+      <div className="wg-show-large">
+        <div {...clickableProps} className="wg tap" style={{ gap: 14 }} onClick={open}>
+          {main}
+          {timeBoxes}
+          {address && address !== location && !placeLine.includes(address) ? <p className="wg-sub">{address}</p> : null}
         </div>
-      </div>
-      <div className="home-next-show-large-cols">
-        <div {...clickableProps}
-          className="home-next-show-large-col home-next-show-large-col--primary tap"
-          onClick={() => call('openView', 'event', show.id)}
-        >
-          <h2 className="home-next-show-large-title">{title}</h2>
-          {venueLine ? <p className="home-next-show-large-venue">{venueLine}</p> : null}
-          {location ? <p className="home-next-show-large-loc">{location}</p> : null}
-          {(show.date || setLine) ? (
-            <div className="home-next-show-medium-datetime home-next-show-large-datetime">
-              {show.date ? (
-                <span className="home-next-show-medium-dt">
-                  <Icon name="calendar" size={14} />
-                  <span>{dateLine}</span>
-                </span>
-              ) : null}
-              {setLine ? (
-                <span className="home-next-show-medium-dt">
-                  <Icon name="music" size={14} />
-                  <span>{setLine}</span>
-                </span>
-              ) : null}
+        <div className="wg-show-large-side">
+          <WidgetFacts rows={details} />
+          {primary ? (
+            <div className="wg-contact-strip">
+              <span className="wg-avatar">{initialsOf(primary.name)}</span>
+              <span className="wg-person-body">
+                <b>{primary.name}</b>
+                <span>{primary.label}</span>
+              </span>
+              <span className="wg-person-acts">
+                {primary.phone ? (
+                  <button type="button" className="wg-icon-btn is-call" title="Call" aria-label={`Call ${primary.name}`} onClick={() => call('callNumber', primary.phone)}>
+                    <Icon name="phone" size={15} />
+                  </button>
+                ) : null}
+                {(primary.whatsapp || primary.phone) ? (
+                  <button type="button" className="wg-icon-btn" title="WhatsApp" aria-label={`Message ${primary.name}`} onClick={() => call('whatsapp', primary.whatsapp || primary.phone)}>
+                    <Icon name="chat" size={15} />
+                  </button>
+                ) : null}
+              </span>
             </div>
           ) : null}
-          {venueAddress ? (
-            <p className="home-next-show-large-address">
-              <Icon name="pin" size={14} />
-              <span>{venueAddress}</span>
-            </p>
-          ) : null}
         </div>
-        {(extraDetails.length > 0 || primaryContact) ? (
-          <div
-            className="home-next-show-large-col home-next-show-large-col--secondary"
-            onClick={(e: any) => e.stopPropagation()}
-          >
-            {extraDetails.length > 0 ? (
-              <ul className="home-next-show-large-details">
-                {extraDetails.map((row) => (
-                  <li key={row.key} className="home-next-show-large-detail">
-                    <Icon name={row.icon || 'clock'} size={13} />
-                    <span className="home-next-show-large-detail-lab">{row.label}</span>
-                    <span className="home-next-show-large-detail-val">{row.value}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {primaryContact ? (
-              <div className="home-next-show-large-contact">
-                <div className="home-next-show-large-contact-body">
-                  <span className="home-next-show-large-contact-name">{primaryContact.name}</span>
-                  <span className="home-next-show-large-contact-role">{primaryContact.label}</span>
-                </div>
-                <div className="home-next-show-large-contact-act">
-                  {primaryContact.phone ? (
-                    <button
-                      type="button"
-                      className="home-next-show-large-icon-btn"
-                      title="Call"
-                      onClick={() => call('callNumber', primaryContact.phone)}
-                    >
-                      <Icon name="phone" size={15} />
-                    </button>
-                  ) : null}
-                  {(primaryContact.whatsapp || primaryContact.phone) ? (
-                    <button
-                      type="button"
-                      className="home-next-show-large-icon-btn"
-                      title="WhatsApp"
-                      onClick={() => call('whatsapp', primaryContact.whatsapp || primaryContact.phone)}
-                    >
-                      <Icon name="whatsapp" size={15} />
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
       </div>
-      <div className="home-next-show-medium-actions home-next-show-large-actions">
-        {venueQ ? (
-          <button
-            type="button"
-            className="home-next-show-medium-action"
-            onClick={() => call('openMaps', venueQ)}
-          >
-            <Icon name="map" size={14} /> Directions
-          </button>
-        ) : null}
-        {hasContacts ? (
-          <button
-            type="button"
-            className="home-next-show-medium-action"
-            onClick={() => call('openTourContacts', show.id)}
-          >
-            <Icon name="users" size={14} /> Key contacts
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="home-next-show-medium-action"
-          onClick={() => call('openView', 'event', show.id)}
-        >
-          <Icon name="chevR" size={14} /> View show
-        </button>
-      </div>
+      {actions}
     </div>
   );
 }
@@ -492,26 +311,6 @@ function isoToday(){
   if(fromApp) return fromApp;
   const t = new Date();
   return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
-}
-
-function showLabel(show: any){
-  return showTitle(show) || show?.venue || 'Show';
-}
-
-function UpNextCard({ step, title, large }: Record<string, any>){
-  if(!step) return null;
-  const pills = call('stepPills', step) || '';
-  const showId = step.showId || step.ref?.showId;
-  return (
-    <div {...clickableProps} className={`hero nextshow tap${large ? '' : ' home-next-compact'}`} onClick={() => showId && call('openView', 'event', showId)}>
-      <div className="hero-label">
-        <Icon name={step.icon || 'clock'} size={14} /> {title}{step.time ? ` · ${step.time}` : ''}
-      </div>
-      <div className="hero-venue">{step.title}</div>
-      {step.sub ? <div className="hero-city">{step.sub}</div> : null}
-      {pills ? <div className="hero-links" onClick={(e: any) => e.stopPropagation()} dangerouslySetInnerHTML={{ __html: pills }} /> : null}
-    </div>
-  );
 }
 
 function showKeyContacts(show: any){
@@ -532,252 +331,137 @@ function showKeyContacts(show: any){
   return out.filter((c: any) => c.phone || c.whatsapp);
 }
 
-function UpcomingTravelActions({ journey, pass, onNavigate }: Record<string, any>){
+function travelActions(journey: any, pass: any, onOpen: () => void){
   return (
-    <div className="home-travel-journey-actions" onClick={(e: any) => e.stopPropagation()}>
-      {journey.mapsQuery ? (
-        <button type="button" className="home-next-show-medium-action" onClick={() => call('openMaps', journey.mapsQuery)}>
-          <Icon name="map" size={14} /> Directions
-        </button>
-      ) : null}
+    <WidgetActions>
       {pass?.showId ? (
-        <button
-          type="button"
-          className="home-next-show-medium-action"
-          onClick={() => call('openPassByRef', pass.showId, pass.pass?.id, pass.flightId)}
-        >
-          <Icon name="ticket" size={14} /> View booking
-        </button>
+        <WidgetAction icon="ticket" onClick={() => call('openPassByRef', pass.showId, pass.pass?.id, pass.flightId)}>Boarding pass</WidgetAction>
       ) : pass?.legId ? (
-        <button type="button" className="home-next-show-medium-action" onClick={() => call('viewItemPass', pass.legId, pass.pass?.id)}>
-          <Icon name="ticket" size={14} /> View booking
-        </button>
-      ) : journey.showId ? (
-        <button type="button" className="home-next-show-medium-action" onClick={onNavigate}>
-          <Icon name="chevR" size={14} /> View booking
-        </button>
+        <WidgetAction icon="ticket" onClick={() => call('viewItemPass', pass.legId, pass.pass?.id)}>Boarding pass</WidgetAction>
       ) : null}
-      {(journey.phone || journey.whatsapp) ? (
-        <button type="button" className="home-next-show-medium-action" onClick={() => call('whatsapp', journey.whatsapp || journey.phone)}>
-          <Icon name="chat" size={14} /> Contact driver
-        </button>
-      ) : null}
-      {journey.phone ? (
-        <button type="button" className="home-next-show-medium-action" onClick={() => call('callNumber', journey.phone)}>
-          <Icon name="phone" size={14} /> Call
-        </button>
-      ) : null}
-      {journey.bookingRef ? (
-        <button type="button" className="home-next-show-medium-action" onClick={() => call('copyText', journey.bookingRef)}>
-          <Icon name="copy" size={14} /> Copy ref
-        </button>
-      ) : null}
-    </div>
+      {journey.mapsQuery ? <WidgetAction icon="map" onClick={() => call('openMaps', journey.mapsQuery)}>Directions</WidgetAction> : null}
+      {journey.phone ? <WidgetAction icon="phone" onClick={() => call('callNumber', journey.phone)}>Call driver</WidgetAction> : null}
+      {journey.bookingRef ? <WidgetAction icon="copy" onClick={() => call('copyText', journey.bookingRef)}>Copy ref</WidgetAction> : null}
+      {!pass && journey.showId ? <WidgetAction icon="chevR" onClick={onOpen}>Open show</WidgetAction> : null}
+    </WidgetActions>
   );
 }
 
-function UpcomingTravelJourneyCard({ journey, onOpen }: Record<string, any>){
-  const status = journey.status || 'upcoming';
-  const stClass = status === 'ongoing' ? 'is-ongoing' : 'is-upcoming';
-  const cd = status === 'upcoming' && journey.depMs ? journeyCountdown(journey.depMs) : null;
-  const pass = journeyBoardingPass(journey);
-  const duration = journeyDurationText(journey) || journey.typeLabel || '';
-  const chips = journeySupportingChips(journey);
-  const detailLines = journeyDetailLines(journey);
-  const passengers = journeyPassengerSummary(journey);
+function TravelTicket({ journey }: Record<string, any>){
   const raw = journey.rawFlight || journey.rawLeg || journey.rawDriver || journey.rawStep?.ref;
-  const depPlaceLabel = journeyRoutePlaceLabel(journey.depPlace, raw, 'from');
-  const arrPlaceLabel = journeyRoutePlaceLabel(journey.arrPlace, raw, 'to');
-  const dep = journeyPlaceDisplay(depPlaceLabel);
-  const arr = journeyPlaceDisplay(arrPlaceLabel);
-  const depWhen = formatJourneyWhen(journey.depDate, journey.depTime);
-  const arrWhen = formatJourneyWhen(journey.arrDate, journey.arrTime);
-  const depHints = journeyEndpointHints(journey, 'dep');
-  const arrHints = journeyEndpointHints(journey, 'arr');
-
+  const depLabel = journeyRoutePlaceLabel(journey.depPlace, raw, 'from');
+  const arrLabel = journeyRoutePlaceLabel(journey.arrPlace, raw, 'to');
+  const dep = journeyPlaceDisplay(depLabel);
+  const arr = journeyPlaceDisplay(arrLabel);
+  const duration = journeyDurationText(journey);
+  const cd = (journey.status || 'upcoming') === 'upcoming' && journey.depMs ? journeyCountdown(journey.depMs) : null;
+  const end = (p: any, label: string, date: any, time: any, cls: string) => {
+    const code = p.code || '';
+    const name = p.label || label || '';
+    return (
+      <div className={`wg-ticket-end ${cls}${code ? '' : ' is-long'}`}>
+        <span className="wg-ticket-code">{code || name || '—'}</span>
+        {code && name && name.toUpperCase() !== code ? <span className="wg-ticket-place">{name}</span> : null}
+        {time ? <span className="wg-ticket-time">{time}</span> : null}
+        {date ? <span className="wg-ticket-date">{fmtDate ? fmtDate(date) : date}</span> : null}
+      </div>
+    );
+  };
+  const stub = [
+    journey.detail ? { k: journey.typeLabel === 'Flight' ? 'Flight' : 'Service', v: journey.detail } : null,
+    journey.provider ? { k: journey.typeLabel === 'Car transfer' ? 'Vehicle' : 'Operator', v: journey.provider } : null,
+    journey.bookingRef ? { k: 'Booking', v: journey.bookingRef } : null,
+    cd ? { k: 'Departs in', v: `${cd.txt}${cd.unit || ''}` } : null,
+  ].filter(Boolean).slice(0, 3) as any[];
   return (
-    <div {...clickableProps} className={`home-travel-journey tap${stClass}`} onClick={onOpen}>
-      <div className="home-travel-journey-top">
-        <span className="home-travel-journey-heading">Upcoming travel</span>
-        <div className="home-travel-journey-top-meta">
-          <span className="home-travel-journey-type">
-            <Icon name={journey.icon || 'planeTop'} size={15} />
-            {journey.typeLabel}
-          </span>
-          <span className={`home-travel-journey-status ${stClass}`}>{journeyStatusLabel(status)}</span>
-          {journey.showId ? (
-            <button type="button" className="home-travel-journey-details" onClick={(e: any) => { e.stopPropagation(); onOpen(); }}>
-              Details
-            </button>
-          ) : null}
+    <div className="wg-ticket">
+      <div className="wg-ticket-route">
+        {end(dep, depLabel, journey.depDate, journey.depTime, 'is-dep')}
+        <div className="wg-ticket-mid" aria-hidden>
+          <span className="wg-ticket-line"><Icon name={journey.icon || 'planeTop'} size={16} /></span>
+          {duration ? <span className="wg-ticket-dur">{duration}</span> : null}
         </div>
+        {end(arr, arrLabel, journey.arrDate, journey.arrTime, 'is-arr')}
       </div>
-      <div className="home-travel-journey-main">
-        <div className="home-travel-journey-route-wrap">
-          <div className="home-travel-journey-route">
-            <div className="home-travel-journey-end is-dep">
-              {dep.code ? <span className="home-travel-journey-code">{dep.code}</span> : null}
-              <span className="home-travel-journey-place">{dep.label || depPlaceLabel || 'Departure'}</span>
-              {depWhen ? <span className="home-travel-journey-when">{depWhen}</span> : null}
-              {depHints.length ? (
-                <div className="home-travel-journey-end-meta">
-                  {depHints.map((hint) => (
-                    <span key={hint} className="home-travel-journey-end-hint">{hint}</span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-            <div className="home-travel-journey-mid" aria-hidden>
-              <Icon name={journey.icon || 'planeTop'} size={20} />
-              {duration ? <span className="home-travel-journey-dur">{duration}</span> : null}
-            </div>
-            <div className="home-travel-journey-end is-arr">
-              {arr.code ? <span className="home-travel-journey-code">{arr.code}</span> : null}
-              <span className="home-travel-journey-place">{arr.label || arrPlaceLabel || 'Arrival'}</span>
-              {arrWhen ? <span className="home-travel-journey-when">{arrWhen}</span> : null}
-              {arrHints.length ? (
-                <div className="home-travel-journey-end-meta">
-                  {arrHints.map((hint) => (
-                    <span key={hint} className="home-travel-journey-end-hint">{hint}</span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
+      {stub.length ? (
+        <>
+          <div className="wg-ticket-tear" />
+          <div className="wg-ticket-stub">
+            {stub.map((s: any) => (
+              <div key={s.k} className="wg-stub-item">
+                <span className="wg-stub-k">{s.k}</span>
+                <span className="wg-stub-v">{s.v}</span>
+              </div>
+            ))}
           </div>
-          {(cd || chips.length) ? (
-            <div className="home-travel-journey-meta">
-              {cd ? (
-                <span className="home-travel-journey-countdown" {...(journey.depMs ? { 'data-countdown-ms': journey.depMs } : {})}>
-                  <span className="home-travel-journey-countdown-k">Departs in</span>
-                  <span className="home-travel-journey-countdown-v">
-                    <span className="cd-txt">{cd.txt}</span>
-                    {cd.unit ? <small className="cd-unit">{cd.unit}</small> : null}
-                  </span>
-                </span>
-              ) : null}
-              {chips.map((chip) => (
-                <span key={chip.key} className="home-travel-journey-chip">
-                  <span className="home-travel-journey-chip-k">{chip.label}</span>
-                  <span className="home-travel-journey-chip-v">{chip.value}</span>
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </div>
-        <aside className="home-travel-journey-side" onClick={(e: any) => e.stopPropagation()}>
-          {detailLines.length ? (
-            <div className="home-travel-journey-details">
-              <span className="home-travel-journey-side-title">Travel details</span>
-              <ul className="home-travel-journey-detail-list">
-                {detailLines.map((line) => (
-                  <li key={line.key} className="home-travel-journey-detail-row">
-                    <span className="home-travel-journey-detail-k">{line.label}</span>
-                    <span className="home-travel-journey-detail-v">{line.value}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="home-travel-journey-pax">
-            <span className="home-travel-journey-side-title">Passengers</span>
-            {passengers.length ? (
-              <ul className="home-travel-journey-pax-list">
-                {passengers.map((p) => (
-                  <li key={p.key} className="home-travel-journey-pax-row">
-                    <span className="home-travel-journey-pax-name">{p.name}</span>
-                    {p.seat ? <span className="home-travel-journey-pax-seat">Seat {p.seat}</span> : null}
-                    {p.extra ? <span className="home-travel-journey-pax-extra">{p.extra}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="home-travel-journey-pax-empty">No passenger names on this booking yet.</p>
-            )}
-          </div>
-        </aside>
-      </div>
-      <UpcomingTravelActions journey={journey} pass={pass} onNavigate={onOpen} />
+        </>
+      ) : null}
     </div>
   );
 }
 
-function UpcomingTravelWidget({ journey, show, density = 'default' }: Record<string, any>){
-  const compact = density === 'compact';
+function UpcomingTravelWidget({ journey, density = 'default' }: Record<string, any>){
   const expanded = density === 'expanded';
   if(!journey){
     return (
-      <HomePanel title="Upcoming travel">
-        <div className="home-travel-empty">
-          <span className="hint">No upcoming journeys scheduled.</span>
-          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
-            Add flights, trains or transfers on a show to see them here.
-          </span>
-        </div>
-      </HomePanel>
+      <div className="wg">
+        <WidgetHead icon="planeTop" tone="blue" label="Upcoming travel" />
+        <WidgetEmpty icon="planeTop" title="No travel booked" sub="Flights, trains and transfers on your shows appear here." />
+      </div>
     );
   }
-
   const status = journey.status || 'upcoming';
-  const stClass = status === 'ongoing' ? 'is-ongoing' : 'is-upcoming';
-  const cd = status === 'upcoming' && journey.depMs ? journeyCountdown(journey.depMs) : null;
   const pass = journeyBoardingPass(journey);
-  const detailLine = [journey.detail, journey.provider].filter(Boolean).join(' · ');
-
-  const openDetails = () => {
-    if(journey.showId) call('openView', 'event', journey.showId);
-  };
-
-  if(expanded){
-    return <UpcomingTravelJourneyCard journey={journey} onOpen={openDetails} />;
+  const openDetails = () => { if(journey.showId) call('openView', 'event', journey.showId); };
+  const head = (
+    <WidgetHead
+      icon={journey.icon || 'planeTop'}
+      tone="blue"
+      label={journey.typeLabel ? `Next ${String(journey.typeLabel).toLowerCase()}` : 'Upcoming travel'}
+      meta={<WidgetPill tone={status === 'ongoing' ? 'blue' : 'neutral'}>{journeyStatusLabel(status)}</WidgetPill>}
+      action={journey.showId ? <WidgetLink onClick={openDetails}>Details</WidgetLink> : null}
+    />
+  );
+  if(!expanded){
+    return (
+      <div {...clickableProps} className="wg wg-travel tap" onClick={openDetails}>
+        {head}
+        <TravelTicket journey={journey} />
+        {travelActions(journey, pass, openDetails)}
+      </div>
+    );
   }
-
+  const passengers = journeyPassengerSummary(journey);
+  /* The ticket already shows route, times, duration, number and booking ref. */
+  const shown = new Set(['flight', 'duration', 'booking', 'ref', 'airline', 'operator', 'vehicle', 'seat']);
+  const details = journeyDetailLines(journey)
+    .filter((l: any) => !shown.has(l.key) && !/^(Departure|Arrival)$/i.test(l.label))
+    .map((l: any) => ({ key: `${l.key}-${l.label}`, label: l.label, value: l.value }));
   return (
-    <HomePanel
-      title="Upcoming travel"
-      link={journey.showId ? <button type="button" className="home-panel-link" onClick={openDetails}>Details</button> : null}
-    >
-      <div {...clickableProps} className={`home-travel-card tap${stClass}${compact ? ' is-compact' : ''}`} onClick={openDetails}>
-        <div className="home-travel-head">
-          <button type="button" className="home-travel-type" onClick={(e: any) => e.stopPropagation()}>
-            <Icon name={journey.icon || 'planeTop'} size={16} /> {journey.typeLabel}
-          </button>
-          <span className={`tag home-travel-status ${stClass}`}>{journeyStatusLabel(status)}</span>
-        </div>
-        <div className="home-travel-body">
-          {cd ? (
-            <div className="home-travel-countdown" {...(journey.depMs ? { 'data-countdown-ms': journey.depMs } : {})}>
-              <span className="home-travel-countdown-k">Departs in</span>
-              <span className="home-travel-countdown-v">
-                <span className="cd-txt">{cd.txt}</span>
-                {cd.unit ? <small className="cd-unit">{cd.unit}</small> : null}
-              </span>
+    <div className="wg wg-travel is-large">
+      {head}
+      <div className="wg-travel-large">
+        <div {...clickableProps} className="tap" onClick={openDetails}><TravelTicket journey={journey} /></div>
+        <div className="wg-show-large-side">
+          {passengers.length ? (
+            <div>
+              <p className="wg-section-k">Passengers</p>
+              <div className="wg-pax">
+                {passengers.map((p: any) => (
+                  <div key={p.key} className="wg-pax-row">
+                    <span className="wg-avatar is-driver" style={{ width: 28, height: 28, fontSize: 11 }}>{initialsOf(p.name)}</span>
+                    <span className="wg-pax-name">{p.name}</span>
+                    {p.seat ? <span className="wg-pax-seat">Seat {p.seat}</span> : null}
+                  </div>
+                ))}
+              </div>
             </div>
           ) : null}
-          <div className="home-travel-legs">
-            <div className="home-travel-end">
-              <span className="home-travel-end-k">Departure</span>
-              {journey.depPlace ? <b className="home-travel-place">{journey.depPlace}</b> : null}
-              {journey.depDate || journey.depTime ? (
-                <span className="home-travel-when">{formatJourneyWhen(journey.depDate, journey.depTime)}</span>
-              ) : null}
-            </div>
-            <div className="home-travel-mid" aria-hidden><Icon name="chevR" size={16} /></div>
-            <div className="home-travel-end">
-              <span className="home-travel-end-k">Arrival</span>
-              {journey.arrPlace ? <b className="home-travel-place">{journey.arrPlace}</b> : null}
-              {journey.arrDate || journey.arrTime ? (
-                <span className="home-travel-when">{formatJourneyWhen(journey.arrDate, journey.arrTime)}</span>
-              ) : null}
-            </div>
-          </div>
-          {detailLine ? <div className="home-travel-detail">{detailLine}</div> : null}
-          {journey.bookingRef ? <div className="home-line home-travel-ref"><b>Booking ref</b><span>{journey.bookingRef}</span></div> : null}
-        </div>
-        <div className="hero-links home-travel-links">
-          <UpcomingTravelActions journey={journey} pass={pass} onNavigate={openDetails} />
+          <WidgetFacts rows={details.slice(0, 4)} />
         </div>
       </div>
-    </HomePanel>
+      {travelActions(journey, pass, openDetails)}
+    </div>
   );
 }
 
@@ -785,98 +469,85 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
   const compact = density === 'compact';
   if(!booking){
     return (
-      <HomePanel title="Accommodation">
-        <div className="home-acc-empty">
-          <span className="hint">No accommodation booked yet.</span>
-          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
-            Add a hotel on a show and it will appear here before check-in.
-          </span>
-        </div>
-      </HomePanel>
+      <div className="wg">
+        <WidgetHead icon="bed" tone="teal" label="Accommodation" />
+        <WidgetEmpty icon="bed" title="No hotel booked" sub="Add a hotel on a show to see it here before check-in." />
+      </div>
     );
   }
-
-  const checkInLine = formatStayWhen(booking.checkin, booking.checkInTime);
-  const checkOutLine = formatStayWhen(booking.checkout, booking.checkOutTime);
-  const roomBits = [booking.room, booking.roomType].filter(Boolean).join(booking.room && booking.roomType ? ' · ' : '');
-  const pass = hotelConfirmationPass(show);
   const status = booking.status || 'upcoming';
-  const stClass = status === 'staying' ? 'is-staying' : 'is-upcoming';
-
-  const openDetails = () => {
-    if(booking.showId) call('openView', 'event', booking.showId);
-  };
-
-  return (
-    <HomePanel
-      title="Accommodation"
-      link={booking.showId ? <button type="button" className="home-panel-link" onClick={openDetails}>Details</button> : null}
-    >
-      <div {...clickableProps} className={`home-acc-card tap${stClass}${compact ? ' is-compact' : ''}`} onClick={openDetails}>
-        <div className={`home-acc-layout${!compact ? ' is-wide' : ''}`}>
-          <div className="home-acc-head">
-            <div className="home-acc-icon" aria-hidden><Icon name="bed" size={18} /></div>
-            <div className="home-acc-head-text">
-              <span className={`tag home-acc-status ${stClass}`}>{statusLabel(status)}</span>
-              <h3 className="home-acc-name">{booking.name}</h3>
-              {booking.location ? <div className="home-acc-loc"><Icon name="pin" size={13} /> {booking.location}</div> : null}
-            </div>
-          </div>
-          <div className="home-acc-facts">
-            {(checkInLine || checkOutLine) ? (
-              <div className="home-acc-dates">
-                {checkInLine ? (
-                  <div className="home-acc-date">
-                    <span className="home-acc-date-k">Check-in</span>
-                    <span className="home-acc-date-v">{checkInLine}</span>
-                  </div>
-                ) : null}
-                {checkOutLine ? (
-                  <div className="home-acc-date">
-                    <span className="home-acc-date-k">Check-out</span>
-                    <span className="home-acc-date-v">{checkOutLine}</span>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            {booking.address ? <div className="home-acc-addr">{booking.address}</div> : null}
-            {roomBits ? <div className="home-line home-acc-room"><b>Room</b><span>{roomBits}</span></div> : null}
-            {booking.bookingRef ? <div className="home-line home-acc-ref"><b>Booking ref</b><span>{booking.bookingRef}</span></div> : null}
-            {booking.phone ? <div className="home-line home-acc-phone"><b>Hotel</b><span>{booking.phone}</span></div> : null}
-          </div>
+  const nights = nightsBetween(booking.checkin, booking.checkout);
+  const pass = hotelConfirmationPass(show);
+  const openDetails = () => { if(booking.showId) call('openView', 'event', booking.showId); };
+  const dateOf = (ymd: any) => (ymd ? (fmtDate ? fmtDate(ymd) : ymd) : '—');
+  const strip = (
+    <div className="wg-stay-strip">
+      <div className="wg-stay-end">
+        <span className="wg-stay-k">Check-in</span>
+        <span className="wg-stay-v">{dateOf(booking.checkin)}</span>
+        {booking.checkInTime ? <span className="wg-stay-t">from {booking.checkInTime}</span> : null}
+      </div>
+      {nights ? (
+        <div className="wg-stay-nights" aria-label={`${nights} night${nights === 1 ? '' : 's'}`}>
+          <b>{nights}</b><span>night{nights === 1 ? '' : 's'}</span>
         </div>
-        <div className="hero-links home-acc-links" onClick={(e: any) => e.stopPropagation()}>
-          {booking.mapsQ ? (
-            <button type="button" className="hero-link" onClick={() => call('openMaps', booking.mapsQ)}>
-              <Icon name="map" size={14} /> Directions
-            </button>
-          ) : null}
-          {booking.phone ? (
-            <button type="button" className="hero-link" onClick={() => call('callNumber', booking.phone)}>
-              <Icon name="phone" size={14} /> Call hotel
-            </button>
-          ) : null}
-          {pass ? (
-            <button
-              type="button"
-              className="hero-link"
-              onClick={() => call('viewItemPass', pass.legId, pass.pass?.id)}
-            >
-              <Icon name="ticket" size={14} /> Confirmation
-            </button>
-          ) : null}
-          {booking.bookingRef ? (
-            <button type="button" className="hero-link" onClick={() => call('copyText', booking.bookingRef)}>
-              <Icon name="copy" size={14} /> Copy ref
-            </button>
-          ) : null}
+      ) : <span />}
+      <div className="wg-stay-end is-out">
+        <span className="wg-stay-k">Check-out</span>
+        <span className="wg-stay-v">{dateOf(booking.checkout)}</span>
+        {booking.checkOutTime ? <span className="wg-stay-t">by {booking.checkOutTime}</span> : null}
+      </div>
+    </div>
+  );
+  const head = (
+    <WidgetHead
+      icon="bed"
+      tone="teal"
+      label="Accommodation"
+      meta={<WidgetPill tone={status === 'staying' ? 'green' : 'neutral'}>{statusLabel(status)}</WidgetPill>}
+      action={!compact && booking.showId ? <WidgetLink onClick={openDetails}>Details</WidgetLink> : null}
+    />
+  );
+  const name = (
+    <div className="wg-stay-name">
+      <h3 className="wg-title">{booking.name}</h3>
+      {booking.address || booking.location ? <p className="wg-sub">{booking.address || booking.location}</p> : null}
+    </div>
+  );
+  if(compact){
+    return (
+      <div {...clickableProps} className="wg wg-stay is-small tap" onClick={openDetails}>
+        <WidgetHead icon="bed" tone="teal" label={nights ? `${nights} night${nights === 1 ? '' : 's'}` : 'Hotel'} />
+        <div className="wg-stay-name"><h3 className="wg-title">{booking.name}</h3></div>
+        <div className="wg-stay-rows">
+          <div className="wg-stay-row"><span className="wg-stay-k">In</span><span className="wg-stay-v">{dateOf(booking.checkin)}</span></div>
+          <div className="wg-stay-row"><span className="wg-stay-k">Out</span><span className="wg-stay-v">{dateOf(booking.checkout)}</span></div>
         </div>
       </div>
-    </HomePanel>
+    );
+  }
+  const room = [booking.room, booking.roomType].filter(Boolean).join(' · ');
+  return (
+    <div {...clickableProps} className="wg wg-stay tap" onClick={openDetails}>
+      {head}
+      {name}
+      {strip}
+      <WidgetFacts rows={[
+        { key: 'room', label: 'Room', value: room },
+        { key: 'ref', label: 'Booking ref', value: booking.bookingRef },
+        { key: 'phone', label: 'Reception', value: booking.phone },
+      ]} />
+      <WidgetActions>
+        {booking.mapsQ ? <WidgetAction icon="map" onClick={() => call('openMaps', booking.mapsQ)}>Directions</WidgetAction> : null}
+        {booking.phone ? <WidgetAction icon="phone" onClick={() => call('callNumber', booking.phone)}>Call hotel</WidgetAction> : null}
+        {pass ? <WidgetAction icon="ticket" onClick={() => call('viewItemPass', pass.legId, pass.pass?.id)}>Confirmation</WidgetAction> : null}
+        {booking.bookingRef ? <WidgetAction icon="copy" onClick={() => call('copyText', booking.bookingRef)}>Copy ref</WidgetAction> : null}
+      </WidgetActions>
+    </div>
   );
 }
 
-function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'default', size = 'medium', gridH }: Record<string, any>){
+function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'default', size = 'medium' }: Record<string, any>){
   const [minuteTick, setMinuteTick] = useState(0);
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const isLarge = size === 'large' || density === 'expanded';
@@ -898,8 +569,8 @@ function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'defau
     () => (isLarge ? rows : todayScheduleVisibleRows(rows, live, rowCap)),
     [rows, live, isLarge, rowCap],
   );
-  const dayLabel = fmtDateLong ? fmtDateLong(today) : (fmtDate ? fmtDate(today) : today);
   const hiddenCount = Math.max(0, rows.length - visibleRows.length);
+  const dayShort = fmtDate ? fmtDate(today) : today;
 
   const bump = useCallback(() => {
     if(typeof call === 'function') try{ call('haptic'); }catch(_){}
@@ -907,7 +578,12 @@ function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'defau
   }, []);
 
   return (
-    <HomePanel title="Today's schedule" className={`home-today-panel${isLarge ? ' home-today-panel--full' : ''}`}>
+    <div className="wg wg-today">
+      <WidgetHead
+        icon="clock"
+        label="Today"
+        meta={<span className="wg-today-count">{dayShort}{rows.length ? ` · ${rows.length} item${rows.length === 1 ? '' : 's'}` : ''}</span>}
+      />
       {rows.length ? (
         <div
           ref={timelineRef}
@@ -915,7 +591,6 @@ function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'defau
             isLarge ? ' home-today-timeline--scroll' : ''
           }${live?.activeId ? ' has-now' : ''}`}
         >
-          <TimelineDayRow label={`${dayLabel} · Today`} today />
           {visibleRows.map((row: any) => {
             const isRun = !!row.runStep;
             const raw = isRun ? row.runStep : undefined;
@@ -952,56 +627,13 @@ function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'defau
             <div className="tl-more-row">
               <span />
               <span />
-              <span className="home-today-more hint">{hiddenCount} more later today — switch to Large or open a show</span>
+              <span className="home-today-more hint">{hiddenCount} more later today</span>
             </div>
           ) : null}
         </div>
       ) : (
-        <div className="home-today-empty">
-          <span className="hint">Nothing scheduled for today yet.</span>
-          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
-            Flights, transfers, hotels and show day items from your shows will appear here.
-          </span>
-        </div>
+        <WidgetEmpty icon="sun" title="Nothing on today" sub="Travel, hotels and show-day times appear here on the day." />
       )}
-    </HomePanel>
-  );
-}
-
-function HomeKeyContactRow({ entry }: Record<string, any>){
-  const phone = entry.phone || '';
-  const wa = entry.whatsapp || phone;
-  const icon = entry.category === 'driver' ? 'car' : entry.category === 'hotel' ? 'bed' : 'user';
-  return (
-    <div
-      className="home-kc-row"
-      role="button"
-      tabIndex={0}
-      onClick={() => openHomeContact(entry)}
-      onKeyDown={(ev: any) => { if(ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openHomeContact(entry); } }}
-    >
-      <div className="home-kc-ic" aria-hidden><Icon name={icon} size={15} /></div>
-      <div className="home-kc-body">
-        <b className="home-kc-name">{entry.name || entry.role}</b>
-        {entry.role && entry.name && entry.role !== entry.name ? (
-          <span className="home-kc-role">{entry.role}</span>
-        ) : null}
-        {entry.booking ? <span className="home-kc-booking">{entry.booking}</span> : null}
-        {entry.detail ? <span className="home-kc-detail">{entry.detail}</span> : null}
-        {phone ? <span className="home-kc-phone">{phone}</span> : null}
-      </div>
-      <span className="home-contact-act" onClick={(e: any) => e.stopPropagation()}>
-        {phone ? (
-          <button type="button" className="header-btn" style={{ width: 34, height: 34 }} title="Call" onClick={() => call('callNumber', phone)}>
-            <Icon name="phone" size={15} />
-          </button>
-        ) : null}
-        {wa ? (
-          <button type="button" className="header-btn" style={{ width: 34, height: 34 }} title="WhatsApp" onClick={() => call('whatsapp', wa)}>
-            <Icon name="chat" size={15} />
-          </button>
-        ) : null}
-      </span>
     </div>
   );
 }
@@ -1010,122 +642,127 @@ function KeyContactsWidget({ grouped, focusRun, nextShow, persona, density = 'de
   const title = persona === 'agent' ? 'Booking contacts' : 'Key contacts';
   const totalCap = listCapForWidget('keyContacts', size);
   const maxCats = density === 'compact' ? 2 : HOME_CONTACT_CATEGORIES.length;
-  const perCat = Math.max(1, Math.ceil(totalCap / Math.max(1, maxCats)));
-  const sections = HOME_CONTACT_CATEGORIES.slice(0, maxCats).map((cat: any) => ({
-    ...cat,
-    items: (grouped?.[cat.key] || []).filter((c: any) => c.phone || c.whatsapp).slice(0, perCat),
-  })).filter((s: any) => s.items.length);
-  const total = sections.reduce((n: any, s: any) => n + s.items.length, 0);
-
-  if(!total){
-    return (
-      <HomePanel title={title}>
-        <div className="home-kc-empty">
-          <span className="hint">No contacts with a phone number for today or your next show yet.</span>
-          {nextShow ? (
-            <button type="button" className="home-action" style={{ marginTop: 10 }} onClick={() => call('sheetKeyContacts', nextShow.id)}>
-              <Icon name="plus" size={15} /> Add contacts
-            </button>
-          ) : null}
-        </div>
-      </HomePanel>
-    );
-  }
-
+  const people = HOME_CONTACT_CATEGORIES.slice(0, maxCats)
+    .flatMap((cat: any) => (grouped?.[cat.key] || [])
+      .filter((c: any) => c.phone || c.whatsapp)
+      .map((c: any) => ({ ...c, category: c.category || cat.key, catTitle: cat.title })))
+    .slice(0, totalCap);
   const allLink = focusRun
     ? () => call('openTourContacts', focusRun.key)
     : nextShow
       ? () => call('sheetKeyContacts', nextShow.id)
       : null;
 
-  return (
-    <HomePanel
-      title={title}
-      link={allLink ? <button type="button" className="home-panel-link" onClick={allLink}>All</button> : null}
-    >
-      <div className="home-kc-scroll">
-        {sections.map((sec: any) => (
-          <div key={sec.key} className="home-kc-group">
-            <div className="home-kc-group-head">
-              <Icon name={sec.icon} size={14} /> {sec.title}
-            </div>
-            <div className="card flush home-inset">
-              {sec.items.map((c: any, i: any) => (
-                <HomeKeyContactRow key={`${sec.key}-${i}-${c.phone}-${c.name}`} entry={c} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </HomePanel>
-  );
-}
-
-function UpcomingShowsWidget({ shows, title, density = 'default', size = 'medium' }: Record<string, any>){
-  const cap = listCapForWidget('upcomingShows', size);
-  const visible = shows.slice(0, cap);
-  if(!shows.length){
+  if(!people.length){
     return (
-      <HomePanel title={title}>
-        <div className="home-upcoming-empty">
-          <span className="hint">No further upcoming performances.</span>
-          <button type="button" className="chip cta-filter-chip" onClick={() => call('sheetEvent')}>
-            <Icon name="plus" size={14} /> Add show
-          </button>
-        </div>
-      </HomePanel>
+      <div className="wg">
+        <WidgetHead icon="users" label={title} />
+        <WidgetEmpty
+          icon="users"
+          title="No contacts yet"
+          sub="Contacts with a phone number for today or your next show appear here."
+          action={nextShow ? <WidgetAction icon="plus" onClick={() => call('sheetKeyContacts', nextShow.id)}>Add</WidgetAction> : null}
+        />
+      </div>
     );
   }
 
   return (
-    <HomePanel
-      title={title}
-      link={
-        <button type="button" className="home-panel-link" onClick={() => call('go', 'calendar')}>
-          Calendar
-        </button>
-      }
-    >
-      <div className="card flush home-inset home-upcoming-list">
-        {visible.map((e: any) => {
-          const status = showListStatus(e);
-          const cdMs = showCountdownMs(e);
-          const cdLabel = showCountdownLabel(e);
-          const venue = showVenueLine(e);
-          const location = showLocationLine(e);
-          const setTime = showSetTimeLine(e);
-          const dateLine = fmtDateLong ? fmtDateLong(e.date) : (fmtDate ? fmtDate(e.date) : e.date);
+    <div className="wg wg-contacts">
+      <WidgetHead
+        icon="users"
+        label={title}
+        meta={<span className="wg-today-count">{people.length}</span>}
+        action={allLink ? <WidgetLink onClick={allLink}>All</WidgetLink> : null}
+      />
+      <div className="wg-people">
+        {people.map((c: any, i: number) => {
+          const phone = c.phone || '';
+          const wa = c.whatsapp || phone;
+          const kind = c.category === 'driver' ? 'is-driver' : c.category === 'hotel' ? 'is-hotel' : '';
+          const role = c.role && c.role !== c.name ? c.role : c.catTitle;
           return (
-            <div {...clickableProps} key={e.id} className="home-upcoming-row row" onClick={() => call('openView', 'event', e.id)}>
-              <div className="home-upcoming-date">
-                <span className="home-upcoming-date-t">{fmtDate ? fmtDate(e.date) : e.date}</span>
-              </div>
-              <div className="ic home-upcoming-ic"><Icon name="music" size={16} /></div>
-              <div className="body home-upcoming-body">
-                <b className="home-upcoming-name">{showPerformanceTitle(e)}</b>
-                {venue ? <span className="home-upcoming-venue">{venue}</span> : null}
-                {location ? <span className="home-upcoming-loc"><Icon name="pin" size={12} /> {location}</span> : null}
-                <span className="home-upcoming-meta">
-                  {e.organisationName ? `${e.organisationName} · ` : ''}
-                  {dateLine}
-                  {setTime ? ` · Set ${setTime}` : ''}
-                  {status ? (
-                    <span className={`tag ${status.className} home-upcoming-tag`}>{status.label}</span>
-                  ) : null}
-                </span>
-              </div>
-              {cdLabel ? (
-                <div className="home-upcoming-cd" {...(cdMs ? { 'data-countdown-ms': cdMs } : {})}>
-                  <span className="home-upcoming-cd-k">In</span>
-                  <span className="home-upcoming-cd-v cd-txt">{cdLabel}</span>
-                </div>
-              ) : null}
-              <Icon name="chevR" size={15} />
+            <div
+              key={`${i}-${c.phone}-${c.name}`}
+              className="wg-person"
+              role="button"
+              tabIndex={0}
+              onClick={() => openHomeContact(c)}
+              onKeyDown={(ev: any) => { if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openHomeContact(c); } }}
+            >
+              <span className={`wg-avatar ${kind}`} aria-hidden>{initialsOf(c.name || c.role)}</span>
+              <span className="wg-person-body">
+                <b>{c.name || c.role}</b>
+                <span>{[role, c.detail || c.booking].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className="wg-person-acts" onClick={(e: any) => e.stopPropagation()}>
+                {phone ? (
+                  <button type="button" className="wg-icon-btn is-call" title="Call" aria-label={`Call ${c.name || c.role}`} onClick={() => call('callNumber', phone)}>
+                    <Icon name="phone" size={15} />
+                  </button>
+                ) : null}
+                {wa ? (
+                  <button type="button" className="wg-icon-btn" title="WhatsApp" aria-label={`Message ${c.name || c.role}`} onClick={() => call('whatsapp', wa)}>
+                    <Icon name="chat" size={15} />
+                  </button>
+                ) : null}
+              </span>
             </div>
           );
         })}
       </div>
-    </HomePanel>
+    </div>
+  );
+}
+
+function UpcomingShowsWidget({ shows, title, size = 'medium' }: Record<string, any>){
+  const cap = listCapForWidget('upcomingShows', size);
+  const visible = shows.slice(0, cap);
+  if(!shows.length){
+    return (
+      <div className="wg">
+        <WidgetHead icon="calendar" label={title} />
+        <WidgetEmpty
+          icon="calendar"
+          title="Nothing else booked"
+          sub="Your next shows after this one appear here."
+          action={<WidgetAction icon="plus" onClick={() => call('sheetEvent')}>Add show</WidgetAction>}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="wg wg-upcoming">
+      <WidgetHead
+        icon="calendar"
+        label={title}
+        meta={<span className="wg-today-count">{shows.length}</span>}
+        action={<WidgetLink onClick={() => call('go', 'calendar')}>Calendar</WidgetLink>}
+      />
+      <div className="wg-shows">
+        {visible.map((e: any) => {
+          const status = showListStatus(e);
+          const cdMs = showCountdownMs(e);
+          const cdLabel = showCountdownLabel(e);
+          const where = [showVenueLine(e), showLocationLine(e)].filter(Boolean).join(' · ');
+          const setTime = showSetTimeLine(e);
+          const tone = status?.className === 'hold' ? 'orange' : status?.className === 'cancelled' ? 'red' : null;
+          return (
+            <div {...clickableProps} key={e.id} className="wg-show-row" onClick={() => call('openView', 'event', e.id)}>
+              <DateTile ymd={e.date} size="sm" />
+              <div className="wg-show-row-body">
+                <b>{showPerformanceTitle(e)}</b>
+                <span>{[where, setTime ? `Set ${setTime}` : ''].filter(Boolean).join(' · ')}</span>
+              </div>
+              <div className="wg-show-row-trail">
+                {cdLabel ? <span className="wg-show-row-cd" {...(cdMs ? { 'data-countdown-ms': cdMs } : {})}><span className="cd-txt">{cdLabel}</span></span> : null}
+                {tone ? <WidgetPill tone={tone as any}>{status?.label}</WidgetPill> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -1150,85 +787,72 @@ function WidgetSizePicker({ widgetId, size, onPick, disabled }: Record<string, a
   );
 }
 
-function TasksRemindersWidget({ tasks, nextShow, persona, now, density = 'default', size = 'medium' }: Record<string, any>){
+function TasksRemindersWidget({ tasks, nextShow, now, size = 'medium' }: Record<string, any>){
   const cap = listCapForWidget('tasksReminders', size);
   const visible = tasks.slice(0, cap);
-  const title = persona === 'dj' ? 'Tasks / reminders' : `Tasks / reminders · ${tasks.length} open`;
-  const list = visible;
-  const headerLink = nextShow ? (
-    <span className="home-task-links" onClick={(e: any) => e.stopPropagation()}>
-      <button type="button" className="home-panel-link" onClick={() => addHomeTask(nextShow)}>Add task</button>
-      <button type="button" className="home-panel-link" onClick={() => addHomeReminder(nextShow)}>Reminder</button>
-    </span>
-  ) : null;
-
-  if(!list.length){
+  const overdueCount = tasks.filter((t: any) => t.overdue || formatTaskDue(t.dueMs, now)?.overdue).length;
+  const head = (
+    <WidgetHead
+      icon="checkList"
+      tone="orange"
+      label="Tasks"
+      meta={tasks.length ? (overdueCount ? <WidgetPill tone="red">{overdueCount} overdue</WidgetPill> : <span className="wg-today-count">{tasks.length} open</span>) : null}
+      action={nextShow ? <WidgetLink onClick={() => addHomeTask(nextShow)}>Add</WidgetLink> : null}
+    />
+  );
+  if(!visible.length){
     return (
-      <HomePanel title={title}>
-        <div className="home-task-empty">
-          <span className="hint">Nothing outstanding — you&apos;re caught up.</span>
-          <div className="home-task-empty-actions">
-            <button type="button" className="home-action" onClick={() => addHomeTask(nextShow)}>
-              <Icon name="plus" size={15} /> Add task
-            </button>
-            {nextShow ? (
-              <button type="button" className="home-action secondary" onClick={() => addHomeReminder(nextShow)}>
-                <Icon name="reminder" size={15} /> Set reminder
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </HomePanel>
+      <div className="wg">
+        {head}
+        <WidgetEmpty
+          icon="check"
+          title="All caught up"
+          sub="Nothing outstanding."
+          action={nextShow ? <WidgetAction icon="reminder" onClick={() => addHomeReminder(nextShow)}>Reminder</WidgetAction> : null}
+        />
+      </div>
     );
   }
-
   return (
-    <HomePanel title={title} link={headerLink}>
-      <div className="card flush home-inset home-task-scroll">
-        {list.map((task: any) => {
+    <div className="wg wg-taskw">
+      {head}
+      <div className="wg-tasks">
+        {visible.map((task: any) => {
           const due = formatTaskDue(task.dueMs, now);
           const overdue = task.overdue || due?.overdue;
-          const prio = priorityLabel(task.priority);
-          const status = taskStatusLabel(task.status);
+          const prio = String(task.priority || 'med').toLowerCase();
           return (
-            <div
-              key={task.key}
-              className={`home-task-row check ${overdue ? 'is-overdue' : ''} ${task.status === 'progress' ? 'is-progress' : ''}`}
-            >
-              <div
-                className="box"
+            <div key={task.key} className="wg-task">
+              <button
+                type="button"
+                className="wg-check"
                 role="checkbox"
                 aria-checked="false"
+                aria-label={`Complete ${task.title}`}
                 onClick={(e: any) => { e.stopPropagation(); completeHomeTask(task); }}
               >
-                <Icon name="check" size={15} />
-              </div>
+                <Icon name="check" size={13} />
+              </button>
               <div
-                className="home-task-body lbl"
+                className="wg-task-body"
                 role="button"
                 tabIndex={0}
                 onClick={() => openHomeTask(task)}
-                onKeyDown={(ev: any) => {
-                  if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openHomeTask(task); }
-                }}
+                onKeyDown={(ev: any) => { if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); openHomeTask(task); } }}
               >
-                <b className="home-task-title">{task.title}</b>
-                {due ? (
-                  <span className={`home-task-due${overdue ? ' is-overdue' : ''}`}>
-                    {overdue ? 'Overdue · ' : ''}{due.text}
-                  </span>
-                ) : null}
-                <span className="home-task-meta">
-                  <span className={`home-task-prio is-${String(task.priority || 'med').toLowerCase()}`}>{prio}</span>
-                  <span className="home-task-status">{status}</span>
-                  {task.recordLabel ? <span className="home-task-record">{task.recordLabel}</span> : null}
+                <b>{task.title}</b>
+                <span className="wg-task-meta">
+                  {due ? <WidgetPill tone={overdue ? 'red' : 'neutral'}>{overdue ? 'Overdue · ' : ''}{due.text}</WidgetPill> : null}
+                  {task.status === 'progress' ? <WidgetPill tone="blue">{taskStatusLabel(task.status)}</WidgetPill> : null}
+                  {task.recordLabel ? <span>{task.recordLabel}</span> : null}
                 </span>
               </div>
+              <span className={`wg-prio is-${prio === 'high' ? 'high' : prio === 'low' ? 'low' : 'med'}`} title={`${priorityLabel(task.priority)} priority`} />
             </div>
           );
         })}
       </div>
-    </HomePanel>
+    </div>
   );
 }
 
