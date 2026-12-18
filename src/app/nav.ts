@@ -7,6 +7,7 @@ const TAB_PATH: Record<string, string> = {
   trips: '/trips',
   ideas: '/ideas',
   notes: '/ideas',
+  artists: '/artists',
 };
 
 const OVERLAY_PATH: Record<string, (id?: string) => string> = {
@@ -122,6 +123,9 @@ export function locationToLegacy(pathname: any){
   if(p === '/shows') return { tab: 'shows', overlay: null };
   if(p === '/trips') return { tab: 'trips', overlay: null };
   if(p === '/ideas') return { tab: 'ideas', overlay: null };
+  /* Venue side: its own pages, no engine overlay. */
+  if(p === '/artists' || /^\/artists\/[^/]+$/.test(p)) return { tab: 'artists', overlay: null };
+  if(/^\/bookings\/[^/]+$/.test(p)) return { tab: 'shows', overlay: null };
 
   let m;
   if((m = p.match(/^\/shows\/([^/]+)$/))) return { tab: 'shows', overlay: { type: 'event', id: decodeURIComponent(m[1]) } };
@@ -149,6 +153,11 @@ function applyLegacy(tab: any, overlay: any){
   if(!w) return;
   if(w.store && tab) w.store.tab = tab;
   w.overlay = overlay || null;
+}
+
+/** Navigate to an app path (e.g. '/bookings/abc'). */
+export function navigatePath(path: string, opts: { replace?: boolean } = {}){
+  doNavigate(path, opts);
 }
 
 function doNavigate(to: any, opts: any = {}){

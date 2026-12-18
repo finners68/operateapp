@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { call, getAuthUser, getStore, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
+import { isVenueSide } from '../venue/side.js';
+import { useVenue } from '../venue/venueStore.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -50,6 +52,7 @@ function Section({ title, danger, children }: Record<string, any>){
 
 export default function SettingsPage(){
   useStoreTick();
+  const venue = useVenue();
   const store = getStore();
   const s = store?.settings || {};
   const sec = s.security || {};
@@ -88,6 +91,29 @@ export default function SettingsPage(){
           title="Set up Operate"
           body="Your name, home airport, the USB reminder, and how an itinerary fills a show. Cloud sync and backups are further down."
         />
+
+        <Section title="Workspace">
+          <SetRow
+            icon={isVenueSide() ? 'ticket' : 'mic'}
+            iconBg="var(--accent-soft)"
+            iconColor="var(--accent-2)"
+            title="Side of Operate"
+            sub={isVenueSide() ? 'Venue · book artists into your rooms' : 'Artist · your shows, travel and tours'}
+            trail="Switch"
+            onClick={() => call('openSheetReact', 'Choose a side', 'venue.side', {})}
+          />
+          {isVenueSide() ? (
+            <SetRow
+              icon="pin"
+              iconBg="var(--accent-soft)"
+              iconColor="var(--accent-2)"
+              title={venue.profile.name || 'Venue details'}
+              sub={`${venue.profile.rooms.length} room${venue.profile.rooms.length === 1 ? '' : 's'} · ${venue.profile.currency} · saved on this device`}
+              trail="Edit"
+              onClick={() => call('openSheetReact', 'Venue details', 'venue.profile', {})}
+            />
+          ) : null}
+        </Section>
 
         <Section title="Account">
           <SetRow

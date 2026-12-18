@@ -6,6 +6,7 @@ import {
 
 import type { OperateStore, ShowRecord, StoreSelection } from '../types/records.js';
 import { asShowRecord } from '../types/records.js';
+import { VENUE_TABS, isVenueSide } from '../venue/side.js';
 
 function legacyGlobal(name: string): any {
   if (typeof window === 'undefined') return undefined;
@@ -63,7 +64,7 @@ export function iconHtml(name: any, size: any = 16){
 
 export function getSel(){ return w('sel'); }
 export function getCats(){ return w('CATS') || {}; }
-export function getTabs(){ return w('TABS') || []; }
+export function getTabs(){ return isVenueSide() ? VENUE_TABS : (w('TABS') || []); }
 export function getIcon(){ return w('ICON'); }
 export function getIdeaTypes(){ return w('IDEA_TYPES') || {}; }
 export function getPrio(){ return w('PRIO') || {}; }

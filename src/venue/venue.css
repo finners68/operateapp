@@ -1,0 +1,106 @@
+/* Venue side (MVP). Tokens only — see DESIGN.md. */
+
+/* Status tags: status colour on its own soft fill. */
+.venue-tag{white-space:nowrap;}
+.venue-tag.is-blue{color:var(--blue);background:var(--blue-soft);}
+.venue-tag.is-orange{color:var(--orange);background:var(--orange-soft);}
+.venue-tag.is-green{color:var(--green);background:var(--green-soft);}
+.venue-tag.is-red{color:var(--red);background:var(--red-soft);}
+
+/* Date tile at the start of a booking row. */
+.row .ic.venue-date-tile{
+  flex-direction:column;
+  gap:1px;
+  background:var(--accent-soft);
+  color:var(--accent-2);
+  font-variant-numeric:tabular-nums;
+}
+.venue-date-day{font-size:16px;font-weight:700;line-height:1;}
+.venue-date-mon{font-size:11px;font-weight:500;line-height:1;text-transform:uppercase;letter-spacing:.05em;}
+
+.venue-booking-row{cursor:pointer;}
+.venue-booking-row .trail{gap:8px;}
+.venue-list.card.flush{margin-bottom:12px;}
+
+/* Avatar tile for artists. */
+.row .ic.venue-avatar{
+  background:var(--card-2);
+  border:1px solid var(--stroke);
+  color:var(--text-2);
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:.02em;
+}
+
+/* Home */
+.venue-hero-sub{font-size:14px;color:var(--text-2);margin-top:6px;}
+.venue-tonight{margin-bottom:16px;}
+.venue-tonight-title{font-size:19px;font-weight:700;letter-spacing:-0.022em;color:var(--text-title);margin:6px 0 4px;}
+.venue-tonight-meta{font-size:13px;color:var(--text-3);font-variant-numeric:tabular-nums;line-height:1.35;}
+.venue-eyebrow{font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);}
+.venue-tonight-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+
+.venue-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px;}
+.venue-stat{padding:14px;}
+.venue-stat b{display:block;font-size:26px;font-weight:700;letter-spacing:-0.03em;line-height:1.08;color:var(--text);font-variant-numeric:tabular-nums;}
+.venue-stat span{display:block;font-size:13px;color:var(--text-3);margin-top:4px;line-height:1.35;}
+
+.venue-section{margin-bottom:20px;}
+.venue-section .section-head{margin-top:4px;}
+.venue-section-note{font-size:13px;color:var(--text-3);}
+
+.venue-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px;}
+.venue-empty-actions .cta-outline{min-width:150px;}
+
+/* Booking detail */
+.venue-hero{padding:12px 0 16px;}
+.venue-hero-date{font-size:14px;color:var(--text-2);margin-top:6px;font-variant-numeric:tabular-nums;}
+.venue-hero-tags{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap;}
+.venue-next-step{margin-bottom:16px;}
+.venue-next-step p{font-size:14px;line-height:1.45;color:var(--text-2);margin:0 0 14px;}
+.venue-next-step p:last-child{margin-bottom:0;}
+.venue-next-step .btn-row{flex-wrap:wrap;}
+.venue-next-step .btn-row > .btn{min-width:140px;}
+
+.venue-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;}
+.venue-kv div{min-width:0;}
+.venue-kv span{display:block;font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);margin-bottom:4px;}
+.venue-kv b{display:block;font-size:16px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.venue-kv b.is-empty{color:var(--text-3);font-weight:400;}
+
+.venue-check{display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;border-bottom:1px solid var(--stroke);text-align:left;color:var(--text);font:inherit;font-size:15px;background:none;cursor:pointer;transition:background .15s;}
+.venue-check:last-child{border-bottom:none;}
+.venue-check:active{background:var(--card-press);}
+.venue-check-box{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--stroke-strong);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#fff;transition:background .15s,border-color .15s;}
+.venue-check.is-done .venue-check-box{background:var(--green);border-color:var(--green);}
+.venue-check.is-done .venue-check-label{color:var(--text-2);}
+@media (hover:hover){
+  .venue-check:hover{background:var(--card-press);}
+}
+
+.venue-contact-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+.venue-contact-links a{text-decoration:none;}
+.venue-notes{font-size:15px;line-height:1.45;color:var(--text);white-space:pre-wrap;}
+.venue-notes.is-empty{color:var(--text-3);}
+
+/* Calendar */
+.venue-cal-cell{position:relative;}
+.venue-cal-summary{font-size:13px;color:var(--text-3);margin:-4px 2px 12px;font-variant-numeric:tabular-nums;}
+.venue-free-night{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;}
+.venue-free-night b{display:block;font-size:16px;font-weight:700;color:var(--text);}
+.venue-free-night span{display:block;font-size:13px;color:var(--text-3);margin-top:4px;}
+
+/* Sheets */
+.venue-sheet-hint{font-size:13px;color:var(--text-3);margin:-6px 2px 14px;line-height:1.35;}
+
+@media (max-width:380px){
+  .venue-stats{grid-template-columns:1fr 1fr;}
+  .venue-stats .venue-stat:last-child{grid-column:1 / -1;}
+}
+
+@media (min-width:900px){
+  .venue-home-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start;}
+  .venue-kv:not(.is-2){grid-template-columns:repeat(4,minmax(0,1fr));}
+  .venue-detail-columns{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;align-items:start;}
+  .venue-stats{gap:12px;}
+}

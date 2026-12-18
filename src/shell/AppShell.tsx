@@ -1,6 +1,7 @@
 import { useSyncExternalStore, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { activeNavTab, call, enhanceDateTimeFields, getOverlay, getStore, getTabs, subscribeStore } from '../api/operate.js';
+import { isVenueSide } from '../venue/side.js';
 import { AccountSetup } from './AccountSetup.jsx';
 import { AccountAuthForm } from './AccountAuthForm.jsx';
 import { Icon } from '../show/ui.jsx';
@@ -74,6 +75,8 @@ export function NavBar(){
   const collapsed = useSidebarCollapsed();
   const desktopNav = useMinWidth(900);
   const tabs = getTabs() || [];
+  /* Search covers artist-side data only, so the venue side hides it for now. */
+  const venueSide = isVenueSide();
   const active = activeTab();
   const overlayType = getOverlay()?.type;
   const store = getStore();
@@ -94,7 +97,7 @@ export function NavBar(){
     return (
       <OperateSidebarNav
         items={buildDesktopSidebarItems(tabs)}
-        footer={SIDEBAR_FOOTER}
+        footer={venueSide ? SIDEBAR_FOOTER.filter((f) => f.id !== 'search') : SIDEBAR_FOOTER}
         activeId={activeNavId}
         collapsed={collapsed}
         onCollapsedChange={(c) => {
@@ -154,8 +157,8 @@ export function NavBar(){
       ))}
       </div>
       <div className="nav-foot">
-        <div className="nav-foot-util" role="group" aria-label="Search, organisation view, and settings">
-          <button
+        <div className="nav-foot-util" role="group" aria-label={venueSide ? 'Organisation view and settings' : 'Search, organisation view, and settings'}>
+          {venueSide ? null : <button
             type="button"
             className={`nav-item${utilActiveSearch ? ' active' : ''}`}
             title="Search"
@@ -163,7 +166,7 @@ export function NavBar(){
           >
             <span className="ic"><Icon name="search" size={22} /></span>
             <span className="nav-item-label">Search</span>
-          </button>
+          </button>}
           <OrgNavTrigger {...orgNavProps} variant="bar" />
           <button
             type="button"
