@@ -147,7 +147,9 @@
     white-space:nowrap;
     cursor:pointer;
   }
+  @media (hover:hover){
   .operate-asn-brand-name:hover{color:var(--text);}
+  }
 
   .operate-asn .fd-asn-ul{
     margin:0;
