@@ -18,6 +18,7 @@ import {
   snapGridX,
   packStackedGrid,
   displayGridLayout,
+  flowNarrowGrid,
 } from '../src/home/homeWidgetGrid.ts';
 import { browserKeyProblem } from '../scripts/config-key.mjs';
 
@@ -1240,4 +1241,25 @@ test('a stacked half-width home layout fills both columns; custom layouts are ke
   ];
   assert.deepEqual(packStackedGrid(custom, 12), custom);
   assert.ok(displayGridLayout(stacked, 12).some(g => g.x > 0));
+});
+
+test('phone and tablet widgets stack full width; small widgets pair up', () => {
+  const grid = [
+    { id: 'nextShow', x: 0, y: 0, w: 6, h: 8, size: 'medium' },
+    { id: 'todaySchedule', x: 6, y: 0, w: 6, h: 8, size: 'medium' },
+    { id: 'upcomingTravel', x: 0, y: 8, w: 6, h: 8, size: 'medium' },
+  ];
+  for (const cols of [4, 8]) {
+    const out = displayGridLayout(grid, cols);
+    assert.ok(out.every(g => g.x === 0 && g.w === cols), `all full width at ${cols} cols`);
+    const ys = out.map(g => g.y);
+    assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
+    assert.equal(new Set(ys).size, out.length, 'one widget per row');
+  }
+  const smalls = flowNarrowGrid([
+    { id: 'a', x: 0, y: 0, w: 1, h: 2, size: 'small' },
+    { id: 'b', x: 0, y: 2, w: 1, h: 2, size: 'small' },
+    { id: 'c', x: 0, y: 4, w: 2, h: 4, size: 'medium' },
+  ], 4);
+  assert.deepEqual(smalls.map(g => [g.id, g.x, g.y, g.w]), [['a', 0, 0, 2], ['b', 2, 0, 2], ['c', 0, 2, 4]]);
 });

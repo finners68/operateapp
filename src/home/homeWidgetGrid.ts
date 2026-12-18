@@ -547,10 +547,48 @@ export function reconcileGridItem(item: HomeWidgetGridItem): HomeWidgetGridItem 
 }
 
 /** View mode: honour saved x/y/w/h without re-packing the user’s layout. */
+/** Phone and tablet grids: widgets run down the page at full width (small
+ *  widgets take half, so two can sit side by side), in the saved order.
+ *  Scaling the desktop layout down instead squeezed widgets two-up. */
+export function flowNarrowGrid(
+  grid: HomeWidgetGridItem[] | null | undefined,
+  cols: number,
+): HomeWidgetGridItem[] {
+  const half = Math.max(1, Math.floor(cols / 2));
+  const out: HomeWidgetGridItem[] = [];
+  let y = 0;
+  let pendingHalf: HomeWidgetGridItem | null = null;
+  sortGridItems(grid).forEach((g) => {
+    if (g.size === 'small' && cols >= 2) {
+      if (pendingHalf) {
+        out.push({ ...g, x: half, y, w: half });
+        y += Math.max(pendingHalf.h, g.h);
+        pendingHalf = null;
+      } else {
+        pendingHalf = { ...g, x: 0, y, w: half };
+        out.push(pendingHalf);
+      }
+      return;
+    }
+    if (pendingHalf) { y += pendingHalf.h; pendingHalf = null; }
+    out.push({ ...g, x: 0, y, w: cols });
+    y += g.h;
+  });
+  return out;
+}
+
 export function displayGridLayout(
   grid: HomeWidgetGridItem[] | null | undefined,
   cols: number,
 ): HomeWidgetGridItem[] {
+  if (cols < HOME_GRID_BASE_COLS) {
+    return flowNarrowGrid(
+      (grid || [])
+        .map((g) => displayGridItem(reconcileGridItem(g), cols))
+        .filter(Boolean) as HomeWidgetGridItem[],
+      cols,
+    );
+  }
   return packStackedGrid(
     (grid || [])
       .map((g) => displayGridItem(reconcileGridItem(g), cols))

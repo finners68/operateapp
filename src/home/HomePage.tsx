@@ -1361,7 +1361,7 @@ export default function HomePage(){
   }, []);
 
   const startWidgetEdit = useCallback(() => {
-    const display = packStackedGrid(readHomeWidgetGrid().map((g: any) => displayGridItem(g, gridCols)), gridCols);
+    const display = displayGridLayout(readHomeWidgetGrid(), gridCols);
     setGridDraft(compactGridItems(display, gridCols));
     setWidgetEditing(true);
   }, [gridCols]);

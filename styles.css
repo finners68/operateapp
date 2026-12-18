@@ -1223,7 +1223,8 @@ html:has(.nav-foot){
   --home-widget-pad:20px;
   --home-widget-gap:16px;
   --home-widget-radius:16px;
-  --home-widget-surface:color-mix(in srgb, var(--card) 34%, transparent);
+  /* Every widget sits on the same charcoal tile as Next Show. */
+  --home-widget-surface:var(--home-next-show-bg);
   --home-widget-surface-deep:color-mix(in srgb, var(--bg) 70%, var(--card) 30%);
   display:flex;
   flex-direction:column;

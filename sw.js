@@ -1,5 +1,5 @@
 /* Operate service worker — app-shell offline cache */
-const VERSION = 'operate-8a9ccbef8949';
+const VERSION = 'operate-2d7772cfc588';
 const SHELL = [
   "./",
   "./index.html",
@@ -11,7 +11,7 @@ const SHELL = [
   "./assets/operate-wordmark1.png",
   "./assets/operate-wordmark.png",
   "./js/config.js",
-  "./styles.css?v=b5ebd9b3e019",
+  "./styles.css?v=f5ee61a58e64",
   "./js/react-show.css?v=2fac6c29c81a",
   "./js/vendor/supabase.js?v=41d8bb734a81",
   "./js/theme.js?v=b6b81898cbe4",
@@ -39,7 +39,7 @@ const SHELL = [
   "./js/home-widgets.js?v=56393168d0f4",
   "./js/app.js?v=1606c8dd8cb3",
   "./js/wrapped.js?v=025382c1361a",
-  "./js/react-show.js?v=793273c9fd6a",
+  "./js/react-show.js?v=b3a17b7a742a",
   "./js/pwa.js?v=a8a6f158fe54"
 ];
 
