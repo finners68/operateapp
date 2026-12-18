@@ -179,10 +179,25 @@ async function composeViewFromV2(v2, opts) {
     });
     const embeddedHotelByShow = {};
     const stayEvents = [];
+    /* A booking linked to a show but saved without the app's own tag (e.g.
+       written by the itinerary backend, or by hand) is still that show's
+       accommodation — unless the show already has a tagged one. */
+    const taggedHotelShows = new Set();
+    (v2.hotel_bookings || []).forEach(b => {
+        if (v2ClassifyHotelBooking(b) !== 'show_hotel')
+            return;
+        const sid = (bookingShowsByBooking[b.id] || [])[0]?.show_id;
+        if (sid)
+            taggedHotelShows.add(sid);
+    });
     (v2.hotel_bookings || []).forEach(b => {
         const h = hotelById[b.hotel_id];
         const links = bookingShowsByBooking[b.id] || [];
-        const kind = v2ClassifyHotelBooking(b);
+        let kind = v2ClassifyHotelBooking(b);
+        const linkedShow = links.length === 1 ? links[0].show_id : null;
+        if (kind === 'stay' && !b.legacy_id && linkedShow && !taggedHotelShows.has(linkedShow) && !embeddedHotelByShow[linkedShow]) {
+            kind = 'show_hotel';
+        }
         if (kind === 'show_hotel') {
             const showUuid = links[0]?.show_id;
             if (showUuid) {
