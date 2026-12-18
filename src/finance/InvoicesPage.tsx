@@ -63,7 +63,7 @@ export default function InvoicesPage(){
             <Icon name="receipt" size={13} /> Outstanding invoiced
           </div>
           <div style={{ fontSize: 28, fontWeight: 400, marginTop: 3 }}>{fmtBase ? fmtBase(outstanding) : outstanding}</div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-3)', fontWeight: 400 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-3)', fontWeight: 400 }}>
             {list.length} invoice{list.length !== 1 ? 's' : ''} · next # {nextNum}
           </div>
         </div>

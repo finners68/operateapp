@@ -709,7 +709,7 @@ function UpcomingTravelWidget({ journey, show, density = 'default' }: Record<str
       <HomePanel title="Upcoming travel">
         <div className="home-travel-empty">
           <span className="hint">No upcoming journeys scheduled.</span>
-          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12.5 }}>
+          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
             Add flights, trains or transfers on a show to see them here.
           </span>
         </div>
@@ -788,7 +788,7 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
       <HomePanel title="Accommodation">
         <div className="home-acc-empty">
           <span className="hint">No accommodation booked yet.</span>
-          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12.5 }}>
+          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
             Add a hotel on a show and it will appear here before check-in.
           </span>
         </div>
@@ -959,7 +959,7 @@ function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'defau
       ) : (
         <div className="home-today-empty">
           <span className="hint">Nothing scheduled for today yet.</span>
-          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12.5 }}>
+          <span className="hint" style={{ display: 'block', marginTop: 6, fontSize: 12 }}>
             Flights, transfers, hotels and show day items from your shows will appear here.
           </span>
         </div>

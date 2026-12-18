@@ -23,13 +23,13 @@ function ItinCard({ it }: Record<string, any>){
         onClick={() => call('openItineraryEntry', it.id)}
       >
         <div style={{ minWidth: 0 }}>
-          <b style={{ fontSize: 15.5 }}>{esc(call('itinerarySourceLabel', it.source) || it.source || 'Itinerary')}</b>
+          <b style={{ fontSize: 15 }}>{esc(call('itinerarySourceLabel', it.source) || it.source || 'Itinerary')}</b>
           <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 2 }}>
             {pending ? 'Review show basics' : (when || 'No date set')}
             {show ? ` · ${esc(showTitle(show))}` : ''}
           </div>
           {pending ? (
-            <div style={{ fontSize: 12.5, color: 'var(--accent-2)', marginTop: 4, fontWeight: 400 }}>
+            <div style={{ fontSize: 12, color: 'var(--accent-2)', marginTop: 4, fontWeight: 400 }}>
               Waiting for you to confirm & create the show
             </div>
           ) : null}

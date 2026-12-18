@@ -147,7 +147,9 @@
     white-space:nowrap;
     cursor:pointer;
   }
+  @media (hover:hover){
   .operate-asn-brand-name:hover{color:var(--text);}
+  }
 
   .operate-asn .fd-asn-ul{
     margin:0;
@@ -234,7 +236,7 @@
     flex:none;
     width:var(--sidebar-rail-icon, 34px);
     height:var(--sidebar-rail-icon, 34px);
-    border-radius:12px;
+    border-radius:11px;
     color:var(--text-3);
     transition:color 0s, background 0s;
   }
@@ -272,7 +274,7 @@
     min-width:20px;
     height:20px;
     padding:0 6px;
-    border-radius:9999px;
+    border-radius:999px;
     font:600 11px/1 ui-monospace, monospace;
     color:var(--text);
     background:rgba(255,255,255,.08);
@@ -341,7 +343,7 @@
   .operate-asn[data-rail] .fd-asn-ind{
     background:color-mix(in srgb, var(--accent) 16%, transparent);
     box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
-    border-radius:12px;
+    border-radius:11px;
   }
   .operate-asn[data-rail] .fd-asn-row[data-on] .fd-asn-ico-wrap{color:var(--accent);}
   @media (hover:hover){

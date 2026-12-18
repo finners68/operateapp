@@ -92,7 +92,7 @@ export default function InvoiceDetailPage({ invoiceId }: Record<string, any>){
               </div>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 20, marginTop: 14, fontSize: 12.5, color: 'var(--text-2)' }}>
+          <div style={{ display: 'flex', gap: 20, marginTop: 14, fontSize: 12, color: 'var(--text-2)' }}>
             <span style={{ fontWeight: 700 }}>Issued <span style={{ fontWeight: 400, color: 'var(--text)' }}>{fmtDate ? fmtDate(inv.date) : inv.date}</span></span>
             <span style={{ fontWeight: 700 }}>Due <span style={{ fontWeight: 400, color: 'var(--text)' }}>{fmtDate ? fmtDate(due) : due}</span></span>
           </div>
@@ -119,7 +119,7 @@ export default function InvoiceDetailPage({ invoiceId }: Record<string, any>){
             <div style={{ textAlign: 'right', fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>≈ {fmtBase(toBase(total, inv.currency))}</div>
           ) : null}
           {b.iban ? (
-            <div style={{ marginTop: 14, fontSize: 12.5, color: 'var(--text-2)' }}>
+            <div style={{ marginTop: 14, fontSize: 12, color: 'var(--text-2)' }}>
               <span style={{ color: 'var(--text-3)' }}>Payment:</span> {b.iban}
             </div>
           ) : null}

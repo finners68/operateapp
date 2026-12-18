@@ -123,11 +123,12 @@ Rules:
 | **Field label** | `.field label` | 13px (0.8125rem) | 1.3 | 700 | -0.01em | `--text` |
 | **Secondary / meta** | `.row .body span`, `.row .trail` | 13px (0.8125rem) | 1.35 | 400 | -0.01em | `--text-3` |
 | **Caption / eyebrow** | `.shows-month` | 12px (0.75rem) | 1.3 | 500 | +0.05em, UPPERCASE | `--text-3` |
+| **Micro** | badges, counters, tiny tags | 11px (0.6875rem) | 1.2 | 600 | +0.02em | context |
 | **Numeric / "code"** | any time, date, amount or code | inherits | inherits | inherits | +0.02em for large standalone numbers | add `tabular-nums` |
 
 Rules:
 
-- **New text uses only the sizes in this table.** `styles.css` still has older one-off sizes (12.5, 14.5, 15.5 and 16.5px). Don't copy them into new work; snap to the nearest step.
+- **Text uses only the sizes in this table**, plus a few one-off display sizes for special cards (17–28px, e.g. empty-state titles, picker hero values). The only half-pixel size is the 13.5px control label; nothing under 11px.
 - **Fluid `clamp()` sizes** are only for hero titles that must scale between phone and desktop (e.g. `clamp(28px,5vw,34px)`), with a minimum of 22px.
 - **Headings tighten, captions loosen.** Negative tracking at 16px and above, positive tracking only on uppercase captions.
 - **Long names truncate on one line** with `white-space:nowrap; overflow:hidden; text-overflow:ellipsis` inside a `min-width:0` flex child. Never let a title push a trailing value off-screen.
@@ -178,7 +179,7 @@ Prefer **container queries** for components that live at many widths, such as th
 
 | Radius | Use |
 | --- | --- |
-| `999px` | Pill buttons (`cta-outline`, `cta-solid`, `home-action`), counters |
+| `999px` | Pill buttons (`cta-outline`, `cta-solid`, `home-action`), counters, grabbers, progress bars |
 | `50%` | Circular icon buttons (`.header-btn`), avatars, spinners |
 | `28px` `--radius-lg` | Desktop dialogs and pickers |
 | `26px` | Phone bottom-sheet top corners |
@@ -189,7 +190,9 @@ Prefer **container queries** for components that live at many widths, such as th
 | `13px` | Segmented control track |
 | `11px` | 38px icon tiles inside rows |
 | `10px` | Segmented control buttons |
-| `8px` | Focus-ring rounding, small tags |
+| `8px` | Focus-ring rounding, small tags, menu items |
+| `4px` | Inline search highlights, scrollbar thumbs |
+| `0` | Full-bleed edges (full-screen sheets, flush rows) |
 
 Nested radii: an inner element's radius = outer radius − padding between them (e.g. a 13px segment track with 3px padding holds 10px buttons).
 
@@ -210,7 +213,7 @@ Every component below already exists in `styles.css`. **Reuse the class; do not 
 | **Button 2 muted** | `cta-outline secondary` | As Button 2 | Ring shifts to `--accent-2`; **no fill** | As Button 2 | Lower-priority pill actions |
 | **Button 3** — filter chip | `chip cta-filter-chip` | `--card` fill, `--stroke` border, `--text-2` label, 20px radius | Border goes `--accent` | `scale(0.94)` | Filters. `.on` = accent ring, white label (dark) / black label (light) |
 | **Button 4** — sheet secondary bar | `btn secondary` | `--card-2` fill, 1px `--stroke`, `--text` label, full width | `brightness(1.08)` | `scale(0.97)` | **+ Add flight**, Add person. Leading `+` icon |
-| Sheet primary | `btn` | `--accent` fill, white 16.5px/500, 15px padding, 16px radius, full width | `brightness(1.08)` | `scale(0.97)` | The single **Save** at the foot of a sheet |
+| Sheet primary | `btn` | `--accent` fill, white 16px/500, 15px padding, 16px radius, full width | `brightness(1.08)` | `scale(0.97)` | The single **Save** at the foot of a sheet |
 | CTA gradient | `btn cta` | `--cta-gradient-bg`, 1px `--cta-gradient-border`, accent glow (`--cta-gradient-shadow`) | `--cta-gradient-bg-hover` | `scale(0.97)`, press shadow | Page-header primary action |
 | CTA secondary | `btn cta-secondary` | `--cta-secondary-bg`, 1px `--cta-secondary-border`, 600 weight | `--cta-secondary-bg-hover` | `scale(0.97)` | Secondary header action |
 | Ghost | `btn ghost` | No fill, `--accent-2` text | brightness | `scale(0.97)` | Tertiary in-sheet action |
@@ -221,7 +224,7 @@ Every component below already exists in `styles.css`. **Reuse the class; do not 
 States common to every button:
 
 - **Focus:** the global `:focus-visible` style: a 2px `--accent-2` outline, 2px offset, 8px rounding. Never remove it.
-- **Disabled:** `:disabled`, opacity 0.55 (`.btn:disabled`). New controls also add `cursor:not-allowed` and cancel their hover change. Never hide a disabled primary action; disable it and say why nearby.
+- **Disabled:** `:disabled`, opacity 0.55, `cursor:not-allowed`, and no hover change (`.btn:disabled` and its `:hover` overrides). Never hide a disabled primary action; disable it and say why nearby.
 - **Loading:** an 18px `.spin` inside the button. Keep the button's width (no layout jump) and disable it.
 
 Combinations:
@@ -247,7 +250,7 @@ Classes: `.input`, `.textarea`, `select.input`, wrapped in `.field` with a `<lab
 - **Error:** border `--red`, with a 13px `--red` message under the field. Don't rely on a red border alone.
 - **Textarea:** `resize:none`, min-height 90px, line-height 1.45.
 - **Pairs:** `.row-2` puts two fields side by side with a 12px gap. Stack them at ≤380px.
-- **Dates and times** always use the app's date/time picker (`.dt-picker`), never a raw `<input type="date">`. Display dates with the engine's `fmtDate` helpers, never `toLocaleDateString` ad hoc.
+- **Dates and times:** write a normal `<input type="date">` or `type="time"` inside a sheet. `enhanceDateTimeFields` (in `src/engine/app.ts`) makes it read-only and opens the app's own picker (`.dt-picker`) instead of the browser's. Display dates with the engine's `fmtDate` helpers, never `toLocaleDateString` ad hoc.
 
 ### 5.3 Cards
 
@@ -305,14 +308,17 @@ Open them with `openSheetReact(title, kind, props)`. Do not build one-off overla
   - Esc closes the top layer in this order: viewer, then date picker, then sheet. It does nothing while focus is in an input, textarea or select.
   - A scrim click closes the sheet.
   - While a sheet is open the page behind does not scroll (`#app.sheet-open #screen{overflow:hidden}`), and heavy `backdrop-filter`s are switched off for smooth motion.
-- **Focus (required for new sheets; not yet done app-wide):** move focus to the first field or the title on open, and back to the control that opened the sheet on close.
+- **Focus:**
+  - Every sheet is a `role="dialog"` with `aria-modal` and its title as the label.
+  - On open, focus moves to the sheet title. It's the title rather than the first field so phones don't pop the keyboard.
+  - When the sheet stack fully closes, focus returns to the control that opened the first sheet (`rememberSheetOpener` / `restoreSheetFocus` in `src/engine/app.ts`). A nested sheet reopening its parent keeps focus inside.
 - **Destructive confirms** use a small centred sheet with `btn danger` + `btn secondary`. Never use the browser's `confirm()`.
 
 ### 5.6 Supporting components (quick reference)
 
 - **Segmented control** `.seg`: `--card` track, 13px radius, 3px padding and gap; buttons 13.5px/500 `--text-2`; `.on` = `--accent` fill, white label.
 - **Toast** `#toast`:
-  - `rgba(40,40,48,.94)` with a 20px blur, 1px `--stroke-strong`, 14px radius, 14.5px/600
+  - `rgba(40,40,48,.94)` with a 20px blur, 1px `--stroke-strong`, 14px radius, 14px/600
   - rises 20px into place over 300ms
   - sits above the tab bar on phones and 28px from the bottom on desktop
   - one line of plain language; actions, if any, go inside it
@@ -362,7 +368,7 @@ Tokens:
 
 - **Hover lives inside `@media (hover:hover)`.** Touch devices must never get stuck hover states.
 - **Every press gives instant feedback**: a scale or a `--card-press` background within 120ms.
-- **Respect `prefers-reduced-motion: reduce`.** Drop transforms and slides to an instant change or a ≤150ms opacity fade. Each new animated component adds its own reduced-motion block next to its rules.
+- **Respect `prefers-reduced-motion: reduce`.** A global rule near the top of `styles.css` cuts every animation and transition to near-zero. Components that need a gentler fallback (e.g. keep a ≤150ms opacity fade) add their own reduced-motion block next to their rules.
 - **Haptics** (`haptic()`) go only on user-initiated, meaningful moments (save, toggle, drag drop). The engine guards them with `navigator.userActivation`.
 
 ---
@@ -394,7 +400,7 @@ Tokens:
 - **Don't** write hover styles outside `@media (hover:hover)`, or remove `:focus-visible` outlines.
 - **Don't** stack two primary actions in one view, or combine `cta-outline` and `cta-solid` on one control.
 - **Don't** build ad-hoc overlays, `alert()` or `confirm()`. Use sheets via `openSheetReact`.
-- **Don't** use native `<input type="date|time">` or locale-default date formatting. Use the app's picker and `fmtDate`.
+- **Don't** open the browser's own date/time picker (let `enhanceDateTimeFields` take over) or use locale-default date formatting. Use `fmtDate`.
 - **Don't** add new inline `onclick="…"` HTML in engine templates. New interactive UI is React with real handlers. (Existing inline handlers are being migrated away.)
 - **Don't** animate layout properties, replay entrance animations on background sync, or ship motion without a reduced-motion fallback.
 - **Don't** change the show page's section names or the per-screen intro tips without the product owner asking. Both are deliberate.
