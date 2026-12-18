@@ -254,6 +254,16 @@ export function SheetHost(){
     }
   }, [sheet?.key, sheet?.open, sheet?.bodyHTML, sheet?.bodyKind, sheet?.bodyProps, sheet?.opts]);
 
+  /* Move focus into each newly opened sheet (its title, so phones don't pop the
+     keyboard). The engine gives focus back to the opener on close. */
+  useEffect(() => {
+    const el = sheetRef.current;
+    if(!sheet?.open || !el) return;
+    if(el.contains(document.activeElement)) return;
+    const title = el.querySelector('.sheet-title') as HTMLElement | null;
+    try{ title?.focus({ preventScroll: true }); }catch(_){}
+  }, [sheet?.key, sheet?.open]);
+
   if(!sheet || !sheet.open || !app) return null;
 
   const opts = sheet.opts || {};
@@ -261,11 +271,11 @@ export function SheetHost(){
   const reactBody = sheet.bodyKind ? resolveSheetBody(sheet.bodyKind, sheet.bodyProps || {}) : null;
 
   return createPortal(
-    <div ref={sheetRef} className={`sheet${full ? ' full' : ''}${shown && !sheet.closing ? ' on' : ''}`}>
+    <div ref={sheetRef} className={`sheet${full ? ' full' : ''}${shown && !sheet.closing ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label={sheet.title || undefined}>
       {full ? (
         <div className="sheet-head sheet-full-head show-cta-head bordered">
           <button type="button" className="link-btn plain" onClick={() => call('closeSheet')}>Cancel</button>
-          <div className="sheet-title">{sheet.title}</div>
+          <div className="sheet-title" tabIndex={-1}>{sheet.title}</div>
           <button
             type="button"
             className="link-btn"
@@ -279,8 +289,8 @@ export function SheetHost(){
         <div className="sheet-top show-cta-head">
           <div className="grabber" />
           <div className="sheet-head">
-            <div className="sheet-title">{sheet.title}</div>
-            <button type="button" className="header-btn" style={{ width: 32, height: 32 }} onClick={() => {
+            <div className="sheet-title" tabIndex={-1}>{sheet.title}</div>
+            <button type="button" className="header-btn" aria-label="Close" style={{ width: 32, height: 32 }} onClick={() => {
               if(opts.closeHandler) call(opts.closeHandler, opts.closeArg);
               else call('closeSheet');
             }}>

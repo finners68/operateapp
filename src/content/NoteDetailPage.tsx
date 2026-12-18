@@ -70,7 +70,7 @@ export default function NoteDetailPage({ noteId }: Record<string, any>){
           <button
             type="button"
             className="btn secondary"
-            style={{ fontSize: 13, padding: '6px 12px', borderRadius: 9, flex: 1, justifyContent: 'flex-start', textAlign: 'left' }}
+            style={{ fontSize: 13, padding: '6px 12px', borderRadius: 10, flex: 1, justifyContent: 'flex-start', textAlign: 'left' }}
             onClick={() => call('sheetMoveNoteToFolder', note.id)}
           >
             {folderLabel}
@@ -80,7 +80,7 @@ export default function NoteDetailPage({ noteId }: Record<string, any>){
         <textarea
           id="note-body"
           className="textarea"
-          style={{ minHeight: '60dvh', fontSize: 16.5, border: 'none', background: 'none', padding: 2 }}
+          style={{ minHeight: '60dvh', fontSize: 16, border: 'none', background: 'none', padding: 2 }}
           placeholder="Start writing…"
           defaultValue={note.body || ''}
           key={`body-${note.id}`}

@@ -730,7 +730,7 @@ function FlightPaxList({ eid, fid, initial }: Record<string, any>){
 
 function PaxRow({ pax, eid, fid, onRemove }: Record<string, any>){
   const pid=pax.id || call('uid','pax') || `pax-${Math.random()}`;
-  return <div className="fl-pax-row" data-pax-id={pid} style={{border:'1px solid var(--stroke)',borderRadius:12,padding:12,marginBottom:8}}>
+  return <div className="fl-pax-row" data-pax-id={pid} style={{border:'1px solid var(--stroke)',borderRadius:11,padding:12,marginBottom:8}}>
     <div className="row-2"><Field label="Name"><input className="input fl-pax-name" defaultValue={pax.name||''} placeholder="Passenger name"/></Field><Field label="Seat"><input className="input fl-pax-seat" defaultValue={pax.seat||''} placeholder="4A"/></Field></div>
     <Field label="Booking reference"><input className="input fl-pax-ref" defaultValue={pax.booking_reference||pax.bookingRef||''} placeholder="ABC123"/></Field>
     {fid ? (

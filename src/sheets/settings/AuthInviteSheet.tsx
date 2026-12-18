@@ -106,7 +106,7 @@ export function AuthInviteSheet({ orgId = '', orgName = '' }: { orgId?: string; 
             </div>
             <div className="invite-code-display">{result.invite_code}</div>
           </div>
-          <div className="card" style={{ padding: 12, wordBreak: 'break-all', fontSize: 12.5, color: 'var(--text-2)', marginBottom: 12 }}>
+          <div className="card" style={{ padding: 12, wordBreak: 'break-all', fontSize: 12, color: 'var(--text-2)', marginBottom: 12 }}>
             {result.link}
           </div>
           <button type="button" className="btn secondary" disabled={busy} onClick={() => { call('copyText', result.invite_code); call('toast', 'Code copied', 'check'); }}>

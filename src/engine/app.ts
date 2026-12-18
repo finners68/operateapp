@@ -476,7 +476,8 @@ function initKeyboard(){
     if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if(document.getElementById('viewer')?.classList.contains('on')){ closeViewer(); return; }
     if(dtPickerEl){ closeDateTimePicker(); return; }
-    if(sheetEl) closeSheet();
+    /* React sheets live in the shell, not in sheetEl — check the DOM. */
+    if(sheetEl || document.querySelector('#app .sheet')) closeSheet();
     else if(overlay) back();
   });
   initKeyboardClickables();
@@ -907,7 +908,23 @@ let sheetEl = null;
 /* Stack of panels to reopen when the user dismisses a nested edit sheet
    (e.g. Flights → back to Edit show, instead of closing everything). */
 let sheetReturnStack = [];
+/* The control that opened the outermost sheet: focus goes back to it when the
+   sheet stack fully closes (DESIGN.md §5.5). Nested sheets keep the original. */
+let sheetOpener = null;
+function rememberSheetOpener(){
+  const a = document.activeElement as HTMLElement | null;
+  if(!a || a === document.body || (a.closest && a.closest('.sheet'))) return;
+  sheetOpener = a;
+}
+function restoreSheetFocus(){
+  const el = sheetOpener;
+  sheetOpener = null;
+  if(!el || !el.isConnected || typeof el.focus !== 'function') return;
+  if(document.querySelector('#app .sheet')) return;
+  try{ el.focus({ preventScroll: true }); }catch(_){}
+}
 function openSheet(title, bodyHTML, opts: EngineRow={}){
+  rememberSheetOpener();
   closeSheet(true, { noReturn: true });
   if(opts.clearReturn) sheetReturnStack = [];
 
@@ -948,6 +965,7 @@ function openSheet(title, bodyHTML, opts: EngineRow={}){
 }
 /* React sheet body — same open/close chrome, component from registry by bodyKind. */
 function openSheetReact(title, bodyKind, bodyProps, opts: EngineRow={}){
+  rememberSheetOpener();
   closeSheet(true, { noReturn: true });
   if(opts.clearReturn) sheetReturnStack = [];
 
@@ -983,6 +1001,7 @@ function closeSheet(instant?, opts: EngineRow={}){
   const scrim = $('#scrim');
   closeDateTimePicker(true);
   const ret = (!opts.noReturn && !instant) ? sheetReturnStack.pop() : null;
+  const giveBackFocus = !opts.noReturn && !ret;
 
   if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.chromeCloseSheet === 'function'
       && typeof OperateReact.isShellMounted === 'function' && OperateReact.isShellMounted()){
@@ -991,6 +1010,7 @@ function closeSheet(instant?, opts: EngineRow={}){
       if(app) app.classList.remove('sheet-open');
       sheetEl = null;
       if(ret) setTimeout(()=>reopenSheetReturn(ret), 0);
+      else if(giveBackFocus) setTimeout(restoreSheetFocus, 0);
     };
     OperateReact.chromeCloseSheet(!!instant, finish);
     return;
@@ -1000,6 +1020,7 @@ function closeSheet(instant?, opts: EngineRow={}){
     scrim.classList.remove('on');
     if(app) app.classList.remove('sheet-open');
     if(ret) setTimeout(()=>reopenSheetReturn(ret), 0);
+    else if(giveBackFocus) setTimeout(restoreSheetFocus, 0);
     return;
   }
   const s = sheetEl; sheetEl=null; scrim.classList.remove('on');
@@ -1007,6 +1028,7 @@ function closeSheet(instant?, opts: EngineRow={}){
     s.remove();
     if(!sheetEl && app) app.classList.remove('sheet-open');
     if(ret) reopenSheetReturn(ret);
+    else if(giveBackFocus) restoreSheetFocus();
   };
   if(instant){
     finish();

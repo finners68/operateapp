@@ -68,7 +68,7 @@ export default function NoteFolderPage({ folderId }: Record<string, any>){
       </div>
       <div className="screen-pad">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '4px 2px 14px' }}>
-          <div className="ic" style={{ background: 'var(--card-2)', color: 'var(--text-2)', width: 40, height: 40, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div className="ic" style={{ background: 'var(--card-2)', color: 'var(--text-2)', width: 40, height: 40, borderRadius: 11, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="folder" size={20} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
