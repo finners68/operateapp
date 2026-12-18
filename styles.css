@@ -107,10 +107,10 @@
     var(--bg);
   /* Home greeting strip — fades into --app-shell-bg (no hard edge under the hero). */
   --home-header-ambience:
-    radial-gradient(ellipse 120% 140% at 50% -8%, color-mix(in srgb, var(--accent) 32%, transparent), transparent 72%),
-    radial-gradient(ellipse 90% 120% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 68%),
-    radial-gradient(ellipse 85% 110% at 0% 12%, rgba(132, 32, 88, 0.18), transparent 70%);
-  --home-header-ambience-fade:linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.92) 28%, rgba(0, 0, 0, 0.55) 62%, rgba(0, 0, 0, 0.18) 88%, transparent 100%);
+    radial-gradient(900px 360px at 50% -20%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    radial-gradient(760px 300px at 100% -4%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 58%),
+    radial-gradient(680px 280px at 4% 8%, rgba(132,32,88,0.16), transparent 62%);
+  --home-header-ambience-fade:linear-gradient(to bottom, #000 0%, #000 36%, rgba(0,0,0,0.5) 58%, transparent 100%);
 }
 
 /* ---------- Light appearance (tokens only — dark :root unchanged) ---------- */
@@ -173,10 +173,10 @@
     radial-gradient(900px 500px at 100% 0%, color-mix(in srgb, var(--accent) 4%, transparent), transparent 55%),
     var(--bg);
   --home-header-ambience:
-    radial-gradient(ellipse 120% 140% at 50% -8%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 74%),
-    radial-gradient(ellipse 90% 120% at 100% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
-    radial-gradient(ellipse 85% 110% at 0% 12%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 72%);
-  --home-header-ambience-fade:linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.9) 28%, rgba(0, 0, 0, 0.5) 62%, rgba(0, 0, 0, 0.16) 88%, transparent 100%);
+    radial-gradient(900px 360px at 50% -20%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 72%),
+    radial-gradient(760px 300px at 100% -4%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%),
+    radial-gradient(680px 280px at 4% 8%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 64%);
+  --home-header-ambience-fade:linear-gradient(to bottom, #000 0%, #000 34%, rgba(0,0,0,0.45) 56%, transparent 100%);
 }
 [data-theme="light"] body{text-shadow:none;}
 [data-theme="light"] #app{background:var(--app-shell-bg);}
@@ -690,26 +690,25 @@ body{touch-action:manipulation;}
   border-radius:0 0 22px 22px;
   overflow:hidden;
 }
-/* Ambient wash behind home — full scroll height on .home-tab, not just the greeting strip. */
-.home-tab{
+/* Ambient wash behind greeting — one layer on .home-permanent, not a boxed hero fill. */
+.home-tab .home-permanent{
   position:relative;
   isolation:isolate;
 }
-.home-tab::before{
+.home-tab .home-permanent::before{
   content:'';
   position:absolute;
   left:0;
   right:0;
-  top:0;
-  bottom:0;
-  min-height:100%;
+  top:calc(-1 * var(--safe-top));
+  height:min(56vh, 360px);
   pointer-events:none;
   z-index:0;
   background:var(--home-header-ambience);
   -webkit-mask-image:var(--home-header-ambience-fade);
   mask-image:var(--home-header-ambience-fade);
 }
-.home-tab > *{
+.home-tab .home-permanent > *{
   position:relative;
   z-index:1;
 }
@@ -3586,15 +3585,17 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
 /* Operate O loader: the ring stays still and the dash steps round in half
    turns — turn, pause, turn. The dash is symmetrical, so each loop starts
    level and repeats seamlessly. Used everywhere the app is loading. */
-.op-loader{display:block;flex-shrink:0;}
+.op-loader{display:block;flex-shrink:0;color:var(--loader-color, #fff);}
+[data-theme="light"] .op-loader{--loader-color:var(--text-title, #111);}
+.btn .op-loader{--loader-color:currentColor;}
 .op-loader-dash{transform-box:view-box;transform-origin:512px 512px;}
 .op-loader.spin .op-loader-dash,
 html.is-refreshing .op-loader.sync-aware .op-loader-dash{
-  animation:op-loader-step .8s infinite;
+  animation:op-loader-step 1.2s infinite;
 }
 @keyframes op-loader-step{
   0%{transform:rotate(0deg);animation-timing-function:cubic-bezier(.65,0,.35,1);}
-  56%{transform:rotate(180deg);}
+  37.5%{transform:rotate(180deg);}
   100%{transform:rotate(180deg);}
 }
 @media (prefers-reduced-motion: reduce){
@@ -3607,7 +3608,6 @@ html.is-refreshing .op-loader.sync-aware .op-loader-dash{
   }
 }
 @keyframes op-loader-pulse{50%{opacity:.35;}}
-.btn .op-loader{color:currentColor;}
 .app-boot-mark{display:flex;justify-content:center;color:var(--accent-2);margin-bottom:4px;}
 .btn-row{display:flex;gap:11px;}
 .btn-row>.btn{flex:1;}
@@ -7517,7 +7517,7 @@ html,body{overscroll-behavior:none;}
 /* While pulling, the O's dash turns with the finger (half a turn at the
    refresh point); once refreshing it steps round like every other loader. */
 .pull-refresh:not(.loading) .op-loader-dash{transform:rotate(calc(var(--pull-p, 0) * 180deg));}
-.pull-refresh.loading .op-loader-dash{animation:op-loader-step .8s infinite;}
+.pull-refresh.loading .op-loader-dash{animation:op-loader-step 1.2s infinite;}
 @media (min-width:900px){
   .pull-refresh{display:none !important;}
 }
@@ -7999,7 +7999,7 @@ html,body{overscroll-behavior:none;}
   .nav-refresh:hover{color:var(--text-2);}
   }
   .nav-refresh.spinning .op-loader-dash{
-    animation:op-loader-step .8s infinite;
+    animation:op-loader-step 1.2s infinite;
   }
 
   #app.sidebar-hidden .nav-brand-name{
