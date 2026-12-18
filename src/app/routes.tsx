@@ -1,4 +1,11 @@
-import { useParams } from 'react-router-dom';
+import { useSyncExternalStore } from 'react';
+import { Navigate, useParams } from 'react-router-dom';
+import { getSide, subscribeSide } from '../venue/side.js';
+import VenueHomePage from '../venue/VenueHomePage.jsx';
+import VenueShowsPage from '../venue/VenueShowsPage.jsx';
+import VenueCalendarPage from '../venue/VenueCalendarPage.jsx';
+import VenueBookingPage from '../venue/VenueBookingPage.jsx';
+import { VenueArtistPage, VenueArtistsPage } from '../venue/VenueArtistsPage.jsx';
 import HomePage from '../home/HomePage.jsx';
 import CalendarPage from '../calendar/CalendarPage.jsx';
 import ShowsListPage from '../shows-list/ShowsListPage.jsx';
@@ -19,6 +26,13 @@ import PastShowsPage from '../calendar/PastShowsPage.jsx';
 import StatsPage from '../stats/StatsPage.jsx';
 import ItineraryPage from '../itinerary/ItineraryPage.jsx';
 import WrappedPage from '../wrapped/WrappedPage.jsx';
+
+/** Renders the artist-side or venue-side page for a path. */
+function BySide({ artist, venue }: { artist: any; venue: any }){
+  const side = useSyncExternalStore(subscribeSide, getSide, () => 'artist');
+  return side === 'venue' ? venue : artist;
+}
+const toHome = <Navigate to="/" replace />;
 
 function ShowRoute(){
   const { id } = useParams();
@@ -46,12 +60,16 @@ function InvoiceRoute(){
 }
 
 export const appRoutes = [
-  { path: '/', element: <HomePage /> },
-  { path: '/calendar', element: <CalendarPage /> },
-  { path: '/shows', element: <ShowsListPage /> },
+  { path: '/', element: <BySide artist={<HomePage />} venue={<VenueHomePage />} /> },
+  { path: '/calendar', element: <BySide artist={<CalendarPage />} venue={<VenueCalendarPage />} /> },
+  { path: '/shows', element: <BySide artist={<ShowsListPage />} venue={<VenueShowsPage />} /> },
   { path: '/shows/:id', element: <ShowRoute /> },
-  { path: '/trips', element: <TripModePage /> },
-  { path: '/trips/:id', element: <TripRoute /> },
+  { path: '/bookings/:id', element: <BySide artist={toHome} venue={<VenueBookingPage />} /> },
+  { path: '/artists', element: <BySide artist={toHome} venue={<VenueArtistsPage />} /> },
+  { path: '/artists/:id', element: <BySide artist={toHome} venue={<VenueArtistPage />} /> },
+  /* No tour mode on the venue side. */
+  { path: '/trips', element: <BySide artist={<TripModePage />} venue={toHome} /> },
+  { path: '/trips/:id', element: <BySide artist={<TripRoute />} venue={toHome} /> },
   { path: '/ideas', element: <ContentTabPage /> },
   { path: '/ideas/:id', element: <IdeaRoute /> },
   { path: '/notes/folder/:id', element: <NoteFolderRoute /> },
@@ -66,5 +84,5 @@ export const appRoutes = [
   { path: '/stats', element: <StatsPage /> },
   { path: '/itinerary', element: <ItineraryPage /> },
   { path: '/wrapped', element: <WrappedPage /> },
-  { path: '*', element: <HomePage /> },
+  { path: '*', element: <BySide artist={<HomePage />} venue={<VenueHomePage />} /> },
 ];

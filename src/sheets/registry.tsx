@@ -33,6 +33,7 @@ import {
 } from './misc/MiscSheets.jsx';
 import TripContactsSheet from './trip/TripContactsSheet.jsx';
 import HomeWidgetsSheet from './home/HomeWidgetsSheet.jsx';
+import { VenueArtistSheet, VenueBookingSheet, VenueProfileSheet, VenueSideSheet } from '../venue/VenueSheets.jsx';
 
 export const SHEET_KINDS = Object.freeze({
   'auth.chooseOrg': ChooseOrgSheet,
@@ -118,6 +119,11 @@ export const SHEET_KINDS = Object.freeze({
   'contact.edit': ContactEditSheet,
 
   'home.widgets': HomeWidgetsSheet,
+
+  'venue.booking': VenueBookingSheet,
+  'venue.artist': VenueArtistSheet,
+  'venue.profile': VenueProfileSheet,
+  'venue.side': VenueSideSheet,
 });
 
 export function resolveSheetBody(kind: any, props: any = {}){
