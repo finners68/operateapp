@@ -666,6 +666,20 @@ function pruneEditTimes(){
   });
 }
 
+/* Edit times this device has recorded on the server, so a "newer" server
+   time that this device wrote itself is never treated as someone else's edit. */
+function rememberOwnClaims(items){
+  if(!store) return;
+  if(!store._claimedAt || typeof store._claimedAt !== 'object') store._claimedAt = Object.create(null);
+  items.forEach(it => { store._claimedAt[it.table + ':' + it.id] = Date.parse(it.edited_at); });
+}
+function isOwnClaim(c){
+  const mine = store && store._claimedAt && store._claimedAt[c.table + ':' + c.id];
+  const theirs = Date.parse(c.server_edited_at);
+  /* Postgres keeps microseconds; compare to the millisecond. */
+  return Number.isFinite(mine) && Number.isFinite(theirs) && Math.abs(mine - theirs) < 1;
+}
+
 function dropDirtyId(dirty, table, id){
   const d = dirty && dirty[table];
   if(d instanceof Set) d.delete(id);
@@ -678,8 +692,19 @@ async function pushToSupabaseV2(orgId, dirtyIn){
   if(isEmptyDirty(dirty)) return null;
 
   pruneEditTimes();
-  const claim = await claimNewestEdits(sb, newestWinsItems(dirty));
-  const conflicts = claim ? claim.conflicts : [];
+  const items = newestWinsItems(dirty);
+  const claim = await claimNewestEdits(sb, items);
+  let conflicts = claim ? claim.conflicts : [];
+  /* A "newer" time this device wrote itself is not a conflict: claim again at
+     that time (equal times save) and keep the edit. */
+  const own = conflicts.filter(isOwnClaim);
+  if(own.length){
+    const retry = own.map(c => ({ table: c.table, id: c.id, edited_at: c.server_edited_at }));
+    const again = await claimNewestEdits(sb, retry);
+    const still = again ? again.conflicts : retry;
+    conflicts = conflicts.filter(c => !isOwnClaim(c)).concat(still);
+  }
+  if(claim) rememberOwnClaims(items.filter(it => !conflicts.some(c => c.table === it.table && c.id === it.id)));
   conflicts.forEach(c => {
     dropDirtyId(dirty, c.table, c.id);
     dropDirtyId(store._dirty, c.table, c.id);
@@ -688,19 +713,22 @@ async function pushToSupabaseV2(orgId, dirtyIn){
 
   const result = isEmptyDirty(dirty) ? null : await pushToSupabaseV2Rows(orgId, dirty);
 
-  /* New items only exist after the save, so record their edit time now. */
+  /* New items only exist after the save, so record their edit time now —
+     the time the person made the edit, not "now". Stamping "now" made the
+     server copy look newer than edits made while this save was in flight,
+     so the next save reported this device's own edits as a conflict. */
   if(claim && claim.missing.length){
-    const again = claim.missing
-      .map(m => ({ table: m.table, id: m.id, edited_at: new Date(Date.now()).toISOString() }));
-    claimNewestEdits(sb, again);
+    const again = claim.missing.map(m => {
+      const sent = items.find(it => it.table === m.table && it.id === m.id);
+      return { table: m.table, id: m.id, edited_at: sent ? sent.edited_at : new Date().toISOString() };
+    });
+    rememberOwnClaims(again);
+    await claimNewestEdits(sb, again);
   }
 
   if(conflicts.length){
-    const first = newestWinsLabel(conflicts[0].table, conflicts[0].id);
-    const msg = conflicts.length === 1
-      ? `${first} was changed on another device more recently. Kept the newer version.`
-      : `${conflicts.length} items were changed on another device more recently. Kept the newer versions.`;
-    if(typeof toast === 'function') toast(msg, 'refresh');
+    /* Someone else's newer edit wins. Load it quietly — no message. */
+    console.info('newest-wins: kept newer server copies', conflicts.map(c => newestWinsLabel(c.table, c.id)));
     setTimeout(() => {
       if(typeof loadFromSupabase === 'function') loadFromSupabase(orgId).catch(()=>{});
     }, 0);
