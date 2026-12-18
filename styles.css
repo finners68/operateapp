@@ -3583,7 +3583,7 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
   background:var(--cta-secondary-bg-hover);
 }
 /* Operate O loader: the ring stays still and the dash steps round in half
-   turns — turn, pause, turn. The dash is symmetrical, so each loop starts
+   turns — a 0.45s turn, then a 1.15s pause. The dash is symmetrical, so each loop starts
    level and repeats seamlessly. Used everywhere the app is loading. */
 .op-loader{display:block;flex-shrink:0;color:var(--loader-color, #fff);}
 [data-theme="light"] .op-loader{--loader-color:var(--text-title, #111);}
@@ -3591,11 +3591,11 @@ select.input{appearance:none;-webkit-appearance:none;background-image:url("data:
 .op-loader-dash{transform-box:view-box;transform-origin:512px 512px;}
 .op-loader.spin .op-loader-dash,
 html.is-refreshing .op-loader.sync-aware .op-loader-dash{
-  animation:op-loader-step 1.2s infinite;
+  animation:op-loader-step 1.6s infinite;
 }
 @keyframes op-loader-step{
   0%{transform:rotate(0deg);animation-timing-function:cubic-bezier(.65,0,.35,1);}
-  37.5%{transform:rotate(180deg);}
+  28%{transform:rotate(180deg);}
   100%{transform:rotate(180deg);}
 }
 @media (prefers-reduced-motion: reduce){
@@ -7517,7 +7517,7 @@ html,body{overscroll-behavior:none;}
 /* While pulling, the O's dash turns with the finger (half a turn at the
    refresh point); once refreshing it steps round like every other loader. */
 .pull-refresh:not(.loading) .op-loader-dash{transform:rotate(calc(var(--pull-p, 0) * 180deg));}
-.pull-refresh.loading .op-loader-dash{animation:op-loader-step 1.2s infinite;}
+.pull-refresh.loading .op-loader-dash{animation:op-loader-step 1.6s infinite;}
 @media (min-width:900px){
   .pull-refresh{display:none !important;}
 }
@@ -7999,7 +7999,7 @@ html,body{overscroll-behavior:none;}
   .nav-refresh:hover{color:var(--text-2);}
   }
   .nav-refresh.spinning .op-loader-dash{
-    animation:op-loader-step 1.2s infinite;
+    animation:op-loader-step 1.6s infinite;
   }
 
   #app.sidebar-hidden .nav-brand-name{
