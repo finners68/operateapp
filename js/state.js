@@ -1618,6 +1618,9 @@ function showSetEndMs(e) {
 function showTimelineSortKey(e, item) {
     const time = item && (item.time || item.start || item.setTime) || '';
     let mins = clockMinutes(time);
+    /* Sound check keeps its clock in the text, not in .time. */
+    if (mins == null)
+        mins = showTimelineStepClock(item);
     if (mins == null) {
         // No time: keep it on its own day instead of after everything else.
         // A hotel check-in goes mid-afternoon; anything else goes at midday.

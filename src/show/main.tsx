@@ -51,6 +51,9 @@ export function mountApp(el?: any){
   appMounted = true;
   navApi.setAppMounted(true);
   if(typeof notifyStore === 'function') notifyStore();
+  if(typeof window !== 'undefined' && typeof window.syncAuthChromeAfterMount === 'function'){
+    window.syncAuthChromeAfterMount();
+  }
 }
 
 export function isAppMounted(){

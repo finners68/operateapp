@@ -268,6 +268,8 @@ Classes: `.card` (`.tap` makes it pressable, `.flush` has no padding and clips i
   - the stay card top row
   - contact bucket heads (`.show-contacts-bucket-head`)
   - every journey card (`.flight-card-flight`)
+  - home widget headers (`WidgetHead`)
+  - on the show overview (`.show-brief`), only the timeline: the readiness, contacts, notes and files panels stay plain
 - **Travel subsection headers** (Flights, Ground transport, Trains…) use the flat chip surface of `.show-qa-chip` instead.
 - **Empty states:** `.empty` holds a 74px gradient icon tile, a 17px/600 `--text-2` title, a 14px/1.5 explanation and at most one `btn`. `.empty-inline` is the compact version used inside cards.
 - **Intro tips:** `.page-intro` (accent-soft gradient, 22px radius). They are dismissable per screen and never block content.

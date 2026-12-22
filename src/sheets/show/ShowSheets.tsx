@@ -15,6 +15,8 @@ import {
   isArtistAccount,
 } from '../../show/showBasicsFields.jsx';
 import { Icon } from '../../show/ui.jsx';
+import { VenueAddressAutocomplete } from '../../components/venue-address-autocomplete.jsx';
+import { AirportSearchField } from '../../components/airport-search-field.jsx';
 import { call, enhanceDateTimeFields, getCats, getDaySheetText, getDriverJourneys, getEvent, getPassFileAccept, getStore, parseDT, subscribeStore } from '../../api/operate.js';
 
 import { clickableProps } from '../../components/clickable.js';
@@ -103,41 +105,6 @@ function parseIata(v: any){
   if(/^[A-Z]{3}$/.test(s)) return s;
   const m = s.match(/\b([A-Z]{3})\b/);
   return m ? m[1] : '';
-}
-function AirportIataField({ id, label, initial }: Record<string, any>){
-  const [code, setCode] = useState(() => parseIata(initial));
-  const name = code.length === 3 ? String(call('airportName', code) || '') : '';
-  const ok = code.length === 3 && !!name;
-  return (
-    <div className="field">
-      <label>{label}</label>
-      <input
-        id={id}
-        className="input"
-        value={code}
-        maxLength={3}
-        placeholder="MAN"
-        autoCapitalize="characters"
-        autoCorrect="off"
-        spellCheck={false}
-        style={{ textTransform: 'uppercase' }}
-        onChange={(e: any) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3))}
-      />
-      <div
-        className="hint"
-        style={{
-          textAlign: 'left',
-          padding: '6px 2px 0',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          color: ok ? 'var(--text)' : (code.length === 3 ? 'var(--red)' : 'var(--text-3)'),
-        }}
-      >
-        {ok ? name : (code.length === 3 ? 'That isn’t a known airport code.' : 'Enter 3 letter code')}
-      </div>
-    </div>
-  );
 }
 const flipArrangement = (current: string, setArrange: (v: string) => void) => {
   setArrange(current === 'time' ? 'pre' : 'time');
@@ -255,6 +222,14 @@ const Swatches = ({ id, selected = 'purple', allowDefault = false }: Record<stri
 };
 const eventOf = (props: any) => props.event || getEvent(props.eid || props.id) || {};
 
+function showEventHasAdvancedBasics(e: Record<string, any> | null | undefined) {
+  if (!e) return false;
+  return Boolean(
+    e.arrival || e.endTime
+      || (e.status && e.status !== 'confirmed') || e.content || (e.notes && String(e.notes).trim()),
+  );
+}
+
 export function ShowEventSheet({ eid, event }: Record<string, any>){
   const e = event || (eid ? getEvent(eid) : null);
   const now = new Date();
@@ -266,6 +241,11 @@ export function ShowEventSheet({ eid, event }: Record<string, any>){
   const [status, setStatus] = useState(e?.status || 'confirmed');
   const [artist, setArtist] = useState(initialArtist);
   const [content, setContent] = useState(initialContent);
+  const [advancedOpen, setAdvancedOpen] = useState(() => showEventHasAdvancedBasics(e));
+  const refreshPreview = () => {
+    call('updateEventPreviewVenue');
+    call('updateEventPreviewMeta');
+  };
   return <>
     <div className="dhero sheet-event-preview" id="ev-preview" style={{ background:`linear-gradient(155deg,${color}33,var(--card) 65%)`, borderColor:`${color}44` }}>
       <div className="cat-bar" style={{ background:color }} />
@@ -276,39 +256,52 @@ export function ShowEventSheet({ eid, event }: Record<string, any>){
         {call('eventPreviewMeta', e) || 'Place and date'}
       </div>
     </div>
-    <Field label="Event name" id="ev-event-name" uncontrolled value={e?.eventName} placeholder="e.g. Parklife, Support slot" onInput={() => call('updateEventPreviewVenue')} />
-    <Field label="Venue name" id="ev-venue" uncontrolled value={e?.venue} placeholder="e.g. Shelter" onInput={() => call('updateEventPreviewVenue')} />
-    <Field label="Address" id="ev-addr" value={e?.venueAddr} placeholder="Street and number" />
+    <Field label="Event" id="ev-event-name" uncontrolled value={e?.eventName} placeholder="e.g. Parklife, Support slot" onInput={() => call('updateEventPreviewVenue')} />
+    <Field label="Venue" id="ev-venue" uncontrolled value={e?.venue} placeholder="e.g. Shelter" onInput={() => call('updateEventPreviewVenue')} />
+    <div className="field picker-field" onClick={() => picker('ev-date')}><label>Date</label><input id="ev-date" type="date" className="input" defaultValue={date} onChange={() => call('updateEventPreviewMeta')} onClick={(x: any)=>{x.stopPropagation();picker('ev-date')}} /></div>
+    <div className="field picker-field" onClick={() => picker('ev-set')}><label>Set time</label><input id="ev-set" type="time" className="input" defaultValue={e?.setTime || '23:00'} onClick={(x: any)=>{x.stopPropagation();picker('ev-set')}} /></div>
+    <VenueAddressAutocomplete
+      inputId="ev-addr"
+      defaultValue={e?.venueAddr || ''}
+      onUpdated={refreshPreview}
+    />
     <Field label="Address line 2" id="ev-addr2" value={e?.venueAddr2} placeholder="Building, floor, unit (optional)" />
     <div className="row-2"><Field label="City" id="ev-city" uncontrolled value={e?.city} placeholder="Amsterdam" onInput={() => call('updateEventPreviewMeta')} /><Field label="Region" id="ev-region" value={e?.venueRegion} placeholder="North Holland" /></div>
     <div className="row-2"><Field label="Postcode" id="ev-postcode" value={e?.venuePostcode} placeholder="1012 AB" /><Field label="Country" id="ev-country" uncontrolled value={e?.country} placeholder="Netherlands" onInput={() => call('updateEventPreviewMeta')} /></div>
-    <div className="field picker-field" onClick={() => picker('ev-date')}><label>Date</label><input id="ev-date" type="date" className="input" defaultValue={date} onChange={() => call('updateEventPreviewMeta')} onClick={(x: any)=>{x.stopPropagation();picker('ev-date')}} /></div>
-    <div className="row-2">
+    <button
+      type="button"
+      className="btn secondary sheet-event-advanced-toggle"
+      aria-expanded={advancedOpen}
+      onClick={() => { setAdvancedOpen((v) => !v); call('haptic'); }}
+    >
+      <Icon name={advancedOpen ? 'chevUp' : 'chevDown'} size={16} />
+      {advancedOpen ? 'Hide advanced details' : 'Advanced details'}
+    </button>
+    <div className="sheet-event-advanced" id="ev-advanced" hidden={!advancedOpen}>
       <div className="field picker-field" onClick={() => picker('ev-arr')}><label>Arrival</label><input id="ev-arr" type="time" className="input" defaultValue={e?.arrival || ''} onClick={(x: any)=>{x.stopPropagation();picker('ev-arr')}} /></div>
-      <div className="field picker-field" onClick={() => picker('ev-set')}><label>Set time</label><input id="ev-set" type="time" className="input" defaultValue={e?.setTime || '23:00'} onClick={(x: any)=>{x.stopPropagation();picker('ev-set')}} /></div>
-    </div>
-    {eid ? (
-      <div className="field picker-field" onClick={() => picker('ev-end')}>
-        <label>End time</label>
-        <input id="ev-end" type="time" className="input" defaultValue={e?.endTime || ''} onClick={(x: any)=>{x.stopPropagation();picker('ev-end')}} />
-      </div>
-    ) : null}
-    {!isArtistAccount() ? (
-      <Field label="Artist">
-        <ArtistBasicsControl inputId="ev-artist" value={artist} onChange={setArtist} />
+      {eid ? (
+        <div className="field picker-field" onClick={() => picker('ev-end')}>
+          <label>End time</label>
+          <input id="ev-end" type="time" className="input" defaultValue={e?.endTime || ''} onClick={(x: any)=>{x.stopPropagation();picker('ev-end')}} />
+        </div>
+      ) : null}
+      {!isArtistAccount() ? (
+        <Field label="Artist">
+          <ArtistBasicsControl inputId="ev-artist" value={artist} onChange={setArtist} />
+        </Field>
+      ) : null}
+      {eid && e?.endTime && e?.setTime && e.endTime < e.setTime ? (
+        <div className="hint" style={{ textAlign:'left', padding:'0 2px 10px' }}>Ends after midnight — treated as the next morning, still on this show day.</div>
+      ) : null}
+      <Field label="Status">
+        <ShowStatusControl controlId="ev-status" value={status} onChange={setStatus} />
       </Field>
-    ) : null}
-    {eid && e?.endTime && e?.setTime && e.endTime < e.setTime ? (
-      <div className="hint" style={{ textAlign:'left', padding:'0 2px 10px' }}>Ends after midnight — treated as the next morning, still on this show day.</div>
-    ) : null}
-    <Field label="Status">
-      <ShowStatusControl controlId="ev-status" value={status} onChange={setStatus} />
-    </Field>
-    <Field label="Content To Capture">
-      <ContentCaptureControl inputId="ev-content" value={content} onChange={setContent} />
-    </Field>
-    {eid ? <NoteItemsField label="Internal notes" listId="ev-notes" value={e?.notes} placeholder="Team-only notes" /> : null}
-    <Field label="Colour"><Swatches id="ev-cat" selected={cat} /></Field>
+      <Field label="Content To Capture">
+        <ContentCaptureControl inputId="ev-content" value={content} onChange={setContent} />
+      </Field>
+      {eid ? <NoteItemsField label="Internal notes" listId="ev-notes" value={e?.notes} placeholder="Team-only notes" /> : null}
+      <Field label="Colour"><Swatches id="ev-cat" selected={cat} /></Field>
+    </div>
     {eid ? <button type="button" className="btn secondary" style={{marginBottom:10}} onClick={()=>{call('closeSheet',true,{noReturn:true});call('eventMenu',eid)}}><Icon name="edit" size={16} /> All show sections…</button> : null}
     <button type="button" className="btn" id="ev-save" onClick={()=>call('saveEvent',eid||'')}>{eid?'Save changes':'Add show'}</button><Spacer />
   </>;
@@ -752,11 +745,12 @@ export function ShowFlightSheet({ eid, fid, flight, passengers }: Record<string,
   const initialPax = passengers || f.passengers || [];
   const fromInit = f.fromCode || parseIata(f.from) || parseIata(f.fromName);
   const toInit = f.toCode || parseIata(f.to) || parseIata(f.toName);
+  const [dayOfOpen, setDayOfOpen] = useState(() => Boolean(String(f.terminal || '').trim()));
   return <>
     <Field label="Flight number" id="fl-code" value={f.code} placeholder="KL1008" />
     <div className="row-2">
-      <AirportIataField id="fl-from" label="From" initial={fromInit}/>
-      <AirportIataField id="fl-to" label="To" initial={toInit}/>
+      <AirportSearchField id="fl-from" label="From" initialCode={fromInit} />
+      <AirportSearchField id="fl-to" label="To" initialCode={toInit} />
     </div>
     <Field label="Airline / operator (optional)" id="fl-operator" value={f.operator} placeholder="KLM" />
     <div className="row-2">
@@ -769,16 +763,30 @@ export function ShowFlightSheet({ eid, fid, flight, passengers }: Record<string,
         <input id="fl-dep-time" type="time" className="input" defaultValue={dep.time||''} readOnly onClick={(ev: any) => { ev.stopPropagation(); picker('fl-dep-time'); }}/>
       </div>
     </div>
-    <div className="sheet-section-k">Day-of flight info</div>
-    <div className="row-2"><Field label="Terminal" id="fl-term" value={f.terminal} placeholder="2"/><Field label="Gate" id="fl-gate" value={f.gate} placeholder="B12"/></div>
-    <div className="row-2"><Field label="Status" id="fl-status" value={f.fstatus} placeholder="On time / Boarding"/><Field label="Delay" id="fl-delay" value={f.delay} placeholder="+25 min"/></div>
+    <div className={`sheet-fold${dayOfOpen ? ' open' : ''}`}>
+      <button
+        type="button"
+        className="sheet-fold-head"
+        aria-expanded={dayOfOpen}
+        onClick={() => {
+          setDayOfOpen((v) => !v);
+          call('haptic');
+        }}
+      >
+        <span className="sheet-section-k">Day-of flight info</span>
+        <span className="fold-chev" aria-hidden="true"><Icon name="chevDown" size={16} /></span>
+      </button>
+      <div className="sheet-fold-body">
+        <Field label="Terminal" id="fl-term" value={f.terminal} placeholder="2" />
+      </div>
+    </div>
     <NoteItemsField label="Journey notes" listId="fl-notes" value={f.notes} placeholder="Connection tips, meeting point, baggage…" />
     <div className="field">
       <label>Passengers</label>
       <FlightPaxList eid={eid} fid={editing ? (f.id || '') : ''} initial={initialPax} />
       <div className="hint" style={{padding:'8px 2px 0'}}>Same flight for everyone — each person has their own seat and boarding pass.</div>
     </div>
-    <button className="btn" id="fl-save" onClick={()=>call('saveFlight',eid,editing?f.id:'')}>{editing?'Save flight':'Add flight'}</button>
+    <button type="button" className="btn" id="fl-save" onClick={()=>call('saveFlight',eid,editing?f.id:'')}>Save flight</button>
     {editing ? (
       <div className="fl-remove-flight-hold" style={{ marginTop: 10 }}>
         <HoldToConfirm
@@ -899,7 +907,7 @@ export function ShowReminderSheet(props: Record<string, any>){
 }
 export function ShowFlightInfoSheet({ id, item }: Record<string, any>){
   const e=item || (getStore()?.events||[]).find((x: any)=>x.id===id) || {}, has=e.flightNo||e.gate||e.terminal||e.fstatus||e.delay;
-  return <><Field label="Flight number" id="fi-no" value={e.flightNo} placeholder="KL1008"/><div className="row-2"><Field label="Terminal" id="fi-term" value={e.terminal} placeholder="2"/><Field label="Gate" id="fi-gate" value={e.gate} placeholder="B12"/></div><div className="row-2"><Field label="Status" id="fi-status" value={e.fstatus} placeholder="On time / Boarding / Delayed"/><Field label="Delay" id="fi-delay" value={e.delay} placeholder="+25 min"/></div><div className="hint" style={{padding:'6px 2px'}}>Enter what you know now.</div><button className="btn" id="fi-save" onClick={()=>call('saveFlightInfo',id)}>Save flight info</button>{has?<button className="btn danger" style={{marginTop:10}} onClick={()=>call('clearFlightInfo',id)}><Icon name="trash" size={15}/> Clear flight info</button>:null}<Spacer /></>;
+  return <><Field label="Flight number" id="fi-no" value={e.flightNo} placeholder="KL1008"/><Field label="Terminal (optional)" id="fi-term" value={e.terminal} placeholder="2"/><div className="hint" style={{padding:'6px 2px'}}>Status, gate and delay update automatically when you track the flight.</div><button className="btn" id="fi-save" onClick={()=>call('saveFlightInfo',id)}>Save flight</button>{has?<button className="btn danger" style={{marginTop:10}} onClick={()=>call('clearFlightInfo',id)}><Icon name="trash" size={15}/> Clear flight info</button>:null}<Spacer /></>;
 }
 
 function groundVehiclePrefill(d: any){

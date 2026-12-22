@@ -1,8 +1,19 @@
 /* Compose look-identical view projections from V2 entity collections.
    Screens keep reading events/trips field names; ids are Postgres UUIDs. */
+/* Manual readiness checks and advancing status, saved together on the show.
+   A server without the column yet must not wipe what this device has. */
+function showReadinessFields(show) {
+    if (Object.prototype.hasOwnProperty.call(show, 'readiness')) {
+        const r = show.readiness || {};
+        return { readiness: r.checks || {}, advancingState: r.advancing || '' };
+    }
+    const local = (typeof store !== 'undefined' && store && store.events || []).find(e => e && e.id === show.id);
+    return { readiness: (local && local.readiness) || {}, advancingState: (local && local.advancingState) || '' };
+}
 function showDisplay(show, venue, artist) {
     if (!show)
         return null;
+    const saved = showReadinessFields(show);
     return {
         id: show.id,
         kind: 'show',
@@ -29,7 +40,9 @@ function showDisplay(show, venue, artist) {
         notes: (typeof noteItemsFromDb === 'function' ? noteItemsFromDb(show.internal_notes) : (show.internal_notes || '')),
         content: show.content_plan || '',
         setDone: !!show.is_set_done,
-        noAccommodation: !!show.no_accommodation
+        noAccommodation: !!show.no_accommodation,
+        readiness: saved.readiness,
+        advancingState: saved.advancingState
     };
 }
 function v2ClassifyJourney(j) {

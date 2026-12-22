@@ -32,27 +32,49 @@ function closeAccountSetupPreview(){
   hideAuthSheet();
 }
 
+function presentAuthChrome(){
+  const allowed = typeof getAllowedEmail === 'function' ? getAllowedEmail() : '';
+  if(typeof OperateReact === 'undefined' || !OperateReact || typeof OperateReact.chromeShowAuth !== 'function'
+      || typeof OperateReact.isShellMounted !== 'function' || !OperateReact.isShellMounted()){
+    return false;
+  }
+  OperateReact.chromeShowAuth({
+    email: allowed || '',
+    emailReadOnly: !!allowed,
+    msg: '',
+    msgKind: '',
+    mode: new URLSearchParams(location.search).has('recover') ? 'update' : 'signin',
+  });
+  return true;
+}
+
 function showAuthSheet(){
   if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.mountShell === 'function'){
     OperateReact.mountShell();
   }
-  const allowed = typeof getAllowedEmail === 'function' ? getAllowedEmail() : '';
-  if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.chromeShowAuth === 'function'
-      && typeof OperateReact.isShellMounted === 'function' && OperateReact.isShellMounted()){
-    OperateReact.chromeShowAuth({
-      email: allowed || '',
-      emailReadOnly: !!allowed,
-      msg: '',
-      msgKind: '',
-      mode: new URLSearchParams(location.search).has('recover') ? 'update' : 'signin',
-    });
-    return;
-  }
+  if(presentAuthChrome()) return;
+  /* Auth UI lives in React — if we only toggle CSS before mountApp, the sheet stays empty. */
   prefillAuthEmail();
   const el = document.getElementById('authSheet');
   if(el) el.classList.add('on');
   document.getElementById('app')?.classList.add('auth-locked');
+  let tries = 0;
+  const retry = () => {
+    if(presentAuthChrome() || ++tries > 160) return;
+    requestAnimationFrame(retry);
+  };
+  requestAnimationFrame(retry);
 }
+
+function syncAuthChromeAfterMount(){
+  if(authUser){
+    hideAuthSheet();
+    return;
+  }
+  if(!isAuthRequired()) return;
+  presentAuthChrome();
+}
+window.syncAuthChromeAfterMount = syncAuthChromeAfterMount;
 
 function hideAuthSheet(){
   if(typeof OperateReact !== 'undefined' && OperateReact && typeof OperateReact.chromeHideAuth === 'function'
@@ -322,7 +344,12 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean; setupPin?: s
     else toast('Could not load cloud data', 'x');
     setAuthMsg('Could not load your account. Please try again.', true);
     authUser = null;
+  try{
+    const sb = getSupabase();
+    if(sb) await sb.auth.signOut();
+  }catch(_){}
     bootApp();
+    if(isAuthRequired()) showAuthSheet();
   }finally{
     if(typeof OperateReact?.chromeSetAuthLoading === 'function') OperateReact.chromeSetAuthLoading(false);
   }

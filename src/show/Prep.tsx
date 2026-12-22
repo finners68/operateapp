@@ -29,9 +29,9 @@ function previewRows(show: any, tl: any){
 }
 
 /** Show overview timeline rows — shared by show page, edit panel, and timeline sheet. */
-export function DayTimelineBody({ show, empty }: Record<string, any>){
+export function DayTimelineBody({ show, empty, steps }: Record<string, any>){
   useStoreRevision();
-  const tl = call('showDayTimeline', show) || show.timeline || [];
+  const tl = steps || call('showDayTimeline', show) || show.timeline || [];
   const rows = tl.length ? previewRows(show, tl) : [];
   const openEdit = () => call('sheetShowTimeline', show.id);
   if(!tl.length){
@@ -63,8 +63,8 @@ export function DayTimelineBody({ show, empty }: Record<string, any>){
 }
 
 /** Day plan — same subsection card header as Travel, Venue, Day prep blocks. */
-export function DayOverview({ show, embedded }: Record<string, any>){
-  const tl = call('showDayTimeline', show) || show.timeline || [];
+export function DayOverview({ show, embedded, steps }: Record<string, any>){
+  const tl = steps || call('showDayTimeline', show) || show.timeline || [];
   const openEdit = () => call('sheetShowTimeline', show.id);
   const addLabel = tl.length ? 'Edit' : 'Add';
   return (
@@ -76,7 +76,7 @@ export function DayOverview({ show, embedded }: Record<string, any>){
         onAdd={openEdit}
         defaultOpen
       >
-        <DayTimelineBody show={show} />
+        <DayTimelineBody show={show} steps={steps} />
       </Subsection>
     </section>
   );

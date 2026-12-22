@@ -234,14 +234,16 @@ function ShowsBody({ filter, search }: Record<string, any>){
   return (
     <>
       <ShowsListTotal count={list.length} />
-      {groups.map((grp: any) => (
-      <div key={grp.label}>
-        <div className="shows-month">{grp.label}</div>
-        <div className="shows-list-stack" style={{ marginBottom: 12 }}>
-          {grp.items.map((e: any) => <ShowRow key={e.id} show={e} />)}
-        </div>
+      <div className="shows-month-board">
+        {groups.map((grp: any) => (
+          <div key={grp.label} className="shows-month-col">
+            <div className="shows-month">{grp.label}</div>
+            <div className="shows-list-stack">
+              {grp.items.map((e: any) => <ShowRow key={e.id} show={e} />)}
+            </div>
+          </div>
+        ))}
       </div>
-      ))}
     </>
   );
 }

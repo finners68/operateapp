@@ -7,4 +7,6 @@ window.OPERATE_CONFIG = {
   SYNC_ENABLED: true,
   // With SYNC_ENABLED + REQUIRE_AUTH false, the app uses hardcoded FIN / JAKE
   // organisations and a Settings → Organisation picker (no sign-in).
+  // Optional — Google Maps JavaScript API key (Places enabled) for venue address search in Add show.
+  // GOOGLE_MAPS_API_KEY: 'YOUR-KEY',
 };

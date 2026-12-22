@@ -1371,12 +1371,65 @@ function openInputPicker(id) {
 /* ---------- Custom date / time pickers (match app chrome) ---------- */
 let dtPickerEl = null;
 let dtPickerState = null;
+let dtPickerAnchor = null;
+let dtPickerListenersBound = false;
+function unbindDtPickerPositionListeners() {
+    if (!dtPickerListenersBound)
+        return;
+    dtPickerListenersBound = false;
+    window.removeEventListener('resize', positionDateTimePickerPanel);
+    window.removeEventListener('scroll', positionDateTimePickerPanel, true);
+}
+function bindDtPickerPositionListeners() {
+    if (dtPickerListenersBound)
+        return;
+    dtPickerListenersBound = true;
+    window.addEventListener('resize', positionDateTimePickerPanel);
+    window.addEventListener('scroll', positionDateTimePickerPanel, true);
+}
+function positionDateTimePickerPanel() {
+    if (!dtPickerEl || !dtPickerAnchor)
+        return;
+    const panel = dtPickerEl.querySelector('.dt-picker-panel');
+    if (!panel)
+        return;
+    const field = dtPickerAnchor.closest('.field') || dtPickerAnchor.closest('.picker-field') || dtPickerAnchor;
+    const rect = field.getBoundingClientRect();
+    const pad = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isTime = dtPickerState && dtPickerState.mode === 'time';
+    const popW = Math.min(isTime ? 268 : 304, vw - pad * 2);
+    panel.style.width = `${popW}px`;
+    panel.style.left = `${Math.min(Math.max(pad, rect.left), vw - popW - pad)}px`;
+    panel.style.top = '0px';
+    const ph = panel.offsetHeight;
+    let top = rect.bottom + pad;
+    if (top + ph > vh - pad) {
+        const above = rect.top - pad - ph;
+        top = above >= pad ? above : Math.max(pad, vh - ph - pad);
+    }
+    panel.style.top = `${top}px`;
+}
+function syncDateTimePickerChrome() {
+    if (!dtPickerEl)
+        return;
+    const panel = dtPickerEl.querySelector('.dt-picker-panel');
+    if (!panel)
+        return;
+    panel.classList.add('dt-picker-panel-popover');
+    if (dtPickerState && dtPickerState.mode === 'time')
+        panel.classList.add('dt-picker-panel-time');
+    requestAnimationFrame(() => positionDateTimePickerPanel());
+}
 function pickerLabelFor(input) {
     const field = input && input.closest('.field');
     const lab = field && field.querySelector('label');
     return (lab && lab.textContent.trim()) || (input && input.type === 'date' ? 'Date' : 'Time');
 }
 function closeDateTimePicker(instant) {
+    unbindDtPickerPositionListeners();
+    dtPickerAnchor = null;
     if (!dtPickerEl)
         return;
     const el = dtPickerEl;
@@ -1387,15 +1440,19 @@ function closeDateTimePicker(instant) {
         el.remove();
         return;
     }
-    setTimeout(() => el.remove(), 260);
+    setTimeout(() => el.remove(), 220);
 }
 function mountDateTimePicker(html) {
     closeDateTimePicker(true);
+    const inputId = dtPickerState && dtPickerState.inputId;
+    dtPickerAnchor = inputId ? document.getElementById(inputId) : null;
     const wrap = document.createElement('div');
-    wrap.className = 'dt-picker';
+    wrap.className = 'dt-picker dt-picker--anchored';
     wrap.innerHTML = `<div class="dt-picker-scrim" onclick="closeDateTimePicker()"></div><div class="dt-picker-panel">${html}</div>`;
-    $('#app').appendChild(wrap);
+    document.body.appendChild(wrap);
     dtPickerEl = wrap;
+    syncDateTimePickerChrome();
+    bindDtPickerPositionListeners();
     requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('on')));
     return wrap;
 }
@@ -1541,6 +1598,7 @@ function renderDatePickerBody() {
         const panel = dtPickerEl.querySelector('.dt-picker-panel');
         if (panel)
             panel.innerHTML = html;
+        syncDateTimePickerChrome();
     }
     else {
         mountDateTimePicker(html);
@@ -1633,7 +1691,6 @@ function openTimePicker(inputId) {
     }
     dtPickerState = { mode: 'time', inputId, hh, mm, allowClear: !(raw && inputId === 'ev-set') };
     renderTimePickerBody();
-    requestAnimationFrame(() => dtScrollWheels(false));
 }
 function renderTimePickerBody() {
     if (!dtPickerState || dtPickerState.mode !== 'time')
@@ -1669,24 +1726,28 @@ function renderTimePickerBody() {
   `;
     if (dtPickerEl) {
         const panel = dtPickerEl.querySelector('.dt-picker-panel');
-        if (panel) {
-            panel.classList.add('dt-picker-panel-time');
+        if (panel)
             panel.innerHTML = html;
-        }
+        syncDateTimePickerChrome();
     }
     else {
-        const wrap = mountDateTimePicker(html);
-        const panel = wrap && wrap.querySelector('.dt-picker-panel');
-        if (panel)
-            panel.classList.add('dt-picker-panel-time');
+        mountDateTimePicker(html);
     }
+    requestAnimationFrame(() => dtScrollWheels(false));
+}
+function dtWheelItemHeight(wheel) {
+    const el = wheel || document.getElementById('dt-wheel-h');
+    if (!el)
+        return 36;
+    const item = el.querySelector('.dt-wheel-item');
+    return (item && item.offsetHeight) ? item.offsetHeight : 36;
 }
 function dtScrollWheels(smooth) {
     if (!dtPickerState || dtPickerState.mode !== 'time')
         return;
     const hWheel = document.getElementById('dt-wheel-h');
     const mWheel = document.getElementById('dt-wheel-m');
-    const itemH = 36;
+    const itemH = dtWheelItemHeight(hWheel);
     if (hWheel)
         hWheel.scrollTo({ top: dtPickerState.hh * itemH, behavior: smooth ? 'smooth' : 'auto' });
     if (mWheel)
@@ -1701,7 +1762,7 @@ function dtWheelScroll(which) {
         const wheel = document.getElementById(which === 'h' ? 'dt-wheel-h' : 'dt-wheel-m');
         if (!wheel)
             return;
-        const itemH = 36;
+        const itemH = dtWheelItemHeight(wheel);
         const idx = Math.round(wheel.scrollTop / itemH);
         if (which === 'h') {
             dtPickerState.hh = Math.min(23, Math.max(0, idx));

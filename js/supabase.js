@@ -37,7 +37,12 @@ function isSupabaseConfigured() {
         && !c.SUPABASE_ANON_KEY.includes('YOUR-ANON'));
 }
 function isAuthRequired() {
-    return isSupabaseConfigured();
+    if (!isSupabaseConfigured())
+        return false;
+    const c = OPERATE_CONFIG;
+    if (c && c.REQUIRE_AUTH === false)
+        return false;
+    return true;
 }
 function isSyncEnabled() {
     return isSupabaseConfigured() && OPERATE_CONFIG.SYNC_ENABLED === true;

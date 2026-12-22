@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SegmentedControl } from '../../components/segmented-control.js';
 import { Icon } from '../../show/ui.jsx';
 import { call, fmtMoney, getCats, getIdeaTypes, getMonths, getRoles, getSel, getStore, showTitle } from '../../api/operate.js';
 import { clickableProps } from '../../components/clickable.js';
@@ -91,6 +92,50 @@ export function CalendarAddLogisticSheet({showId,event,presetKind,presetIcon,loc
 export function CalendarItemSheet({id,item}: Record<string, any>){
   const e=item||events().find((x: any)=>x.id===id)||{},travel=e.kind==='travel',stay=e.kind==='stay',icons=[['plane','Flight'],['car','Ground'],['ferry','Ferry'],['train','Train'],['bus','Coach'],['walk','Walk'],['cycle','Cycle']];
   return <><Field label="Date" id="it-date" type="date" value={e.date}/>{travel?<><Field label="Travel mode"><div className="seg" id="it-icon">{icons.map(([k,l]: any)=><button type="button" data-v={k} className={(e.icon||'plane')===k?'on':''} key={k} onClick={(x: any)=>call('segPick',x.currentTarget)}>{l}</button>)}</div></Field><Field label="Service number (optional)" id="it-code" value={e.flightNo || e.trainNo || e.ferryNo || e.coachNo} placeholder="KL1008 / train no."/>{(e.icon||'plane')==='car'?<><Field label="Driver name" id="it-driver-name" value={e.driverName} placeholder="John Smith"/><Field label="Company / operator (optional)" id="it-operator" value={e.operator && e.operator!==e.driverName?e.operator:''} placeholder="Parklife Ground Transport"/></>:null}<div className="row-2"><Field label="From" id="it-from" value={e.fromName || e.from} placeholder="Departure"/><Field label="To" id="it-to" value={e.toName || e.to} placeholder="Arrival"/></div><div className="row-2"><Field label="Departure" id="it-start" type="time" value={e.start}/><Field label="Arrival" id="it-end" type="time" value={e.end}/></div>{(e.icon||'plane')==='car'?<><Field label="Driver phone" id="it-phone" type="tel" value={e.phone}/><Field label="WhatsApp (if different)" id="it-wa" type="tel" value={e.whatsapp}/></>:null}</>:null}{stay?<><Field label="Accommodation name" id="it-place" value={e.place} placeholder="Hilton"/><Field label="Address" id="it-addr" value={e.addr} placeholder="Address"/><Field label="Check-in" id="it-info" value={(e.info||'').replace(/^Check-in:\s*/i,'')} placeholder="14:00"/><Field label="Booking reference" id="it-ref" value={e.bookingRef} placeholder="Confirmation number"/></>:null}<button className="btn" onClick={()=>call('saveItem',id)}>Save</button><Spacer/><button className="btn danger" onClick={()=>call('delItem',id)}><Icon name="trash" size={15}/> Delete</button><Spacer/></>;
+}
+
+export function CalendarBlockSheet({ id, item, date }: Record<string, any>){
+  const e = item || (id ? events().find((x: any) => x.id === id) : null);
+  const defDate = e?.date || date || '';
+  const timed = !!(e && !e.allDay && (e.start || e.end));
+  const [span, setSpan] = useState(timed ? 'time' : 'day');
+  return <>
+    <p className="sheet-lede">Mark a full day or a time range as unavailable — it appears on the calendar with a block symbol.</p>
+    <Field label="Label" id="cb-title" value={e?.title || ''} placeholder="e.g. Day off, Studio, Travel"/>
+    <Field label="Date" id="cb-date" type="date" value={defDate}/>
+    <div className="field">
+      <label>Block</label>
+      <SegmentedControl
+        fullWidth
+        size="md"
+        aria-label="Block type"
+        value={span}
+        onChange={setSpan}
+        options={[
+          { value: 'day', label: 'Whole day' },
+          { value: 'time', label: 'Time range' },
+        ]}
+      />
+      <input type="hidden" id="cb-span-val" value={span} readOnly />
+    </div>
+    {span === 'time' ? (
+      <div className="row-2">
+        <Field label="From" id="cb-start" type="time" value={e?.start || ''}/>
+        <Field label="Until" id="cb-end" type="time" value={e?.end || ''}/>
+      </div>
+    ) : null}
+    <Field label="Notes (optional)" id="cb-notes" value={e?.info || ''} placeholder="Optional reminder"/>
+    <button type="button" className="btn" onClick={() => call('saveCalendarBlock', id || '')}>
+      {id ? 'Save block' : 'Add block'}
+    </button>
+  {id ? (
+      <>
+        <Spacer/>
+        <button type="button" className="btn danger" onClick={() => call('delItem', id)}><Icon name="trash" size={15}/> Remove block</button>
+      </>
+    ) : null}
+    <Spacer/>
+  </>;
 }
 
 export function CalendarMonthPickSheet({ y, m }: Record<string, any>){

@@ -226,7 +226,12 @@ function showTravelFingerprint(showId: string){
     .filter(e => e && String(e.showId) === showId && (e.kind === 'travel' || e.kind === 'stay'))
     .map(e => e.id)
     .join(',');
-  return flightIds + '|' + driverN + '|' + legIds;
+  const advancing = show?.advancingState || '';
+  const contactN = show
+    ? String((show.contacts && show.contacts.length) || 0) + (show.promoter ? 1 : 0)
+    : '0';
+  const hotel = show?.hotel?.name || show?.noAccommodation ? '1' : '';
+  return flightIds + '|' + driverN + '|' + legIds + '|' + advancing + '|' + contactN + '|' + hotel;
 }
 
 export function getShowDetailSnapshot(showId: any){

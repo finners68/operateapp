@@ -1,7 +1,7 @@
 /* ============================================================
    SHOWS — list, add, edit
    ============================================================ */
-let showFilter = 'upcoming';
+let showFilter = 'all';
 let showSearch = '';
 let showsMode = 'shows'; // 'shows' | 'tours' — the two views under the merged Shows / Tours section
 Object.defineProperty(window, 'showsMode', {
@@ -13,7 +13,7 @@ function getShowsListState(){
   return { mode: showsMode, filter: showFilter, search: showSearch };
 }
 function prepareShowsList(){
-  showFilter = 'upcoming';
+  showFilter = 'all';
 }
 function setShowSearchQuiet(v){
   showSearch = String(v == null ? '' : v);
@@ -152,7 +152,7 @@ function showsListBody(){
     return showsListTotalBar(list.length)+`<div class="empty"><div class="ic">${ICON.music(28)}</div><b>${esc(title)}</b><span>${esc(span)}</span></div>`;
   }
   const groups = groupShowsByMonth(list);
-  return showsListTotalBar(list.length)+groups.map(g=>`<div class="shows-month">${esc(g.label)}</div><div class="shows-list-stack" style="margin-bottom:12px">${g.items.map(showListRow).join('')}</div>`).join('');
+  return showsListTotalBar(list.length)+showsMonthBoardHtml(groups);
 }
 function showsModePanelIntro(){
   return showsMode==='tours'
@@ -228,6 +228,9 @@ function groupShowsByMonth(list){
   });
   return out;
 }
+function showsMonthBoardHtml(groups){
+  return `<div class="shows-month-board">${groups.map(g=>`<div class="shows-month-col"><div class="shows-month">${esc(g.label)}</div><div class="shows-list-stack">${g.items.map(showListRow).join('')}</div></div>`).join('')}</div>`;
+}
 function showStatusAccent(status){
   if(status === 'hold') return 'var(--orange)';
   if(status === 'cancelled') return 'var(--red)';
@@ -274,21 +277,66 @@ function countAdvanceFields(a){
   ['access','soundcheck','curfew','dressingRoom','guestlist','catering','parking','wifi','navAddr','remarks'].forEach(k=>{ if(a[k]) n++; });
   return n;
 }
-/** Hero badge: day-of prep / advancing — complete vs in progress. */
+const ADVANCING_LABELS = {
+  not_started: 'Not started',
+  in_progress: 'In progress',
+  completed: 'Completed',
+};
+
+function normalizeAdvancingState(raw){
+  if(raw === 'completed' || raw === 'complete') return 'completed';
+  if(raw === 'in_progress') return 'in_progress';
+  return 'not_started';
+}
+
+/** Travel, stay, or contacts has any saved info (drives auto not_started → in_progress). */
+function advancingSectionActivity(e){
+  if(!e) return false;
+  if(travelLegsGroupSummary(e) !== 'Add travel') return true;
+  if(stayGroupSummary(e) !== 'Add accommodation') return true;
+  if(contactsGroupSummary(e) !== 'Add contacts') return true;
+  return false;
+}
+
+function syncAdvancingStateAuto(e){
+  if(!e || !e.id) return;
+  const cur = normalizeAdvancingState(e.advancingState);
+  if(cur !== 'not_started') return;
+  if(!advancingSectionActivity(e)) return;
+  e.advancingState = 'in_progress';
+  persist('shows', e.id);
+}
+
+/** Hero control: advancing status (manual + auto bump from travel / stay / contacts). */
 function showAdvancingStatus(e){
-  if(!e) return { state: 'in_progress', stateLabel: 'In progress' };
-  const cp = sel.eventChecklistProgress(e);
-  const advN = countAdvanceFields(e.advance);
-  const hasVenue = !!(cleanVenue(e.venue) || e.eventName || e.city);
-  const hasTimes = !!(e.setTime || e.arrival);
-  const hasContacts = contactsGroupSummary(e) !== 'Add contacts';
-  const checklistClear = !cp.total || cp.done >= cp.total;
-  const advanceReady = advN >= 3;
-  const complete = hasVenue && hasTimes && hasContacts && checklistClear && advanceReady;
+  if(!e) return { state: 'not_started', stateLabel: ADVANCING_LABELS.not_started };
+  syncAdvancingStateAuto(e);
+  const state = normalizeAdvancingState(e.advancingState);
   return {
-    state: complete ? 'complete' : 'in_progress',
-    stateLabel: complete ? 'Complete' : 'In progress',
+    state,
+    stateLabel: ADVANCING_LABELS[state] || ADVANCING_LABELS.not_started,
   };
+}
+
+function setShowAdvancingState(eid, state){
+  const e = sel.event(eid);
+  if(!e) return;
+  e.advancingState = normalizeAdvancingState(state);
+  persist('shows', eid);
+  if(typeof notifyStore === 'function') notifyStore();
+  else if(typeof softRender === 'function') softRender();
+}
+/** Manual answer for one readiness area: 'confirmed', 'na' (not needed), or '' to work it out. */
+function setShowReadinessCheck(eid, area, value){
+  const e = sel.event(eid);
+  if(!e || !area) return;
+  const next = Object.assign({}, e.readiness);
+  if(value === 'confirmed' || value === 'na') next[area] = value;
+  else delete next[area];
+  e.readiness = next;
+  haptic();
+  persist('shows', eid);
+  if(typeof notifyStore === 'function') notifyStore();
 }
 function travelLegsGroupSummary(e){
   const flightLegs = showLegs(e.id).filter(x=>x.kind==='travel' && (x.icon||'plane')==='plane').length;
@@ -1445,10 +1493,10 @@ function saveFlight(eid, fid){
       operator: val('fl-operator'),
       dep,
       arr: existing ? (existing.arr||'') : '',
-      terminal: val('fl-term'),
-      gate: val('fl-gate'),
-      fstatus: val('fl-status'),
-      delay: val('fl-delay'),
+      terminal: val('fl-term') || '',
+      gate: existing ? (existing.gate || '') : '',
+      fstatus: existing ? (existing.fstatus || '') : '',
+      delay: existing ? (existing.delay || '') : '',
       notes: typeof collectNoteItems==='function' ? collectNoteItems('fl-notes') : val('fl-notes'),
       fiUpdated: Date.now(),
       seat: '',
@@ -1682,8 +1730,10 @@ function sheetFlightInfo(id){
 }
 function saveFlightInfo(id){
   const e=store.events.find(x=>x.id===id); if(!e) return;
-  e.flightNo=val('fi-no'); e.terminal=val('fi-term'); e.gate=val('fi-gate'); e.fstatus=val('fi-status'); e.delay=val('fi-delay'); e.fiUpdated=Date.now();
-  persist('shows', id); closeSheet(); softRender(); toast('Flight info saved','check');
+  e.flightNo=val('fi-no');
+  e.terminal=val('fi-term');
+  e.fiUpdated=Date.now();
+  persist('shows', id); closeSheet(); softRender(); toast('Flight saved','check');
 }
 function clearFlightInfo(id){
   const e=store.events.find(x=>x.id===id); if(e){ e.flightNo=''; e.terminal=''; e.gate=''; e.fstatus=''; e.delay=''; e.fiUpdated=null; }
@@ -2221,6 +2271,15 @@ function saveShowTimelineStep(eid, sid){
 function toggleShowTimelineStep(eid,sid){
   const e = sel.event(eid);
   if(!e || !sid) return;
+  if(String(sid).startsWith('leg:')){
+    /* Travel or stay saved separately from the show. */
+    const item = store.events.find(x => x.id === String(sid).slice(4));
+    if(!item) return;
+    item.done = !item.done;
+    haptic(); persist(item.kind === 'stay' ? 'hotel_bookings' : 'journeys', item.id);
+    softRender();
+    return;
+  }
   if(String(sid).startsWith('auto:')){
     if(typeof toggleShowAutoTimelineStep==='function') toggleShowAutoTimelineStep(e, sid);
   } else {

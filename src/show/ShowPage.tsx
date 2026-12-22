@@ -6,7 +6,9 @@ import { TravelLegsGroup, StayGroup } from './Travel.jsx';
 import VenueGroup from './Venue.jsx';
 import ContactsGroup from './Contacts.jsx';
 import DealGroup from './Deal.jsx';
-import { DayOverview, DayPrep, Attachments } from './Prep.jsx';
+import { DayPrep, Attachments } from './Prep.jsx';
+import { ShowOverview } from './ShowOverview.jsx';
+import { ShowAdvancingPicker } from './ShowAdvancingPicker.jsx';
 
 function useShow(showId: any){
   /* Snapshot is only a change-detector. The page always reads the live show
@@ -17,16 +19,6 @@ function useShow(showId: any){
     () => ''
   );
   return useMemo(() => getEvent(showId), [snap, showId]);
-}
-
-function Foot({ show }: Record<string, any>){
-  return (
-    <div className="show-danger-zone">
-      <button type="button" className="show-danger-link" onClick={() => call('confirmDeleteEvent', show.id)}>
-        Delete show
-      </button>
-    </div>
-  );
 }
 
 class ShowPageBoundary extends Component<{ children?: any }, { error: any }> {
@@ -113,7 +105,7 @@ function ShowPage({ showId }: Record<string, any>){
       iconHtml: iconHtml('home', 20),
       summary: timelineSummary,
       className: '',
-      body: <DayOverview show={show} embedded />,
+      body: <ShowOverview show={show} />,
     },
     {
       id: `sg-${show.id}-travel`,
@@ -217,13 +209,11 @@ function ShowPage({ showId }: Record<string, any>){
                 </span>
               ) : null}
             </div>
-            <div
-              className={`show-hero-advancing is-${advancing.state}`}
-              aria-label={`Show advancing: ${advancing.stateLabel}`}
-            >
-              <span className="show-hero-advancing-k">Show advancing</span>
-              <span className="show-hero-advancing-v">{advancing.stateLabel}</span>
-            </div>
+            <ShowAdvancingPicker
+              showId={show.id}
+              value={advancing.state}
+              label={advancing.stateLabel}
+            />
           </div>
           <h1 className="show-hero-title">{show.eventName || show.venue || 'Untitled show'}</h1>
           {(() => {
@@ -263,10 +253,6 @@ function ShowPage({ showId }: Record<string, any>){
               </Group>
             ))}
           </div>
-        </div>
-
-        <div className="show-detail-foot">
-          <Foot show={show} />
         </div>
       </div>
     </>

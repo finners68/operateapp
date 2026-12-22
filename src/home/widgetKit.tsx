@@ -18,7 +18,7 @@ export function WidgetHead({ icon, tone = 'accent', label, meta, action }: {
   action?: ReactNode;
 }){
   return (
-    <div className="wg-head">
+    <div className="wg-head show-cta-head">
       <span className={`wg-head-ic is-${tone}`} aria-hidden><Icon name={icon} size={14} /></span>
       <span className="wg-head-label">{label}</span>
       {meta ? <span className="wg-head-meta">{meta}</span> : null}

@@ -1035,7 +1035,8 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn){
         internal_notes: (typeof noteItemsForDb === 'function' ? noteItemsForDb(s.notes) : (s.notes || null)),
         content_plan: s.content || null,
         is_set_done: !!s.setDone,
-        no_accommodation: !!s.noAccommodation && !(s.hotel && (s.hotel.name || s.hotel.address || s.hotel.city))
+        no_accommodation: !!s.noAccommodation && !(s.hotel && (s.hotel.name || s.hotel.address || s.hotel.city)),
+        readiness: { checks: s.readiness || {}, advancing: s.advancingState || '' }
       });
     }
     if(showRows.length) await v2UpsertById(sb, 'shows', orgId, showRows);

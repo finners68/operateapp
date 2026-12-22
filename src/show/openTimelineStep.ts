@@ -3,6 +3,7 @@ import { call } from '../api/operate.js';
 /** Open the sheet or detail view for a show day timeline step. */
 export function openTimelineStep(show: any, s: any){
   if(!show || !s) return;
+  if(String(s.id).startsWith('leg:')) return call('openItem', s.refId);
   if(!s.auto){
     call('sheetShowTimelineStep', show.id, s.id);
     return;

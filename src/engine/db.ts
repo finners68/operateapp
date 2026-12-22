@@ -921,6 +921,13 @@ async function ensureWorkspaceSaved(){
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   if(!pending()) return;
+  /* Merged multi-org view cannot push — a cloud reload replaces local state, so
+     stale dirty flags must not block sign-in or org switching. */
+  if(store && store.multiOrgView && typeof clearDirty === 'function'){
+    clearDirty();
+    if(typeof syncDirty !== 'undefined') syncDirty = false;
+    return;
+  }
   if(!syncActive() || (typeof navigator !== 'undefined' && navigator.onLine === false)){
     throw new Error('Your changes are saved on this device. Reconnect and sync before switching organisations.');
   }

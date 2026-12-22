@@ -428,6 +428,22 @@ const TRAVEL_TAB_LABELS: Record<string, string> = {
   cycle: 'Cycle'
 };
 
+function TravelAddChip({ show }: { show: any }){
+  return (
+    <button
+      type="button"
+      className="chip cta-filter-chip show-travel-add-chip"
+      aria-label="Add travel"
+      onClick={() => {
+        call('sheetAddTravel', show.id);
+        call('haptic');
+      }}
+    >
+      <Icon name="plus" size={16} />
+    </button>
+  );
+}
+
 export function TravelLegsGroup({ show }: Record<string, any>){
   const storeRev = useStoreRevision();
   const hasTravel = hasAnyTravel(show);
@@ -441,7 +457,6 @@ export function TravelLegsGroup({ show }: Record<string, any>){
   if(!hasTravel){
     return (
       <div className="show-travel-empty">
-        <div className="block-title">Add travel</div>
         <AddTravelPicker show={show} />
       </div>
     );
@@ -525,14 +540,7 @@ export function TravelLegsGroup({ show }: Record<string, any>){
             {t.label}
           </button>
         ))}
-        <button
-          type="button"
-          className="chip cta-filter-chip show-travel-add-chip"
-          aria-label="Add travel"
-          onClick={() => { call('sheetAddTravel', show.id); call('haptic'); }}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        <TravelAddChip show={show} />
       </div>
       <div className="show-travel-type-panel show-subsection-body" role="tabpanel">
         {panelContent}

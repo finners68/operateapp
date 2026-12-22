@@ -90,11 +90,18 @@ function agendaItem(e){
 }
 function showBlock(e){
   const time = e.setTime ? `${e.setTime}${e.endTime?' – '+e.endTime:''}` : 'TBA';
-  const tone = e.color==='orange' ? ' is-orange' : '';
-  return `<div class="ag-show${tone}" onclick="openView('event','${e.id}')">
+  const statusColor = typeof showStatusAccent==='function' ? showStatusAccent(e.status) : 'var(--green)';
+  return `<div class="ag-show" style="--ag-show-status:${statusColor}" onclick="openView('event','${e.id}')">
     <div class="ag-show-b"><b>${showListTitleHtml(e)}</b><span>${time}</span></div>
     ${e.city?`<div class="ag-loc">${esc(e.city)}</div>`:''}
   </div>`;
+}
+function blockTimeLabel(e){
+  if(e.allDay || (!e.start && !e.end)) return 'All day';
+  if(e.start && e.end) return `${e.start} – ${e.end}`;
+  if(e.start) return `From ${e.start}`;
+  if(e.end) return `Until ${e.end}`;
+  return 'Blocked';
 }
 function travBlock(e){
   normalizeLogisticItem(e);
@@ -113,9 +120,11 @@ function stayBlock(e){
   </div>`;
 }
 function markBlock(e){
-  return `<div class="ag-mark" onclick="openItem('${e.id}')">
-    <div class="ag-noent">${ICON.ban(20)}</div>
-    <div class="ag-mark-b"><b>${esc(e.title)}</b><span>All Day</span></div>
+  const timed = !e.allDay && (e.start || e.end);
+  const ic = timed ? (ICON.clock ? ICON.clock(20) : ICON.ban(20)) : ICON.ban(20);
+  return `<div class="ag-mark${timed?' is-timed':' is-allday'}" onclick="openItem('${e.id}')">
+    <div class="ag-noent">${ic}</div>
+    <div class="ag-mark-b"><b>${esc(e.title || 'Blocked')}</b><span>${esc(blockTimeLabel(e))}</span></div>
   </div>`;
 }
 function logColor(l){
@@ -218,10 +227,50 @@ function saveLogisticFor(showId){
 /* Lightweight editor for travel / stay / marker items */
 function openItem(id){
   const e=store.events.find(x=>x.id===id); if(!e) return;
+  if(e.kind==='marker'){
+    openSheetReact('Blocked time', 'calendar.block', { id, item: e });
+    return;
+  }
   normalizeLogisticItem(e);
   const label = e.kind==='travel'?'Travel':e.kind==='stay'?'Stay':'Note';
-  const iconOpts = ['plane','car','ferry','train','bus','walk','cycle','bed'];
   openSheetReact(label, 'calendar.item', { id, item: e });
+}
+function sheetCalBlock(presetDate){
+  if(typeof chooseOrganisationForEdit === 'function' && chooseOrganisationForEdit(() => sheetCalBlock(presetDate))) return;
+  const ds = String(presetDate || calSel || '').trim();
+  const today = new Date();
+  const fallback = `${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
+  openSheetReact('Block time', 'calendar.block', { date: ds || fallback });
+}
+function saveCalendarBlock(id){
+  const existing = id ? store.events.find(x => x.id === id) : null;
+  const span = getSeg('cb-span') || 'day';
+  const date = rawVal('cb-date');
+  if(!date){ toast('Choose a date','x'); return; }
+  const title = (val('cb-title') || '').trim() || 'Blocked';
+  const it = existing || { id: uid('evt'), kind: 'marker', markerKind: 'block' };
+  it.kind = 'marker';
+  it.markerKind = 'block';
+  it.title = title;
+  it.date = date;
+  it.info = val('cb-notes') || '';
+  if(span === 'time'){
+    it.allDay = false;
+    it.start = rawVal('cb-start') || '';
+    it.end = rawVal('cb-end') || '';
+    if(!it.start && !it.end){ toast('Add a start or end time','x'); return; }
+  } else {
+    it.allDay = true;
+    it.start = '';
+    it.end = '';
+    it.endDate = '';
+  }
+  if(!existing) store.events.push(it);
+  persist('schedule_items', it.id);
+  if(typeof pushLogisticsNow === 'function') pushLogisticsNow('marker', it.id);
+  closeSheet();
+  refreshCalendarView();
+  toast(span === 'time' ? 'Time blocked' : 'Day blocked', 'check');
 }
 function saveItem(id){
   const e=store.events.find(x=>x.id===id); if(!e) return;
@@ -249,6 +298,10 @@ function saveItem(id){
     e.info=ci ? (ci.includes('Check-in')?ci:'Check-in: '+ci) : '';
     e.bookingRef=val('it-ref');
     e.title='Accommodation';
+  }
+  if(e.kind==='marker'){
+    saveCalendarBlock(id);
+    return;
   }
   const logScope = e.kind === 'stay' ? 'hotel_bookings' : (e.kind === 'marker' ? 'schedule_items' : 'journeys');
   persist(logScope, e.id);

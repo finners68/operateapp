@@ -20,7 +20,7 @@ type ContactPerson = {
   driverIdx?: number;
 };
 
-function buildShowContactsGrouped(show: any): Record<(typeof CONTACT_GROUPS)[number]['key'], ContactPerson[]>{
+export function buildShowContactsGrouped(show: any): Record<(typeof CONTACT_GROUPS)[number]['key'], ContactPerson[]>{
   const showVenue: ContactPerson[] = [];
   const drivers: ContactPerson[] = [];
   const hotel: ContactPerson[] = [];
@@ -106,7 +106,7 @@ function openPerson(show: any, p: ContactPerson){
   return call('sheetEventContact', show.id, p.id);
 }
 
-function openReachSheet(p: ContactPerson, intent: 'call' | 'message'){
+export function openReachSheet(p: ContactPerson, intent: 'call' | 'message'){
   const mobile = String(p.phone || '').trim();
   const waRaw = String(p.whatsapp || '').trim();
   if(!mobile && !waRaw) return;

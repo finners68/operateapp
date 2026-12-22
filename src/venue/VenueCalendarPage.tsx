@@ -86,7 +86,7 @@ export default function VenueCalendarPage(){
                   <div className="cal-month">{MONTHS[m]} {y}</div>
                   {sel ? (
                     <button type="button" className="chip cta-filter-chip cal-view-whole-month-btn" onClick={() => setSel(null)}>
-                      View whole month
+                      View month
                     </button>
                   ) : null}
                 </div>

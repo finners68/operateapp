@@ -4,6 +4,7 @@ import { call, fmtCalAgendaDayTitle, getCalendarState, getCats, getDow, getMonth
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
 import { clickableProps } from '../components/clickable.js';
+import { showStatusColor } from './showStatus.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -36,7 +37,7 @@ function todayStr(){
 }
 
 function eventsByDate(){
-  const byDate = {};
+  const byDate: Record<string, any[]> = {};
   const sel = getSel();
   const list = sel?.events ? sel.events() : [];
   list.forEach((e: any) => {
@@ -46,11 +47,30 @@ function eventsByDate(){
   return byDate;
 }
 
+function blocksByDate(){
+  const byDate: Record<string, any[]> = {};
+  (getStore()?.events || []).forEach((e: any) => {
+    if(e?.kind !== 'marker' || !e.date) return;
+    (byDate[e.date] = byDate[e.date] || []).push(e);
+  });
+  return byDate;
+}
+
+function blockTimeLabel(e: any){
+  if(e?.allDay || (!e?.start && !e?.end)) return 'All day';
+  if(e.start && e.end) return `${e.start} – ${e.end}`;
+  if(e.start) return `From ${e.start}`;
+  if(e.end) return `Until ${e.end}`;
+  return 'Blocked';
+}
+
 function ShowBlock({ e }: Record<string, any>){
   const time = e.setTime ? `${e.setTime}${e.endTime ? ` – ${e.endTime}` : ''}` : 'TBA';
+  const statusColor = showStatusColor(e?.status);
   return (
     <div
-      className={`ag-show${e.color === 'orange' ? ' is-orange' : ''}`}
+      className="ag-show"
+      style={{ ['--ag-show-status' as string]: statusColor }}
       {...clickableProps}
       onClick={() => call('openView', 'event', e.id)}
     >
@@ -64,16 +84,19 @@ function ShowBlock({ e }: Record<string, any>){
 }
 
 function MarkBlock({ e }: Record<string, any>){
+  const timed = !e.allDay && (e.start || e.end);
   return (
     <div
-      className="ag-mark"
+      className={`ag-mark${timed ? ' is-timed' : ' is-allday'}`}
       {...clickableProps}
       onClick={() => call('openItem', e.id)}
     >
-      <div className="ag-noent"><Icon name="ban" size={20} /></div>
+      <div className="ag-noent" aria-hidden="true">
+        {timed ? <Icon name="clock" size={20} /> : <Icon name="ban" size={20} />}
+      </div>
       <div className="ag-mark-b">
-        <b>{e.title}</b>
-        <span>All Day</span>
+        <b>{e.title || 'Blocked'}</b>
+        <span>{blockTimeLabel(e)}</span>
       </div>
     </div>
   );
@@ -139,12 +162,12 @@ function MonthAgenda({ y, m, sel, today }: Record<string, any>){
 function CalGrid({ y, m, sel, today }: Record<string, any>){
   const MONTHS = getMonths() || [];
   const DOW = getDow() || [];
-  const CATS = getCats() || {};
   const first = new Date(y, m, 1);
   const startDow = first.getDay();
   const daysInMonth = new Date(y, m + 1, 0).getDate();
   const prevDays = new Date(y, m, 0).getDate();
   const byDate = eventsByDate();
+  const blocks = blocksByDate();
   const cells: any[] = [];
 
   for(let i = 0; i < startDow; i++){
@@ -154,18 +177,24 @@ function CalGrid({ y, m, sel, today }: Record<string, any>){
   for(let d = 1; d <= daysInMonth; d++){
     const ds = `${y}-${pad(m + 1)}-${pad(d)}`;
     const evs = byDate[ds] || [];
+    const blocked = (blocks[ds] || []).length > 0;
     cells.push(
       <div {...clickableProps}
         key={ds}
-        className={`cal-cell tap ${ds === today ? 'today' : ''} ${evs.length ? 'has' : ''} ${sel === ds ? 'sel' : ''}`}
+        className={`cal-cell tap ${ds === today ? 'today' : ''} ${evs.length ? 'has' : ''} ${blocked ? 'has-block' : ''} ${sel === ds ? 'sel' : ''}`}
         onClick={() => call('selectCalDay', ds)}
         title={`View shows on ${ds}`}
       >
+        {blocked ? (
+          <span className="cal-block-flag" aria-label="Blocked time on this day">
+            <Icon name="ban" size={11} />
+          </span>
+        ) : null}
         {d}
         {evs.length ? (
           <div className="evt-dots">
             {evs.slice(0, 3).map((e: any, i: any) => (
-              <i key={e.id || i} style={{ background: CATS[e.color] || CATS.purple }} />
+              <i key={e.id || i} style={{ background: showStatusColor(e.status) }} />
             ))}
           </div>
         ) : null}
@@ -197,13 +226,22 @@ function CalGrid({ y, m, sel, today }: Record<string, any>){
               className="chip cta-filter-chip cal-view-whole-month-btn"
               onClick={() => call('clearCalSel')}
             >
-              View whole month
+              View month
             </button>
           ) : null}
         </div>
-        <div className="cal-nav cal-nav-arrows">
-          <button type="button" aria-label="Previous month" onClick={() => call('calMove', -1)}><Icon name="chevL" size={18} /></button>
-          <button type="button" aria-label="Next month" onClick={() => call('calMove', 1)}><Icon name="chevR" size={18} /></button>
+        <div className="cal-head-actions">
+          <button
+            type="button"
+            className="chip cta-filter-chip"
+            onClick={() => call('sheetCalBlock', sel || '')}
+          >
+            Block
+          </button>
+          <div className="cal-nav cal-nav-arrows">
+            <button type="button" aria-label="Previous month" onClick={() => call('calMove', -1)}><Icon name="chevL" size={18} /></button>
+            <button type="button" aria-label="Next month" onClick={() => call('calMove', 1)}><Icon name="chevR" size={18} /></button>
+          </div>
         </div>
       </div>
       <div className="cal-grid">
@@ -235,7 +273,7 @@ export default function CalendarPage(){
         <PageIntro
           id="calendar"
           title="Your master schedule"
-          body="Tap the month name to jump to another month. Tap a day for that day only, or View whole month to see the full month again."
+          body="Tap the month name to jump to another month. Tap a day for that day only, or View month to see the full month again."
         />
         <div ref={monthMotion} className="desktop-cal-split">
           <div className="desktop-cal-grid-col">

@@ -163,6 +163,26 @@ function airportCodeFromName(name){
 function flightIataFromPlace(v){
   return flightIata(v) || airportCodeFromName(v);
 }
+function searchAirports(q, limit){
+  const query = String(q == null ? '' : q).trim().toLowerCase();
+  if(!query) return [];
+  const max = Math.min(Math.max(Number(limit) || 12, 1), 24);
+  const scored = [];
+  for(const code in AIRPORT_NAMES){
+    const name = AIRPORT_NAMES[code];
+    const cl = code.toLowerCase();
+    const nl = name.toLowerCase();
+    let score = 0;
+    if(cl === query) score = 100;
+    else if(cl.startsWith(query)) score = 85;
+    else if(nl.startsWith(query)) score = 70;
+    else if(nl.includes(query)) score = 50;
+    else if(cl.includes(query)) score = 35;
+    if(score) scored.push({ code, name, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.code.localeCompare(b.code));
+  return scored.slice(0, max).map(({ code, name }) => ({ code, name }));
+}
 /* Great-circle distance in km between two [lat,lng] points (haversine). */
 function haversineKm(a, b){
   if(!a || !b) return 0;
