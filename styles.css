@@ -1267,7 +1267,7 @@ html:has(.nav-foot){
 .home-widgets-grid.is-editing-grid{gap:12px;}
 /* View mode: one subtle surface per widget — no outer borders. */
 .home-widgets-grid:not(.is-editing-grid) .home-widget-slot .home-widget{
-  padding:0; /* .wg pads its own content so the header band can reach the edges */
+  padding:var(--home-widget-pad);
   background:var(--home-widget-surface);
   border:none;
   border-radius:var(--home-widget-radius);
