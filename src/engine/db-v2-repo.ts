@@ -39,7 +39,26 @@ function v2StripUnknownColumn(rows, col){
 
 const workspaceReadPromises = new WeakMap<object, Map<string, Promise<any>>>();
 const WORKSPACE_OBJECT_TABLES = new Set(['organisation_settings','organisation_billing_profiles','user_preferences']);
-const WORKSPACE_TABLES = ["organisation_settings", "organisation_billing_profiles", "organisation_exchange_rates", "user_preferences", "artists", "tours", "venues", "shows", "show_advances", "show_financials", "show_expenses", "journeys", "journey_flight_details", "journey_rail_details", "journey_ground_details", "journey_ferry_details", "journey_coach_details", "journey_passengers", "hotels", "hotel_bookings", "hotel_booking_shows", "schedule_items", "checklist_items", "contacts", "show_contacts", "tour_contacts", "journey_contacts", "files", "show_files", "travel_tickets", "invoices", "invoice_line_items", "packing_lists", "packing_list_items", "itinerary_submissions", "itinerary_submission_files", "ideas", "note_folders", "notes"];
+/* Optional until Supabase migration 20261229180000_hotel_booking_times_and_rooms is applied. */
+const WORKSPACE_OPTIONAL_TABLES = new Set(['hotel_booking_rooms']);
+const WORKSPACE_TABLES = ["organisation_settings", "organisation_billing_profiles", "organisation_exchange_rates", "user_preferences", "artists", "tours", "venues", "shows", "show_advances", "show_financials", "show_expenses", "journeys", "journey_flight_details", "journey_rail_details", "journey_ground_details", "journey_ferry_details", "journey_coach_details", "journey_passengers", "hotels", "hotel_bookings", "hotel_booking_shows", "hotel_booking_rooms", "schedule_items", "checklist_items", "contacts", "show_contacts", "tour_contacts", "journey_contacts", "files", "show_files", "travel_tickets", "invoices", "invoice_line_items", "packing_lists", "packing_list_items", "itinerary_submissions", "itinerary_submission_files", "ideas", "note_folders", "notes"];
+
+function v2MissingRelationError(error){
+  if(!error) return false;
+  const msg = String(error.message || error.details || error.hint || '');
+  const code = String(error.code || '');
+  return code === '42P01' || code === 'PGRST205'
+    || /relation .* does not exist/i.test(msg)
+    || /Could not find the table/i.test(msg);
+}
+
+function v2NormalizeWorkspaceSnapshot(data){
+  const out = data && typeof data === 'object' ? data : {};
+  WORKSPACE_OPTIONAL_TABLES.forEach(table => {
+    if(!Object.prototype.hasOwnProperty.call(out, table) || !Array.isArray(out[table])) out[table] = [];
+  });
+  return out;
+}
 
 async function v2RepoFetchOrg(sb, orgId){
   let reads = workspaceReadPromises.get(sb);
@@ -52,12 +71,13 @@ async function v2RepoFetchOrg(sb, orgId){
       if(error.code === 'PGRST202') return v2RepoFetchOrgLegacy(sb,orgId);
       v2RepoThrow(error,'workspace snapshot');
     }
+    const normalized = v2NormalizeWorkspaceSnapshot(data);
     for(const table of WORKSPACE_TABLES){
-      const valid = data && Object.prototype.hasOwnProperty.call(data,table) &&
-        (WORKSPACE_OBJECT_TABLES.has(table) ? (data[table] === null || (typeof data[table] === 'object' && !Array.isArray(data[table]))) : Array.isArray(data[table]));
+      const valid = Object.prototype.hasOwnProperty.call(normalized, table) &&
+        (WORKSPACE_OBJECT_TABLES.has(table) ? (normalized[table] === null || (typeof normalized[table] === 'object' && !Array.isArray(normalized[table]))) : Array.isArray(normalized[table]));
       if(!valid) throw new Error('The server returned an incomplete workspace. Please retry.');
     }
-    return data;
+    return normalized;
   })().finally(() => reads.delete(orgId));
   reads.set(orgId,pending);
   return pending;
@@ -93,6 +113,7 @@ async function v2RepoFetchOrgLegacy(sb, orgId){
     { data: hotels, error: e12 },
     { data: hotel_bookings, error: e13 },
     { data: hotel_booking_shows, error: e14 },
+    { data: hotel_booking_rooms, error: e14a },
     { data: schedule_items, error: e15 },
     { data: checklist_items, error: e16 },
     { data: contacts, error: e17 },
@@ -133,6 +154,7 @@ async function v2RepoFetchOrgLegacy(sb, orgId){
     q('hotels'),
     q('hotel_bookings'),
     q('hotel_booking_shows'),
+    q('hotel_booking_rooms', { order: 'sort_order' }),
     q('schedule_items', { order: 'sort_order' }),
     q('checklist_items', { order: 'sort_order' }),
     q('contacts'),
@@ -153,9 +175,11 @@ async function v2RepoFetchOrgLegacy(sb, orgId){
     q('notes', { order: 'sort_order' })
   ]);
 
-  const errs = [e0,e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e11a,e11b,e11c,e11d,e11e,e11f,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32];
-  const first = errs.find(Boolean);
+  const errs = [e0,e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e11a,e11b,e11c,e11d,e11e,e11f,e12,e13,e14,e14a,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32];
+  const roomsMissing = e14a && v2MissingRelationError(e14a);
+  const first = errs.find(err => err && !(err === e14a && roomsMissing));
   if(first) v2RepoThrow(first, 'v2RepoFetchOrg');
+  const safeRooms = roomsMissing ? [] : (hotel_booking_rooms || []);
 
   return {
     organisation_settings: organisation_settings || null,
@@ -179,6 +203,7 @@ async function v2RepoFetchOrgLegacy(sb, orgId){
     hotels: hotels || [],
     hotel_bookings: hotel_bookings || [],
     hotel_booking_shows: hotel_booking_shows || [],
+    hotel_booking_rooms: safeRooms,
     schedule_items: schedule_items || [],
     checklist_items: checklist_items || [],
     contacts: contacts || [],
@@ -204,19 +229,8 @@ async function v2RepoUpsert(sb, table, rowOrRows, onConflict){
   const rows = (Array.isArray(rowOrRows) ? rowOrRows : [rowOrRows]).filter(Boolean);
   if(!rows.length) return [];
   const conflict = onConflict || 'id';
-  /* Only claim_edits sets the "newest wins" edit time. A row copied from an
-     older server read must never write its stale time back. */
-  rows.forEach(r => { if(r && typeof r === 'object' && 'client_edited_at' in r) delete r.client_edited_at; });
-  let data = null;
-  let error = null;
-  for(let attempt = 0; attempt < 8; attempt++){
-    const res = await sb.from(table).upsert(rows, { onConflict: conflict }).select('*');
-    data = res.data;
-    error = res.error;
-    if(!error) break;
-    const col = v2UnknownColumnFromError(error, table);
-    if(!col || !v2StripUnknownColumn(rows, col)) break;
-  }
+  // A schema mismatch must leave the edit pending, never discard its fields.
+  const { data, error } = await sb.from(table).upsert(rows, { onConflict: conflict }).select('*');
   v2RepoThrow(error, table + ' upsert');
   return data || [];
 }
@@ -229,17 +243,31 @@ function v2RepoPatchLocal(table, row){
     store.v2[table] = row;
     return;
   }
-  const key = row.id != null ? 'id' : (row.journey_id != null ? 'journey_id' : 'id');
-  const val = row[key];
-  if(val == null) return;
-  const i = list.findIndex(r => r && r[key] === val);
+  const keys = v2RepoRowKeys(table);
+  if(keys.some(key => row[key] == null)) return;
+  const i = list.findIndex(r => r && keys.every(key => r[key] === row[key]));
   if(i >= 0) list[i] = Object.assign({}, list[i], row);
   else list.push(row);
+}
+
+function v2RepoRowKeys(table){
+  if(['show_advances','show_financials'].includes(table)) return ['show_id'];
+  if(['organisation_settings','organisation_billing_profiles','venue_workspaces'].includes(table)) return ['organisation_id'];
+  if(table === 'user_preferences') return ['organisation_id','user_id'];
+  if(table === 'organisation_exchange_rates') return ['organisation_id','currency_code'];
+  if(table === 'hotel_booking_shows') return ['hotel_booking_id','show_id'];
+  if(table === 'tour_contacts') return ['tour_id','contact_id','contact_role'];
+  if(table === 'journey_contacts') return ['journey_id','contact_id','contact_role'];
+  if(/^journey_(flight|rail|ground|ferry|coach)_details$/.test(table)) return ['journey_id'];
+  return ['id'];
 }
 
 function v2RepoRemoveLocal(table, id){
   if(!store || !store.v2 || !id) return;
   const list = store.v2[table];
   if(!Array.isArray(list)) return;
-  store.v2[table] = list.filter(r => r.id !== id);
+  const row = typeof id === 'object' ? id : { [v2RepoRowKeys(table)[0]]: id };
+  const keys = v2RepoRowKeys(table);
+  if(keys.some(key => row[key] == null)) return;
+  store.v2[table] = list.filter(r => !keys.every(key => r[key] === row[key]));
 }

@@ -35,7 +35,7 @@ const HOME_WIDGET_META = {
         desc: 'Next flight, train or transfer with times and booking details',
     },
     accommodation: {
-        title: 'Accommodation',
+        title: 'Hotel',
         essential: true,
         priority: 'essential',
         desc: 'Hotel check-in/out, address, room and booking ref',

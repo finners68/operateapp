@@ -80,7 +80,7 @@ function contentModeMeta() {
         ? (inFolder ? `sheetNoteAddChoice('${overlay.id}')` : 'sheetNoteAddChoice()')
         : 'sheetIdea()';
     return {
-        title: isNotes ? 'Notes' : 'Ideas',
+        title: isNotes ? 'Notes' : 'Content',
         sub: isNotes ? notesSub() : ideasSub(),
         headBtn: `<button type="button" class="btn cta shows-header-add shows-header-add-icon" aria-label="${isNotes ? 'Add note' : 'Add idea'}" onclick="${addAction}">${ICON.plus(22)}</button>`
     };
@@ -112,11 +112,11 @@ function syncContentModeSegThumb() {
         thumb.style.width = `${active.offsetWidth}px`;
     }
     seg.classList.add('is-ready');
-    seg.setAttribute('aria-label', isNotes ? 'Notes — tap for ideas' : 'Ideas — tap for notes');
+    seg.setAttribute('aria-label', isNotes ? 'Notes — tap for content' : 'Content — tap for notes');
 }
 function contentModeSegHtml() {
     const isNotes = contentMode === 'notes';
-    return `<button type="button" class="tour-mode-seg shows-mode-seg-icons" id="content-mode-seg" aria-label="${isNotes ? 'Notes — tap for ideas' : 'Ideas — tap for notes'}" onclick="flipContentMode()">
+    return `<button type="button" class="tour-mode-seg shows-mode-seg-icons" id="content-mode-seg" aria-label="${isNotes ? 'Notes — tap for content' : 'Content — tap for notes'}" onclick="flipContentMode()">
     <span class="tour-mode-seg-opt ${isNotes ? '' : 'active'}">${ICON.idea(15)}</span>
     <span class="tour-mode-seg-opt ${isNotes ? 'active' : ''}">${ICON.note(15)}</span>
   </button>`;

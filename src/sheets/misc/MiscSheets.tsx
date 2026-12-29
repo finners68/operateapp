@@ -45,50 +45,6 @@ export function TripEditSheet({tid,trip}: Record<string, any>){
   return <><Field label="Trip name" id="tr-name" value={t.name} placeholder="e.g. Europe Weekend"/><div className="row-2"><Field label="Start" id="tr-start" type="date" value={t.startDate}/><Field label="End" id="tr-end" type="date" value={t.endDate}/></div><Field label="Colour"><div className="swatches" id="tr-cat">{Object.entries(cats).map(([k,v]: any)=><div {...clickableProps} className={`sw${(t.color||'pink')===k?' on':''}`} style={{background:v}} data-cat={k} key={k} onClick={(e: any)=>call('pickCat',e.currentTarget)}/>)}</div></Field>{!tid?<div className="hint" style={{textAlign:'left',padding:'2px 2px 6px'}}>A default packing checklist will be added.</div>:null}<button className="btn" id="tr-save" onClick={()=>call('saveTrip',tid||'')}>{tid?'Save changes':'Create trip'}</button><Spacer/></>;
 }
 
-export function CalendarAddLogisticSheet({showId,event,presetKind,presetIcon,lockedMode}: Record<string, any>){
-  const e=event||events().find((x: any)=>x.id===showId)||{};
-  const [kind,setKind]=useState(presetKind||'travel');
-  const [icon,setIcon]=useState(presetIcon||'plane');
-  const stay=kind==='stay';
-  const locked=!!lockedMode;
-  const modes=[['plane','Flight'],['car','Ground'],['ferry','Ferry'],['train','Train'],['bus','Coach'],['walk','Walk'],['cycle','Cycle']];
-  const travelCopy={
-    plane:{from:'From',to:'To',fromPh:'Departure',toPh:'Arrival',code:'Flight number',codePh:'KL1008'},
-    car:{from:'From',to:'To',fromPh:'Pickup',toPh:'Drop-off',code:'',codePh:''},
-    ferry:{from:'From port',to:'To port',fromPh:'e.g. Dover',toPh:'e.g. Calais',code:'Sailing / service number',codePh:'e.g. DFDS 809'},
-    train:{from:'From station',to:'To station',fromPh:'e.g. Amsterdam Centraal',toPh:'e.g. Brussel-Zuid',code:'Train number',codePh:'e.g. ICE 123'},
-    bus:{from:'From',to:'To',fromPh:'Departure stop',toPh:'Arrival stop',code:'Service number',codePh:'e.g. FlixBus 1234'},
-    walk:{from:'From',to:'To',fromPh:'Start',toPh:'Finish',code:'',codePh:''},
-    cycle:{from:'From',to:'To',fromPh:'Start',toPh:'Finish',code:'',codePh:''}
-  }[icon]||{from:'From',to:'To',fromPh:'Departure',toPh:'Arrival',code:'Service number',codePh:''};
-  const showCode=!!travelCopy.code;
-  const showDriver=!stay && icon==='car';
-  const showPlatform=!stay && icon==='train';
-  return <>
-    {locked?null:<Field label="Type"><div className="seg" id="al-kind">{[['travel','Travel'],['stay','Accommodation']].map(([k,l]: any)=><button type="button" data-v={k} className={kind===k?'on':''} key={k} onClick={(x: any)=>{call('segPick',x.currentTarget);setKind(k);}}>{l}</button>)}</div></Field>}
-    <div id="al-travel-fields" style={stay?{display:'none'}:undefined}>
-      {locked?null:<Field label="Travel mode"><div className="seg" id="al-icon">{modes.map(([k,l]: any)=><button type="button" data-v={k} className={icon===k?'on':''} key={k} onClick={(x: any)=>{call('segPick',x.currentTarget);setIcon(k);}}>{l}</button>)}</div></Field>}
-      {locked?<input type="hidden" id="al-icon-fixed" value={icon}/>:null}
-      {locked?<input type="hidden" id="al-kind-fixed" value="travel"/>:null}
-      {showCode?<Field label={travelCopy.code} id="al-code" placeholder={travelCopy.codePh}/>:null}
-      {showPlatform?<Field label="Platform (optional)" id="al-platform" placeholder="e.g. 5a"/>:null}
-      <div className="row-2"><Field label={travelCopy.from} id="al-from" placeholder={travelCopy.fromPh}/><Field label={travelCopy.to} id="al-to" placeholder={travelCopy.toPh}/></div>
-      <div className="row-2"><Field label="Departure" id="al-start" type="time"/><Field label="Arrival" id="al-end" type="time"/></div>
-      <div id="al-driver-name-wrap" style={{display:showDriver?'':'none'}}>
-        <Field label="Driver name" id="al-driver-name" placeholder="e.g. John Smith"/>
-        <Field label="Company / operator (optional)" id="al-operator" placeholder="e.g. Parklife Ground Transport"/>
-      </div>
-    </div>
-    <div id="al-stay-fields" style={stay?undefined:{display:'none'}}>
-      <Field label="Accommodation name" id="al-place" placeholder="e.g. Hilton"/>
-      <Field label="Address" id="al-addr" placeholder="Street, city"/>
-      <Field label="Check-in time" id="al-checkin" type="time"/>
-    </div>
-    <Field label="Date" id="al-date" type="date" value={e.date}/>
-    <button className="btn" onClick={()=>call('saveLogisticFor',showId)}>Add</button>
-    <Spacer/>
-  </>;
-}
 export function CalendarItemSheet({id,item}: Record<string, any>){
   const e=item||events().find((x: any)=>x.id===id)||{},travel=e.kind==='travel',stay=e.kind==='stay',icons=[['plane','Flight'],['car','Ground'],['ferry','Ferry'],['train','Train'],['bus','Coach'],['walk','Walk'],['cycle','Cycle']];
   return <><Field label="Date" id="it-date" type="date" value={e.date}/>{travel?<><Field label="Travel mode"><div className="seg" id="it-icon">{icons.map(([k,l]: any)=><button type="button" data-v={k} className={(e.icon||'plane')===k?'on':''} key={k} onClick={(x: any)=>call('segPick',x.currentTarget)}>{l}</button>)}</div></Field><Field label="Service number (optional)" id="it-code" value={e.flightNo || e.trainNo || e.ferryNo || e.coachNo} placeholder="KL1008 / train no."/>{(e.icon||'plane')==='car'?<><Field label="Driver name" id="it-driver-name" value={e.driverName} placeholder="John Smith"/><Field label="Company / operator (optional)" id="it-operator" value={e.operator && e.operator!==e.driverName?e.operator:''} placeholder="Parklife Ground Transport"/></>:null}<div className="row-2"><Field label="From" id="it-from" value={e.fromName || e.from} placeholder="Departure"/><Field label="To" id="it-to" value={e.toName || e.to} placeholder="Arrival"/></div><div className="row-2"><Field label="Departure" id="it-start" type="time" value={e.start}/><Field label="Arrival" id="it-end" type="time" value={e.end}/></div>{(e.icon||'plane')==='car'?<><Field label="Driver phone" id="it-phone" type="tel" value={e.phone}/><Field label="WhatsApp (if different)" id="it-wa" type="tel" value={e.whatsapp}/></>:null}</>:null}{stay?<><Field label="Accommodation name" id="it-place" value={e.place} placeholder="Hilton"/><Field label="Address" id="it-addr" value={e.addr} placeholder="Address"/><Field label="Check-in" id="it-info" value={(e.info||'').replace(/^Check-in:\s*/i,'')} placeholder="14:00"/><Field label="Booking reference" id="it-ref" value={e.bookingRef} placeholder="Confirmation number"/></>:null}<button className="btn" onClick={()=>call('saveItem',id)}>Save</button><Spacer/><button className="btn danger" onClick={()=>call('delItem',id)}><Icon name="trash" size={15}/> Delete</button><Spacer/></>;

@@ -34,6 +34,7 @@ function emptyV2Collections() {
         hotels: [],
         hotel_bookings: [],
         hotel_booking_shows: [],
+        hotel_booking_rooms: [],
         schedule_items: [],
         checklist_items: [],
         contacts: [],
@@ -225,7 +226,8 @@ function rememberGone(table, id) {
         store._gone = [];
     if (store._gone.some(g => g && g.table === table && g.id === id))
         return;
-    store._gone.push({ table, id });
+    const before = Array.isArray(store.v2?.[table]) ? store.v2[table].find(row => row?.id === id) : null;
+    store._gone.push({ table, id, ...(before ? { before: JSON.parse(JSON.stringify(before)) } : {}) });
 }
 function goneEntries() {
     return (store && Array.isArray(store._gone)) ? store._gone.filter(g => g && g.id && g.table) : [];
@@ -239,7 +241,7 @@ function forgetGone(table, id) {
     store._gone = store._gone.filter(g => !(g && g.table === table && g.id === id));
 }
 function copyGoneList(list) {
-    return (Array.isArray(list) ? list : []).filter(g => g && g.id && g.table).map(g => ({ table: g.table, id: g.id }));
+    return (Array.isArray(list) ? list : []).filter(g => g && g.id && g.table).map(g => ({ table: g.table, id: g.id, ...(g.before ? { before: g.before } : {}) }));
 }
 function cloneDirty(dirty) {
     const out = Object.create(null);

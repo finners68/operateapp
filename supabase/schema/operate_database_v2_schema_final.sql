@@ -71,6 +71,7 @@ DECLARE
         'hotels',
         'hotel_bookings',
         'hotel_booking_shows',
+        'hotel_booking_rooms',
         'travel_tickets',
         'journey_files',
         'show_files',
@@ -82,11 +83,15 @@ DECLARE
         'packing_list_items',
         'reminders',
         'ideas',
+        'note_folders',
         'notes',
         'itinerary_submissions',
         'itinerary_submission_files'
     ];
 BEGIN
+    -- A fresh V2 installation has no V1 tables. When upgrading an archived V1
+    -- database, require the complete archive rather than accepting a partial one.
+    IF EXISTS (SELECT 1 FROM unnest(required_v1_tables) t WHERE to_regclass(format('public.%I',t)) IS NOT NULL) THEN
     FOREACH required_v1_table IN ARRAY required_v1_tables
     LOOP
         IF to_regclass(format('public.%I', required_v1_table)) IS NULL THEN
@@ -95,6 +100,7 @@ BEGIN
                 required_v1_table;
         END IF;
     END LOOP;
+    END IF;
 
     FOREACH new_table_name IN ARRAY new_tables
     LOOP
@@ -509,7 +515,16 @@ CREATE TABLE public.schedule_items (
     updated_at timestamptz NOT NULL DEFAULT now(),
     deleted_at timestamptz,
     CONSTRAINT schedule_items_parent_check
-        CHECK (num_nonnulls(show_id, tour_id) = 1),
+        CHECK (
+            (
+                schedule_item_type = 'calendar_marker'
+                AND num_nonnulls(show_id, tour_id) IN (0, 1)
+            )
+            OR (
+                schedule_item_type <> 'calendar_marker'
+                AND num_nonnulls(show_id, tour_id) = 1
+            )
+        ),
     CONSTRAINT schedule_items_show_fk
         FOREIGN KEY (show_id, organisation_id)
         REFERENCES public.shows(id, organisation_id)
@@ -789,6 +804,12 @@ CREATE TABLE public.journeys (
     passengers jsonb NOT NULL DEFAULT '[]'::jsonb,
     sort_order integer NOT NULL DEFAULT 0,
 
+    /* Legs of one trip with changes share route_group_id. Single-leg
+       journeys leave all three columns null. */
+    route_group_id uuid,
+    route_index integer,
+    route_total integer,
+
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     deleted_at timestamptz,
@@ -809,7 +830,24 @@ CREATE TABLE public.journeys (
         departure_at IS NULL
         OR arrival_at IS NULL
         OR arrival_at >= departure_at
-    )
+    ),
+
+    CONSTRAINT journeys_route_group_check
+        CHECK (
+            (
+                route_group_id IS NULL
+                AND route_index IS NULL
+                AND route_total IS NULL
+            )
+            OR (
+                route_group_id IS NOT NULL
+                AND route_index IS NOT NULL
+                AND route_total IS NOT NULL
+                AND route_total > 1
+                AND route_index >= 0
+                AND route_index < route_total
+            )
+        )
 );
 
 CREATE UNIQUE INDEX journeys_organisation_legacy_id_idx
@@ -826,6 +864,10 @@ CREATE INDEX journeys_tour_departure_idx
 CREATE INDEX journeys_show_departure_idx
     ON public.journeys (related_show_id, departure_at)
     WHERE related_show_id IS NOT NULL;
+
+CREATE INDEX journeys_organisation_route_group_idx
+    ON public.journeys (organisation_id, route_group_id)
+    WHERE route_group_id IS NOT NULL AND deleted_at IS NULL;
 
 CREATE TABLE public.journey_contacts (
     organisation_id uuid NOT NULL
@@ -896,6 +938,8 @@ CREATE TABLE public.hotel_bookings (
     booking_reference text,
     check_in_date date NOT NULL,
     check_out_date date NOT NULL,
+    check_in_time time,
+    check_out_time time,
     room_notes text,
     booking_notes text,
     is_done boolean NOT NULL DEFAULT false,
@@ -1412,6 +1456,30 @@ CREATE INDEX journey_contacts_journey_idx
 CREATE INDEX hotel_booking_shows_show_idx
     ON public.hotel_booking_shows (show_id);
 
+CREATE TABLE public.hotel_booking_rooms (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    organisation_id uuid NOT NULL
+        REFERENCES public.organisations(id) ON DELETE CASCADE,
+    hotel_booking_id uuid NOT NULL,
+    sort_order integer NOT NULL DEFAULT 0,
+    room_label text,
+    booking_reference text,
+    guest_names text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (id, organisation_id),
+    CONSTRAINT hotel_booking_rooms_booking_fk
+        FOREIGN KEY (hotel_booking_id, organisation_id)
+        REFERENCES public.hotel_bookings(id, organisation_id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX hotel_booking_rooms_booking_idx
+    ON public.hotel_booking_rooms (hotel_booking_id);
+
+CREATE INDEX hotel_booking_rooms_org_booking_idx
+    ON public.hotel_booking_rooms (organisation_id, hotel_booking_id);
+
 CREATE INDEX travel_tickets_journey_idx
     ON public.travel_tickets (journey_id);
 
@@ -1459,6 +1527,7 @@ DECLARE
         'journeys',
         'hotels',
         'hotel_bookings',
+        'hotel_booking_rooms',
         'travel_tickets',
         'journey_files',
         'show_files',
@@ -1783,6 +1852,7 @@ DECLARE
         'hotels',
         'hotel_bookings',
         'hotel_booking_shows',
+        'hotel_booking_rooms',
         'travel_tickets',
         'journey_files',
         'show_files',
@@ -2017,6 +2087,7 @@ DECLARE
         'journey_contacts',
         'hotel_bookings',
         'hotel_booking_shows',
+        'hotel_booking_rooms',
         'travel_tickets',
         'journey_files',
         'show_files',
@@ -2138,6 +2209,7 @@ DECLARE
         'hotels',
         'hotel_bookings',
         'hotel_booking_shows',
+        'hotel_booking_rooms',
         'travel_tickets',
         'journey_files',
         'show_files',
@@ -2447,7 +2519,7 @@ GRANT SELECT ON public.outstanding_payments TO authenticated, service_role;
 
 DO $validate$
 DECLARE
-    expected_table_count integer := 40;
+    expected_table_count integer := 42;
     actual_table_count integer;
 BEGIN
     SELECT count(*)
@@ -2481,6 +2553,7 @@ BEGIN
         'hotels',
         'hotel_bookings',
         'hotel_booking_shows',
+        'hotel_booking_rooms',
         'travel_tickets',
         'journey_files',
         'show_files',
@@ -2492,6 +2565,7 @@ BEGIN
         'packing_list_items',
         'reminders',
         'ideas',
+        'note_folders',
         'notes',
         'itinerary_submissions',
         'itinerary_submission_files'

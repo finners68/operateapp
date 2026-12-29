@@ -116,4 +116,10 @@ BEGIN
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated',f.signature);
   END LOOP;
 END $$;
-REVOKE EXECUTE ON FUNCTION public.handle_new_user(),public.handle_new_user_v2() FROM authenticated;
+REVOKE EXECUTE ON FUNCTION public.handle_new_user_v2() FROM authenticated;
+-- Fresh V2 installations never created the obsolete V1 trigger function.
+DO $$ BEGIN
+  IF to_regprocedure('public.handle_new_user()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM authenticated;
+  END IF;
+END $$;

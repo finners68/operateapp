@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { useContentTransition } from '../app/useContentTransition.js';
-import { call, fmtCalAgendaDayTitle, getCalendarState, getCats, getDow, getMonths, getSel, getStore, itemSort, parseDT, showPassed, subscribeStore } from '../api/operate.js';
+import { call, fmtCalAgendaDayTitle, getCalendarState, getCats, getDow, getMonths, getSel, getStore, itemSort, parseDT, subscribeStore } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import { ShowListTitle } from '../show/ShowListTitle.jsx';
 import { clickableProps } from '../components/clickable.js';
@@ -117,12 +117,8 @@ function MonthAgenda({ y, m, sel, today }: Record<string, any>){
   const store = getStore();
   const DOW = getDow() || [];
   const days = {};
-  const now = new Date();
-  const hidePassedInMonthRollup = !sel && y === now.getFullYear() && m === now.getMonth();
   (store?.events || []).forEach((e: any) => {
     if(e.kind === 'travel' || e.kind === 'stay') return;
-  /* Whole current month: hide wrapped shows; tapping a day or browsing another month shows them. */
-    if(hidePassedInMonthRollup && showPassed && showPassed(e)) return;
     const d = parseDT ? parseDT(e.date) : null;
     if(!d || d.getFullYear() !== y || d.getMonth() !== m) return;
     if(sel && e.date !== sel) return;

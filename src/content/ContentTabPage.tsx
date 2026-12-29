@@ -310,7 +310,7 @@ function ContentModeToggle({ mode }: { mode: 'ideas' | 'notes' }){
       type="button"
       id="content-mode-seg"
       className={`tour-mode-seg shows-mode-seg-icons${thumbReady ? ' is-ready' : ''}`}
-      aria-label={value === 'notes' ? 'Notes — tap for ideas' : 'Ideas — tap for notes'}
+      aria-label={value === 'notes' ? 'Notes — tap for content' : 'Content — tap for notes'}
       onClick={flip}
     >
       {thumb ? (
@@ -346,7 +346,7 @@ export default function ContentTabPage(){
   const headerMotion = useContentTransition(modeKey);
   const panelMotion = useContentTransition(modeKey);
   const shownNotes = isNotes;
-  const title = shownNotes ? 'Notes' : 'Ideas';
+  const title = shownNotes ? 'Notes' : 'Content';
   let sub = '';
   try{
     sub = shownNotes ? (call('notesSub') || '') : (call('ideasSub') || '');

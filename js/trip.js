@@ -264,6 +264,18 @@ function stepPills(s) {
         else if (mq) {
             pills.push(mapPill(s.kind === 'stay' ? 'Accommodation' : 'Maps', 'Open in Maps'));
         }
+        if (s.kind === 'travel' && (d.icon || 'plane') === 'plane' && sh) {
+            const view = (p, who) => pills.push(`<div class="pill" onclick="event.stopPropagation();openPassByRef('${jsAttr(sh.id)}','${jsAttr(p.id)}','${jsAttr(d.id)}')"><div class="ic">${ICON.ticket(16)}</div><div class="tx"><b>Boarding pass</b><span>${esc(who || 'View')}</span></div></div>`);
+            const seen = new Set();
+            (d.passengers || []).forEach(pax => (pax.passes || []).forEach(p => { if (!seen.has(p.id)) {
+                seen.add(p.id);
+                view(p, pax.name);
+            } }));
+            (d.passes || []).forEach(p => { if (!seen.has(p.id)) {
+                seen.add(p.id);
+                view(p, '');
+            } });
+        }
         if (sh)
             pills.push(`<div class="pill" onclick="event.stopPropagation();openView('event','${sh.id}')"><div class="ic">${ICON.music(16)}</div><div class="tx"><b>Show</b><span>All details</span></div></div>`);
         return pills.join('');
@@ -406,6 +418,16 @@ function runTimelineLiveState(run, tl) {
     const todaySteps = list.filter(s => String(s.trueDate || s.date || s.showDate || '').slice(0, 10) === today);
     if (typeof showTimelineLiveState !== 'function') {
         return { showDay: false, activeId: null, beforeIds: [], progress: 0, upcoming: false };
+    }
+    /* After midnight a set still playing is filed under yesterday, but it is what's on now. */
+    const now = n.getTime();
+    for (const s of list) {
+        if (s.kind !== 'set' || !s.time || !s.endTime || s.trueDate === today || s.endDate !== today)
+            continue;
+        const start = parseDT(s.trueDate, s.time).getTime(), end = parseDT(s.endDate, s.endTime).getTime();
+        if (now >= start && now < end) {
+            return { showDay: true, activeId: s.id, beforeIds: [], progress: (now - start) / (end - start), upcoming: false };
+        }
     }
     return showTimelineLiveState({ date: today }, todaySteps);
 }
@@ -741,8 +763,8 @@ function toursListBody() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const all = runs();
-    const upcoming = all.filter(r => parseDT(r.end) >= today);
-    const past = all.filter(r => parseDT(r.end) < today).reverse();
+    const upcoming = all.filter(r => parseDT(runLastDay(r)) >= today);
+    const past = all.filter(r => parseDT(runLastDay(r)) < today).reverse();
     return `${upcoming.length ? `<div class="stagger">${upcoming.map(runCard).join('')}</div>`
         : `<div class="empty"><div class="ic">${ICON.trips(28)}</div><b>No upcoming tours</b><span>Add shows first — a tour starts when you fly out from your home airport and ends when you land back there.</span></div>`}
     ${past.length ? `<div class="section"><div class="section-head"><div class="section-title" style="font-size:16px;color:var(--text-2)">Past</div></div>

@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { call, getIdeaTypes, getStore } from '../api/operate.js';
 import { contentCaptureCanonical } from './showBasicsFields.jsx';
-import { Subsection, PrepBlock, EmptyTap, CompactAddRow, Icon, useStoreRevision } from './ui.jsx';
+import { Subsection, PrepBlock, EmptyTap, Icon, useStoreRevision } from './ui.jsx';
 import { NoteItemsEditor } from './NoteItems.jsx';
-import { ShowReminderForm } from './ReminderForm.jsx';
 import { LiveTimelineStepRow, TimelineDayRow } from './timelineShared.jsx';
 import { openTimelineStep } from './openTimelineStep.js';
 
@@ -152,84 +151,88 @@ function remindersForShow(show: any){
   return rows;
 }
 
-export function Reminders({ show }: Record<string, any>){
+function DayPrepColumn({
+  title,
+  addLabel,
+  onAdd,
+  emptyIcon,
+  emptyTitle,
+  isEmpty,
+  children,
+}: Record<string, any>){
+  return (
+    <div className="day-prep-col show-subsection show-subsection--flat open">
+      <div className="show-subsection-head show-subsection-head--static">
+        <span>{title}</span>
+        <div className="show-subsection-actions">
+          {!isEmpty && onAdd ? (
+            <button type="button" className="add" onClick={onAdd}>{addLabel || 'Add'}</button>
+          ) : null}
+        </div>
+      </div>
+      <div className="show-subsection-body">
+        {isEmpty ? (
+          <button type="button" className="day-prep-col-add" onClick={onAdd}>
+            <Icon name={emptyIcon} size={20} />
+            <span>{emptyTitle}</span>
+          </button>
+        ) : children}
+      </div>
+    </div>
+  );
+}
+
+function RemindersColumn({ show }: Record<string, any>){
   useStoreRevision();
   const rows = remindersForShow(show);
   const has = rows.length > 0;
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    if(has) setEditing(false);
-  }, [has]);
-  const openInline = () => setEditing(true);
+  const open = () => call('sheetReminder', show.id);
   return (
-    <PrepBlock
+    <DayPrepColumn
       title="Reminders"
-      addLabel={editing ? undefined : has ? 'Edit' : 'Add'}
-      onAdd={editing ? undefined : openInline}
+      addLabel="Edit"
+      onAdd={open}
+      emptyIcon="reminder"
+      emptyTitle="Add reminder"
+      isEmpty={!has}
     >
-      {editing ? (
-        <ShowReminderForm eid={show.id} inline />
-      ) : !has ? (
-        <EmptyTap
-          icon="reminder"
-          title="Set a show reminder"
-          sub="Ping before set time or on the morning of the show"
-          onClick={openInline}
-        />
-      ) : (
-        <div className="card flush">
-          {rows.map((r: any) => {
-            const title = r.kind === 'usb' ? "Don't forget your USB" : (r.label || 'Reminder');
-            const when = r.at ? fmtReminderWhen(r.at) : '';
-            return (
-              <div {...clickableProps} key={r.id} className="row" onClick={() => setEditing(true)}>
-                <div className="ic" style={{ background: 'var(--orange-soft)', color: 'var(--orange)' }}>
-                  <Icon name="reminder" size={16} />
-                </div>
-                <div className="body">
-                  <b>{title}</b>
-                  {when ? <span>{when}</span> : null}
-                </div>
-                <Icon name="chevR" size={15} />
+      <div className="card flush day-prep-col-fill">
+        {rows.map((r: any) => {
+          const label = r.kind === 'usb' ? "Don't forget your USB" : (r.label || 'Reminder');
+          const when = r.at ? fmtReminderWhen(r.at) : '';
+          return (
+            <div {...clickableProps} key={r.id} className="row day-prep-col-row" onClick={open}>
+              <div className="ic" style={{ background: 'var(--orange-soft)', color: 'var(--orange)' }}>
+                <Icon name="reminder" size={16} />
               </div>
-            );
-          })}
-        </div>
-      )}
-    </PrepBlock>
+              <div className="body">
+                <b>{label}</b>
+                {when ? <span>{when}</span> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </DayPrepColumn>
   );
 }
 
-/** Day prep — four separate subsection cards. */
-export function DayPrep({ show }: Record<string, any>){
-  return (
-    <>
-      <Reminders show={show} />
-      <Checklist show={show} />
-      <ContentBlock show={show} />
-      <Notes show={show} />
-    </>
-  );
-}
-
-export function Checklist({ show }: Record<string, any>){
+function ChecklistColumn({ show }: Record<string, any>){
+  useStoreRevision();
   const list = show.checklist || [];
   const done = list.filter((i: any) => i.done).length;
   const title = list.length ? `Checklist · ${done}/${list.length}` : 'Checklist';
+  const open = () => call('sheetShowChecklist', show.id);
   return (
-    <PrepBlock
+    <DayPrepColumn
       title={title}
       addLabel="Add"
-      onAdd={() => call('sheetShowChecklist', show.id)}
+      onAdd={open}
+      emptyIcon="checkList"
+      emptyTitle="Add checklist"
+      isEmpty={!list.length}
     >
-      {!list.length ? (
-        <EmptyTap
-          icon="checkList"
-          title="Add a checklist item"
-          onClick={() => call('sheetShowChecklist', show.id)}
-        />
-      ) : (
-      <div className="card flush show-prep-checklist">
+      <div className="card flush show-prep-checklist day-prep-col-fill">
         {list.map((item: any) => (
           <div key={item.id} className={`check show-prep-check ${item.done ? 'done' : ''}`} data-id={item.id}>
             <div {...clickableProps} className="box" onClick={() => call('toggleEventCheck', show.id, item.id)}>
@@ -238,165 +241,216 @@ export function Checklist({ show }: Record<string, any>){
             <div {...clickableProps} className="lbl" onClick={() => call('toggleEventCheck', show.id, item.id)}>
               {item.label}
             </div>
-            <button type="button" className="del" onClick={() => call('delEventCheck', show.id, item.id)}>
-              <Icon name="x" size={16} />
-            </button>
           </div>
         ))}
       </div>
-      )}
-    </PrepBlock>
+    </DayPrepColumn>
+  );
+}
+
+function ContentColumn({ show }: Record<string, any>){
+  useStoreRevision();
+  const store = getStore();
+  const linked = (store?.ideas || []).filter((x: any) => x.eventId === show.id);
+  const types = getIdeaTypes() || {};
+  const has = !!(show.content || linked.length);
+  const open = () => call('attachIdeaPickForEvent', show.id);
+  return (
+    <DayPrepColumn
+      title="Content"
+      addLabel="Add"
+      onAdd={open}
+      emptyIcon="camera"
+      emptyTitle="Add content"
+      isEmpty={!has}
+    >
+      <div className="day-prep-col-fill">
+        {show.content ? (
+          <div className="card show-content-plan day-prep-content-snippet">
+            <div className="show-content-plan-text">{contentCaptureCanonical(show.content)}</div>
+          </div>
+        ) : null}
+        {linked.length ? (
+          <div className="card flush">
+            {linked.map((i: any) => {
+              const t = types[i.type] || types.other || { label: 'Idea', color: 'var(--accent-2)', icon: 'idea' };
+              return (
+                <div {...clickableProps} key={i.id} className="row day-prep-col-row" onClick={() => call('openView', 'idea', i.id)}>
+                  <div className="ic" style={{ background: `${t.color}22`, color: t.color }}>
+                    <Icon name={t.icon} size={16} />
+                  </div>
+                  <div className="body">
+                    <b>{i.title}</b>
+                    <span>{t.label}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    </DayPrepColumn>
+  );
+}
+
+/** Day prep — notes first, then optional add-ons in columns. */
+export function DayPrep({ show }: Record<string, any>){
+  return (
+    <div className="day-prep-layout">
+      <Notes show={show} />
+      <div className="day-prep-extras-grid">
+        <RemindersColumn show={show} />
+        <ChecklistColumn show={show} />
+        <ContentColumn show={show} />
+      </div>
+    </div>
   );
 }
 
 export function Notes({ show }: Record<string, any>){
   const editorRef = useRef<any>(null);
-  const has = !!(typeof call === 'function' && call('noteItemsHas', show.notes));
-  const [draftOpen, setDraftOpen] = useState(false);
-  const showEditor = has || draftOpen;
-  const openDraft = () => setDraftOpen(true);
   return (
     <PrepBlock
       title="Internal notes"
       addLabel="Add"
-      onAdd={showEditor ? () => editorRef.current?.add() : openDraft}
+      onAdd={() => editorRef.current?.add()}
     >
-      {!showEditor ? (
-        <EmptyTap
-          icon="edit"
-          title="Add internal notes"
-          onClick={openDraft}
-        />
-      ) : (
-        <NoteItemsEditor
-          ref={editorRef}
-          listId={`show-notes-${show.id}`}
-          value={show.notes}
-          placeholder="Anything to remember about this show…"
-          onCommit={(items: any) => {
-            call('saveEventNotes', show.id, items);
-            if(!items.length) setDraftOpen(false);
-          }}
-        />
-      )}
+      <NoteItemsEditor
+        ref={editorRef}
+        listId={`show-notes-${show.id}`}
+        value={show.notes}
+        placeholder="Anything to remember about this show…"
+        onCommit={(items: any) => call('saveEventNotes', show.id, items)}
+      />
     </PrepBlock>
   );
 }
 
-export function ContentBlock({ show }: Record<string, any>){
-  const store = getStore();
-  const linked = (store?.ideas || []).filter((x: any) => x.eventId === show.id);
-  const types = getIdeaTypes() || {};
-  const has = !!(show.content || linked.length);
-
+function AttachmentsDropTile({
+  showId,
+  inputRef,
+  dragOver,
+  onDragEnter,
+  onDragLeave,
+  onDragOver,
+  onDrop,
+  onPick,
+}: Record<string, any>){
   return (
-    <PrepBlock
-      title="Content To Capture"
-      addLabel={has ? 'Add idea' : 'Add'}
-      onAdd={() => call('attachIdeaPickForEvent', show.id)}
+    <label
+      className={`thumb thumb-add show-attachments-drop${dragOver ? ' is-drag-over' : ''}`}
+      onDragEnter={onDragEnter}
+      onDragLeave={onDragLeave}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onClick={() => call('haptic')}
     >
-      {!has ? (
-        <EmptyTap
-          icon="camera"
-          title="Plan content for this show"
-          onClick={() => call('attachIdeaPickForEvent', show.id)}
-        />
-      ) : null}
-      {show.content ? (
-        <div className="card show-content-plan">
-          <div className="show-content-plan-text">{contentCaptureCanonical(show.content)}</div>
-        </div>
-      ) : null}
-      {linked.length ? (
-        <div className="card flush">
-          {linked.map((i: any) => {
-            const t = types[i.type] || types.other || { label: 'Idea', color: 'var(--accent-2)', icon: 'idea' };
-            return (
-              <div {...clickableProps} key={i.id} className="row" onClick={() => call('openView', 'idea', i.id)}>
-                <div className="ic" style={{ background: `${t.color}22`, color: t.color }}>
-                  <Icon name={t.icon} size={16} />
-                </div>
-                <div className="body">
-                  <b>{i.title}</b>
-                  <span>{t.label}{i.done ? ' · done' : ''}</span>
-                </div>
-                <Icon name="chevR" size={15} />
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-    </PrepBlock>
+      <Icon name="plus" size={22} />
+      <span>Drop or tap</span>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e: any) => {
+          onPick(e.target.files);
+          e.target.value = '';
+        }}
+      />
+    </label>
   );
 }
 
 function AttachmentsBody({ show }: Record<string, any>){
+  useStoreRevision();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const dragDepth = useRef(0);
   const list = show.attachments || [];
   const originals = list.filter((a: any) => a && a.fromItinerary);
   const openFile = (a: any) => call('openShowAttachment', show.id, a.id);
+
+  const ingestFiles = useCallback((fileList: FileList | File[] | null) => {
+    if(!fileList || !fileList.length) return;
+    call('uploadAttachmentFiles', show.id, fileList);
+  }, [show.id]);
+
+  const onDragEnter = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    dragDepth.current += 1;
+    setDragOver(true);
+  };
+  const onDragLeave = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if(dragDepth.current === 0) setDragOver(false);
+  };
+  const onDragOver = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+  };
+  const onDrop = (e: { preventDefault: () => void; dataTransfer: DataTransfer }) => {
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragOver(false);
+    ingestFiles(e.dataTransfer.files);
+    call('haptic');
+  };
+
   return (
-    <>
-      {originals.map((a: any) => (
-        <button type="button" className="show-compact-row" key={`itin-${a.id}`} onClick={() => openFile(a)}>
-          <span>Original itinerary</span>
-          <span className="add">{a.name || 'View'}</span>
-        </button>
-      ))}
-      <div className="thumb-row">
-        {list.map((a: any) => (
-          <div {...clickableProps}
-            key={a.id}
-            className="thumb"
-            onClick={() => openFile(a)}
-          >
-            {a.kind === 'image' ? (
-              <img src={a.data} alt={a.name || 'Attachment'} loading="lazy" decoding="async" />
-            ) : (
-              <div className="pdf">
-                <Icon name="file" size={26} />
-                <span>{a.fromItinerary ? (a.name || 'Itinerary') : (a.name || 'File')}</span>
-              </div>
-            )}
-            {a.fromItinerary ? <span className="thumb-tag">Itinerary</span> : null}
+  <>
+    {originals.map((a: any) => (
+      <button type="button" className="show-compact-row" key={`itin-${a.id}`} onClick={() => openFile(a)}>
+        <span>Original itinerary</span>
+        <span className="add">{a.name || 'View'}</span>
+      </button>
+    ))}
+    <div className="show-attachments-block">
+      <div className="show-attachments-title">Attachments</div>
+      <div className="show-attachments-strip">
+        <AttachmentsDropTile
+          showId={show.id}
+          inputRef={inputRef}
+          dragOver={dragOver}
+          onDragEnter={onDragEnter}
+          onDragLeave={onDragLeave}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+          onPick={ingestFiles}
+        />
+        <div className="thumb-row show-attachments-thumbs">
+          {list.map((a: any) => (
             <div
-              className="del-badge"
-              onClick={(e: any) => { e.stopPropagation(); call('delAttachment', show.id, a.id); }}
+              {...clickableProps}
+              key={a.id}
+              className="thumb"
+              onClick={() => openFile(a)}
             >
-              <Icon name="x" size={13} />
+              {a.kind === 'image' ? (
+                <img src={a.data} alt={a.name || 'Attachment'} loading="lazy" decoding="async" />
+              ) : (
+                <div className="pdf">
+                  <Icon name="file" size={26} />
+                  <span>{a.fromItinerary ? (a.name || 'Itinerary') : (a.name || 'File')}</span>
+                </div>
+              )}
+              {a.fromItinerary ? <span className="thumb-tag">Itinerary</span> : null}
+              <div
+                className="del-badge"
+                onClick={(e: any) => { e.stopPropagation(); call('delAttachment', show.id, a.id); }}
+              >
+                <Icon name="x" size={13} />
+              </div>
             </div>
-          </div>
-        ))}
-        <label className="thumb thumb-add">
-          <Icon name="plus" size={22} />
-          <span>Add</span>
-          <input
-            type="file"
-            accept="image/*,application/pdf"
-            style={{ display: 'none' }}
-            onChange={(e: any) => call('uploadAttachment', show.id, e.target)}
-          />
-        </label>
+          ))}
+        </div>
       </div>
-    </>
+    </div>
+  </>
   );
 }
 
 export function Attachments({ show, standalone }: Record<string, any>){
-  const list = show.attachments || [];
-  if(!list.length){
-    return (
-      <label className="show-compact-row">
-        <span>Attachments</span>
-        <span className="add">Add</span>
-        <input
-          type="file"
-          accept="image/*,application/pdf"
-          style={{ display: 'none' }}
-          onChange={(e: any) => call('uploadAttachment', show.id, e.target)}
-        />
-      </label>
-    );
-  }
   if(standalone) return <AttachmentsBody show={show} />;
   return (
     <Subsection id={`ss-${show.id}-attachments`} title="Attachments" defaultOpen={false}>

@@ -133,7 +133,7 @@ export function VenueArtistPage(){
           <div className="venue-hero-date">{[a.genre, `${mine.filter(isLive).length} show${mine.filter(isLive).length === 1 ? '' : 's'} here`].filter(Boolean).join(' · ')}</div>
         </div>
 
-        <button type="button" className="btn cta" style={{ marginBottom: 20 }} onClick={() => openVenueSheet('New booking', 'venue.booking', { artistId: a.id })}>
+        <button type="button" className="btn cta" style={{ marginBottom: 20 }} onClick={() => openVenueSheet('New show', 'venue.booking', { artistId: a.id })}>
           <Icon name="plus" size={18} /> Book {a.name}
         </button>
 

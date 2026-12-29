@@ -188,7 +188,17 @@ function findPassByRef(itemId, passId, flightId) {
         return null;
     }
     const it = store.events.find(x => x.id === itemId);
-    return it && (it.passes || []).find(x => x.id === passId);
+    if (!it)
+        return null;
+    const direct = (it.passes || []).find(x => x.id === passId);
+    if (direct)
+        return direct;
+    for (const pax of (it.passengers || [])) {
+        const hit = (pax.passes || []).find(x => x.id === passId);
+        if (hit)
+            return hit;
+    }
+    return null;
 }
 function passStoragePath(p) {
     if (!p)
@@ -243,7 +253,7 @@ function _idb() {
     });
     return _idbP;
 }
-function idbSet(key, val) { return _idb().then(db => new Promise((res, rej) => { const t = db.transaction(IDB_STORE, 'readwrite'); t.objectStore(IDB_STORE).put(val, key); t.oncomplete = () => res(); t.onerror = () => rej(t.error); })).catch(() => { }); }
+function idbSet(key, val) { return _idb().then(db => new Promise((res, rej) => { const t = db.transaction(IDB_STORE, 'readwrite'); t.objectStore(IDB_STORE).put(val, key); t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('File storage was interrupted')); })); }
 function idbGet(key) { return _idb().then(db => new Promise((res) => { const t = db.transaction(IDB_STORE, 'readonly'); const rq = t.objectStore(IDB_STORE).get(key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); })).catch(() => null); }
 function idbClearAll() {
     return _idb().then(db => new Promise(res => {
@@ -279,22 +289,24 @@ function eachBlobAtt(state, fn) {
    is stripped from localStorage but not yet durable in IndexedDB. */
 function stashBlobs(state) {
     const jobs = [];
+    let stored = false;
     eachBlobAtt(state, att => {
-        if (att && att.id && typeof att.data === 'string' && att.data.startsWith('data:') && !att._idbSaved) {
+        if (att && att.id && typeof att.data === 'string' && att.data.startsWith('data:') && !att._idbSaved && !(att._idbRetryAfter > Date.now())) {
             att._idbSaved = 'pending'; // dedupe: don't re-stash on a concurrent write
             jobs.push(idbSet(att.id, att.data)
-                .then(() => { att._idb = true; att._idbSaved = true; })
-                .catch(() => { att._idbSaved = false; }) // keep base64 in localStorage as the durable copy
-            );
+                .then(() => { att._idb = true; att._idbSaved = true; stored = true; delete att._idbRetryAfter; })
+                .catch(() => { att._idbSaved = false; att._idbRetryAfter = Date.now() + 30000; }));
         }
     });
     if (jobs.length) {
         // Once the bytes are safely in IndexedDB, re-persist so the now-redundant
         // base64 is dropped from the (quota-limited) localStorage copy.
-        Promise.all(jobs).then(() => { try {
-            db.write(state);
-        }
-        catch (e) { } });
+        Promise.all(jobs).then(() => { if (stored) {
+            try {
+                db.write(state);
+            }
+            catch (e) { }
+        } });
     }
 }
 /* Pull bytes back out of IndexedDB into the in-memory store after a reload. */
@@ -425,6 +437,47 @@ async function attachPassToShowFlight(showId, flightId, att, passengerId) {
     renderView();
     if (typeof refreshFlightSheetPaxPasses === 'function') {
         refreshFlightSheetPaxPasses(showId, flightId, pax.id);
+    }
+    return true;
+}
+async function attachPassToTrainPassenger(legId, att, passengerId) {
+    const l = store.events.find(x => x.id === legId);
+    if (!l || !att)
+        return false;
+    const host = (typeof travelRouteGroupPeers === 'function' ? (travelRouteGroupPeers(l)[0] || l) : l);
+    if (typeof ensureTrainPassengers === 'function')
+        ensureTrainPassengers(host);
+    const draft = (typeof flightSheetPaxDraft === 'function' && passengerId)
+        ? (flightSheetPaxDraft(passengerId) || { name: '', seat: '' })
+        : { name: '', seat: '' };
+    let pax = (host.passengers || []).find(p => p.id === passengerId);
+    if (!pax && passengerId) {
+        pax = { id: passengerId, name: draft.name || '', seat: draft.seat || '', passes: [] };
+        (host.passengers = host.passengers || []).push(pax);
+    }
+    else if (!pax) {
+        if (!(host.passengers || []).length) {
+            host.passengers = [{ id: uid('pax'), name: '', seat: '', passes: [] }];
+        }
+        pax = host.passengers[0];
+    }
+    else {
+        if (draft.name)
+            pax.name = draft.name;
+        if (draft.seat)
+            pax.seat = draft.seat;
+    }
+    (pax.passes = pax.passes || []).push(att);
+    att._passengerId = pax.id;
+    host.passes = [];
+    if (syncActive())
+        await ensurePassUploaded(att, host.showId || host.id, host.id);
+    persist('journeys', host.id);
+    if (typeof pushLogisticsNow === 'function')
+        pushLogisticsNow(host.kind, host.id);
+    renderView();
+    if (typeof refreshTrainSheetPaxPasses === 'function') {
+        refreshTrainSheetPaxPasses(host.id, pax.id);
     }
     return true;
 }
@@ -577,8 +630,10 @@ async function ensurePassUploaded(att, showLegacyId, parentLegacyId) {
         att._storagePath = existing;
         return existing;
     }
+    if (!att.data?.startsWith('data:') && att._idb)
+        att.data = await idbGet(att.id);
     if (!att.data || !att.data.startsWith('data:'))
-        return null;
+        throw new Error('Boarding pass bytes are unavailable. Keep this edit pending and restore the file before syncing.');
     if (!isSupabaseConfigured() || !currentOrgId)
         return null;
     try {
@@ -593,7 +648,7 @@ async function ensurePassUploaded(att, showLegacyId, parentLegacyId) {
         return up.path;
     }
     catch (e) {
-        return null;
+        throw new Error('The boarding pass has not reached cloud storage. Your local copy is kept; retry syncing.', { cause: e });
     }
 }
 async function uploadPassForLogisticsItem(itemId, att) {
@@ -902,184 +957,26 @@ function noteRowFromView(note) {
     };
 }
 async function pushNoteFolderNow(folder) {
-    if (!folder || !folder.id)
+    if (!folder?.id)
         return false;
-    const id = folder.id;
-    if (typeof syncActive === 'function' && !syncActive()) {
-        if (typeof markDirty === 'function')
-            markDirty('note_folders', id);
-        return false;
-    }
-    const sb = getSupabase();
-    if (!sb || !currentOrgId) {
-        if (typeof markDirty === 'function')
-            markDirty('note_folders', id);
-        return false;
-    }
-    const latest = (store.noteFolders || []).find(f => f.id === id) || folder;
-    const row = noteFolderRowFromView(latest);
-    if (!row)
-        return false;
-    if (typeof syncSetStatus === 'function')
-        syncSetStatus('syncing');
-    const { data, error } = await sb.from(V2_TABLES.noteFolders)
-        .upsert(row, { onConflict: 'id' })
-        .select('*')
-        .maybeSingle();
-    if (error) {
-        console.error('pushNoteFolderNow', error);
-        if (typeof markDirty === 'function')
-            markDirty('note_folders', id);
-        if (typeof syncSetStatus === 'function')
-            syncSetStatus('error');
-        if (typeof toast === 'function')
-            toast('Folder not saved to cloud', 'x');
-        if (typeof scheduleSyncRetry === 'function')
-            scheduleSyncRetry(800);
-        return false;
-    }
-    if (data && typeof v2RepoPatchLocal === 'function')
-        v2RepoPatchLocal('note_folders', data);
-    if (typeof subtractDirty === 'function' && store?._dirty) {
-        const snap = Object.create(null);
-        snap.note_folders = new Set([id]);
-        subtractDirty(store._dirty, snap);
-    }
-    if (typeof syncSetStatus === 'function')
-        syncSetStatus('synced');
-    if (typeof syncMarkLastSync === 'function')
-        syncMarkLastSync();
-    lastPushAt = Date.now();
-    return true;
+    markDirty('note_folders', folder.id);
+    db.write(store);
+    return flushDirtyNow();
 }
 async function pushNoteNow(note) {
-    if (!note || !note.id)
+    if (!note?.id)
         return false;
-    const id = note.id;
-    if (typeof syncActive === 'function' && !syncActive()) {
-        if (typeof markDirty === 'function')
-            markDirty('notes', id);
-        return false;
-    }
-    const sb = getSupabase();
-    if (!sb || !currentOrgId) {
-        if (typeof markDirty === 'function')
-            markDirty('notes', id);
-        return false;
-    }
-    _notePushSeq[id] = (_notePushSeq[id] || 0) + 1;
-    const mySeq = _notePushSeq[id];
-    /* Latest-wins: wait for any in-flight write, then only the newest seq continues. */
-    if (_notePushInflight[id]) {
-        try {
-            await _notePushInflight[id];
-        }
-        catch (e) { }
-    }
-    if (mySeq !== _notePushSeq[id])
-        return false;
-    const run = (async () => {
-        const latest = (store.notes || []).find(n => n.id === id) || note;
-        if (!latest.folderId && latest.folder && typeof sel !== 'undefined' && sel.noteFolderByName) {
-            const f = sel.noteFolderByName(latest.folder);
-            if (f) {
-                latest.folderId = f.id;
-                latest.folder = f.name || latest.folder;
-            }
-        }
-        /* Ensure folder row exists in cloud before note FK upsert. */
-        if (latest.folderId) {
-            const folder = (store.noteFolders || []).find(f => f.id === latest.folderId);
-            if (folder)
-                await pushNoteFolderNow(folder);
-        }
-        const row = noteRowFromView(latest);
-        if (!row)
-            return false;
-        if (typeof syncSetStatus === 'function')
-            syncSetStatus('syncing');
-        const { data, error } = await sb.from(V2_TABLES.notes)
-            .upsert(row, { onConflict: 'id' })
-            .select('*')
-            .maybeSingle();
-        if (error) {
-            console.error('pushNoteNow', error);
-            if (typeof markDirty === 'function')
-                markDirty('notes', id);
-            if (typeof syncSetStatus === 'function')
-                syncSetStatus('error');
-            if (typeof toast === 'function')
-                toast('Note not saved to cloud', 'x');
-            if (typeof scheduleSyncRetry === 'function')
-                scheduleSyncRetry(800);
-            return false;
-        }
-        if (data && typeof v2RepoPatchLocal === 'function')
-            v2RepoPatchLocal('notes', data);
-        if (typeof subtractDirty === 'function' && store?._dirty) {
-            const snap = Object.create(null);
-            snap.notes = new Set([id]);
-            subtractDirty(store._dirty, snap);
-        }
-        if (typeof syncSetStatus === 'function')
-            syncSetStatus('synced');
-        if (typeof syncMarkLastSync === 'function')
-            syncMarkLastSync();
-        lastPushAt = Date.now();
-        return true;
-    })();
-    _notePushInflight[id] = run;
-    try {
-        return await run;
-    }
-    finally {
-        if (_notePushInflight[id] === run)
-            delete _notePushInflight[id];
-    }
+    markDirty('notes', note.id);
+    db.write(store);
+    return flushDirtyNow();
 }
 async function deleteNoteNow(id) {
     if (!id)
         return false;
-    if (typeof syncActive === 'function' && !syncActive()) {
-        if (typeof markDirty === 'function')
-            markDirty('notes', id);
-        return false;
-    }
-    const sb = getSupabase();
-    if (!sb || !currentOrgId) {
-        if (typeof markDirty === 'function')
-            markDirty('notes', id);
-        return false;
-    }
-    if (typeof syncSetStatus === 'function')
-        syncSetStatus('syncing');
-    const { error } = await sb.from(V2_TABLES.notes)
-        .delete()
-        .eq('organisation_id', currentOrgId)
-        .eq('id', id);
-    if (error) {
-        console.error('deleteNoteNow', error);
-        if (typeof markDirty === 'function')
-            markDirty('notes', id);
-        if (typeof syncSetStatus === 'function')
-            syncSetStatus('error');
-        if (typeof toast === 'function')
-            toast('Note delete not saved to cloud', 'x');
-        return false;
-    }
-    if (typeof v2RepoRemoveLocal === 'function')
-        v2RepoRemoveLocal('notes', id);
-    if (typeof subtractDirty === 'function' && store?._dirty) {
-        const snap = Object.create(null);
-        snap.notes = new Set([id]);
-        subtractDirty(store._dirty, snap);
-    }
-    if (typeof syncSetStatus === 'function')
-        syncSetStatus('synced');
-    if (typeof syncMarkLastSync === 'function')
-        syncMarkLastSync();
-    lastPushAt = Date.now();
-    return true;
+    rememberGone('notes', id);
+    markDirty('notes', id);
+    db.write(store);
+    return flushDirtyNow();
 }
 function persistNoteLocal(note) {
     if (!store || !note)
@@ -1098,8 +995,7 @@ function persistNoteLocal(note) {
             note_title: note.title || '',
             note_body: note.body || '',
             folder_id: note.folderId || null,
-            folder_name: note.folder || null,
-            updated_at: note.updated ? new Date(note.updated).toISOString() : null
+            folder_name: note.folder || null
         });
     }
     db.write(store);
@@ -1128,6 +1024,8 @@ function persistNoteFolderLocal(folder) {
 }
 /* Flush only currently dirty scopes immediately (day-to-day / offline catch-up). */
 async function flushDirtyNow() {
+    if (store?._syncConflict)
+        return false;
     if (typeof syncActive === 'function' && !syncActive())
         return false;
     if (!currentOrgId)
@@ -1185,82 +1083,18 @@ async function pushIdeaNow(idea) {
 async function deleteIdeaNow(id) {
     if (!id)
         return false;
-    if (typeof markDirty === 'function')
-        markDirty('ideas', id);
+    rememberGone('ideas', id);
+    markDirty('ideas', id);
     db.write(store);
-    if (typeof syncActive === 'function' && syncActive() && currentOrgId) {
-        const sb = getSupabase();
-        if (sb) {
-            const { error } = await sb.from(V2_TABLES.ideas).delete().eq('organisation_id', currentOrgId).eq('id', id);
-            if (error) {
-                console.error('deleteIdeaNow', error);
-                if (typeof toast === 'function')
-                    toast('Idea delete not saved to cloud', 'x');
-                return false;
-            }
-            if (typeof v2RepoRemoveLocal === 'function')
-                v2RepoRemoveLocal('ideas', id);
-            if (typeof subtractDirty === 'function' && store?._dirty) {
-                const snap = Object.create(null);
-                snap.ideas = new Set([id]);
-                subtractDirty(store._dirty, snap);
-            }
-            if (typeof syncSetStatus === 'function')
-                syncSetStatus('synced');
-            if (typeof syncMarkLastSync === 'function')
-                syncMarkLastSync();
-            return true;
-        }
-    }
     return flushDirtyNow();
 }
 async function deleteShowFlightNow(flightId) {
     if (!flightId || !store)
-        return;
-    const legacy = 'show_flight:' + flightId;
-    const journeys = (store.v2 && store.v2.journeys) || [];
-    const row = journeys.find(j => j && (j.id === flightId || j.legacy_id === legacy));
-    const journeyId = (row && row.id) || null;
-    if (store.v2 && Array.isArray(store.v2.journeys)) {
-        store.v2.journeys = store.v2.journeys.filter(j => j && j.id !== flightId && j.legacy_id !== legacy);
-    }
-    if (journeyId && store.v2) {
-        ['journey_flight_details', 'travel_tickets', 'journey_passengers', 'journey_contacts'].forEach(table => {
-            if (Array.isArray(store.v2[table])) {
-                store.v2[table] = store.v2[table].filter(r => r && r.journey_id !== journeyId);
-            }
-        });
-    }
-    if (typeof syncActive !== 'function' || !syncActive())
-        return;
-    const sb = typeof getSupabase === 'function' ? getSupabase() : null;
-    const orgId = typeof currentOrgId !== 'undefined' ? currentOrgId : null;
-    if (!sb || !orgId)
-        return;
-    try {
-        let id = journeyId;
-        if (!id && typeof isUuid === 'function' && isUuid(flightId)) {
-            const byId = await sb.from('journeys').select('id').eq('organisation_id', orgId).eq('id', flightId).maybeSingle();
-            id = byId.data && byId.data.id;
-        }
-        if (!id) {
-            const byLegacy = await sb.from('journeys').select('id').eq('organisation_id', orgId).eq('legacy_id', legacy).maybeSingle();
-            id = byLegacy.data && byLegacy.data.id;
-        }
-        if (!id)
-            return;
-        for (const table of ['travel_tickets', 'journey_passengers', 'journey_flight_details', 'journey_contacts']) {
-            const { error } = await sb.from(table).delete().eq('organisation_id', orgId).eq('journey_id', id);
-            if (error)
-                console.warn('delete flight child', table, error);
-        }
-        const { error } = await sb.from('journeys').delete().eq('organisation_id', orgId).eq('id', id);
-        if (error)
-            console.warn('delete flight journey', error);
-    }
-    catch (err) {
-        console.warn('delete show flight', err);
-    }
+        return false;
+    rememberGone('journeys', flightId);
+    markDirty('journeys', flightId);
+    db.write(store);
+    return flushDirtyNow();
 }
 async function pushShowNow(showId) {
     if (!showId)
@@ -1328,13 +1162,8 @@ async function pushContactNow(contactId) {
 function deleteLogisticsNow(kind, id) {
     if (!id || !store)
         return;
-    const table = kind === 'stay' ? 'hotel_bookings'
-        : kind === 'marker' ? 'schedule_items'
-            : 'journeys';
+    const table = kind === 'stay' ? 'hotel_bookings' : kind === 'marker' ? 'schedule_items' : 'journeys';
     rememberGone(table, id);
-    if (Array.isArray(store.v2?.[table])) {
-        store.v2[table] = store.v2[table].filter(row => row && row.id !== id);
-    }
 }
 async function pushLogisticsNow(kind, id) {
     if (!id)
@@ -1365,6 +1194,7 @@ async function pushToSupabase(orgId) {
     if (typeof syncTimer !== 'undefined')
         clearTimeout(syncTimer);
     dbSyncInProgress = true;
+    let failed = false;
     syncSetStatus('syncing');
     try {
         let loops = 0;
@@ -1382,9 +1212,9 @@ async function pushToSupabase(orgId) {
             else if (typeof isEmptyDirty === 'function' && isEmptyDirty(dirtySnap)) {
                 break;
             }
-            await pushToSupabaseV2(orgId, dirtySnap);
+            const acknowledged = await pushToSupabaseV2(orgId, dirtySnap);
             if (typeof subtractDirty === 'function' && dirtySnap)
-                subtractDirty(store._dirty, dirtySnap);
+                subtractDirty(store._dirty, acknowledged || dirtySnap);
             else if (typeof clearDirty === 'function')
                 clearDirty();
             db.write(store);
@@ -1400,7 +1230,10 @@ async function pushToSupabase(orgId) {
         return typeof isEmptyDirty !== 'function' || isEmptyDirty(store._dirty);
     }
     catch (e) {
+        failed = true;
         console.error('pushToSupabase', e);
+        if (e?.syncConflict)
+            store._syncConflict = true;
         const msg = (e && e.message) ? String(e.message) : 'Sync failed';
         const code = e && e.cause && (e.cause.code || e.cause.status);
         const rlsOrAuth = /row level security|row-level security|permission denied|42501|\b401\b|\b403\b|jwt expired|invalid jwt|PGRST301/i.test(msg)
@@ -1436,10 +1269,16 @@ async function pushToSupabase(orgId) {
     }
     finally {
         dbSyncInProgress = false;
+        if (store?._remoteRefreshPending && isEmptyDirty(store._dirty) && !store._pendingCommit && !store._syncConflict) {
+            delete store._remoteRefreshPending;
+            if (typeof scheduleRemoteReload === 'function')
+                setTimeout(() => scheduleRemoteReload(), PUSH_ECHO_MS + 50);
+        }
         /* Edits that landed after the last loop check (while this flag was still
            true) only set syncDirty — queueSync bails and never arms a timer.
-           Always kick a follow-up push if anything is still dirty. */
-        if (typeof syncDirty !== 'undefined' && syncDirty && typeof scheduleSyncRetry === 'function') {
+           Always kick a follow-up push if anything is still dirty. A failed push
+           has already armed its own backoff; do not shorten it. */
+        if (!failed && typeof syncDirty !== 'undefined' && syncDirty && typeof scheduleSyncRetry === 'function') {
             scheduleSyncRetry(300);
         }
     }
@@ -1448,6 +1287,9 @@ async function loadFromSupabase(orgId) {
     const sb = getSupabase();
     if (!sb || !orgId)
         return;
+    if (store?.organisationId === orgId && (!isEmptyDirty(store._dirty) || store._pendingCommit || store._syncConflict)) {
+        throw new Error('Save or review pending changes before replacing the cloud snapshot.');
+    }
     dbRemoteLoading = true;
     try {
         await loadFromSupabaseV2(orgId, sb);
@@ -1481,6 +1323,10 @@ async function bootstrapRemoteData(workspace) {
         // Only unpublished files need bytes for a pending upload. Uploaded files
         // are resolved when viewed, rather than loading every boarding pass at login.
         await rehydrateBlobs(store);
+        if (!isEmptyDirty(store._dirty) || store._pendingCommit) {
+            if (store._syncConflict || !await flushDirtyNow())
+                return;
+        }
     }
     await loadFromSupabase(orgId);
     markMigrated(orgId);

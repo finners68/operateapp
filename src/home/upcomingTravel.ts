@@ -69,13 +69,13 @@ function normalizeFlight(show: any, f: any){
     bookingRef: f.conf || f.bookingRef || '',
     done: !!f.done,
     rawFlight: f,
-    mapsQuery: dep.date && call('tlMapsQuery', { kind: 'travel', icon: 'plane', ref: f, showId: show?.id }),
+    mapsStep: dep.date ? { kind: 'travel', icon: 'plane', ref: f, showId: show?.id } : null,
   };
 }
 
 function normalizeDriver(show: any, d: any){
   const showDate = show?.date;
-  const trueDate = call('showItemTrueDate', show, d.time, d.date) || d.date || showDate;
+  const trueDate = call('groundTrueDate', show, d) || d.date || showDate;
   const depMs = legMs(trueDate, d.time);
   return {
     id: `driver:${show?.id}:${d.id}`,
@@ -97,7 +97,7 @@ function normalizeDriver(show: any, d: any){
     phone: d.phone || '',
     whatsapp: d.whatsapp || '',
     rawDriver: d,
-    mapsQuery: call('tlMapsQuery', { kind: 'travel', icon: 'car', ref: d, showId: show?.id }),
+    mapsStep: { kind: 'travel', icon: 'car', ref: d, showId: show?.id },
   };
 }
 
@@ -129,7 +129,7 @@ function normalizeLeg(show: any, leg: any){
     phone: leg.phone || '',
     whatsapp: leg.whatsapp || '',
     rawLeg: leg,
-    mapsQuery: call('tlMapsQuery', { kind: 'travel', icon: leg.icon, ref: leg, showId: leg.showId }),
+    mapsStep: { kind: 'travel', icon: leg.icon, ref: leg, showId: leg.showId },
   };
 }
 
@@ -179,13 +179,13 @@ export function collectJourneys({ sel, focusRun }: Record<string, any>){
       if(!d.time && !d.from && !d.to && !d.name) return;
       addJourney(out, seen, normalizeDriver(show, d));
     });
-    (call('showLegs', show.id) || []).filter((l: any) => l.kind === 'travel').forEach((leg: any) => {
+    sel.showLegs(show.id).filter((l: any) => l.kind === 'travel').forEach((leg: any) => {
       addJourney(out, seen, normalizeLeg(show, leg));
     });
   });
 
   if(focusRun){
-    (call('runTimeline', focusRun) || []).filter((s: any) => s.kind === 'travel').forEach((step: any) => {
+    sel.runTimeline(focusRun).filter((s: any) => s.kind === 'travel').forEach((step: any) => {
       const show = showById(step.showId);
       addJourney(out, seen, normalizeRunStep(show, step));
     });
@@ -205,7 +205,21 @@ export function journeyStatus(j: any, now: any = Date.now()){
   return j?.depDate ? 'upcoming' : 'upcoming';
 }
 
+/** One travel step of a tour timeline as a journey, with its status and map search. */
+export function journeyForStep(show: any, step: any){
+  const ref = step?.ref || {};
+  const plane = (step?.icon || 'plane') === 'plane';
+  const j = !step?.embedded ? normalizeLeg(show, ref) : plane ? normalizeFlight(show, ref) : normalizeDriver(show, ref);
+  return { ...j, status: journeyStatus(j), mapsQuery: call('tlMapsQuery', step) || '' };
+}
+
+/** The journey to show, with its map search filled in (only that one needs it). */
 export function pickNextJourney(journeys: any, now: any = Date.now()){
+  const j = nextJourneyOf(journeys, now);
+  return j ? { ...j, mapsQuery: j.mapsStep ? call('tlMapsQuery', j.mapsStep) : '' } : null;
+}
+
+function nextJourneyOf(journeys: any, now: any){
   const list = (journeys || []).map((j: any) => ({ ...j, status: journeyStatus(j, now) }));
   const ongoing = list.filter((j: any) => j.status === 'ongoing');
   if(ongoing.length){

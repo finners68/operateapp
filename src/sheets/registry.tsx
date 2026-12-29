@@ -3,6 +3,7 @@ import { ConfirmSheetBody, HoldConfirmSheetBody, PromptSheetBody } from './commo
 import {
   ShowEventSheet, ShowAddTravelSheet, ShowTravelSheet, ShowTravelLegSheet, ShowHotelSheet, ShowFlightsListSheet, ShowContactsListSheet, ShowFlightSheet,
   ShowFlightPassengersSheet,
+  ShowTrainPassengersSheet,
   ShowContactDriverSheet, ShowTransportListSheet, ShowContactLiaisonSheet, ShowContactReachSheet,
   ShowReminderSheet, ShowFlightInfoSheet, ShowTransportSheet, ShowVenueSheet,
   ShowArtistLiaisonSheet, ShowDayDetailsSheet, ShowContactSheet,
@@ -20,22 +21,27 @@ import {
   SettingsHeaderFrameSheet, SettingsPackingSheet, AuthInviteSheet, AuthAccountSheet,
 } from './settings/SettingsSheets.jsx';
 import { OrgPeopleSheet } from './settings/OrgPeopleSheet.jsx';
+import { SyncConflictSheet } from './settings/SyncConflictSheet.jsx';
 import { ChooseOrgSheet } from './settings/ChooseOrgSheet.jsx';
 import { OrgHomeSheet } from './settings/OrgHomeSheet.jsx';
 import { OrgViewSheet } from './settings/OrgViewSheet.jsx';
 import {
   IdeaShowPickerSheet, IdeaTripPickerSheet, IdeaAttachSheet, IdeaEditSheet,
   NoteAddChoiceSheet, NoteMoveFolderSheet, TripTimelineOptionsSheet,
-  TripEditSheet, CalendarAddLogisticSheet,
+  TripEditSheet,
   CalendarItemSheet, CalendarBlockSheet, CalendarUploadSheet, CalendarMonthPickSheet, BoardingPassSheet,
   EventMenuSheet, TripMenuSheet, InvoicePickShowSheet, InvoiceAddLineSheet,
   InvoiceMetaSheet, BillingDetailsSheet, ContactViewSheet, ContactEditSheet,
 } from './misc/MiscSheets.jsx';
 import TripContactsSheet from './trip/TripContactsSheet.jsx';
 import HomeWidgetsSheet from './home/HomeWidgetsSheet.jsx';
-import { VenueArtistSheet, VenueBookingSheet, VenueProfileSheet, VenueSideSheet } from '../venue/VenueSheets.jsx';
+import { VenueArtistSheet, VenueBookingSheet, VenueProfileSheet, VenueRoomSpecSheet, VenueSideSheet } from '../venue/VenueSheets.jsx';
+import {
+  VenueClosedNightSheet, VenueFileSheet, VenueGuestLimitSheet, VenueHouseInfoSheet, VenueItemSheet, VenueRiderReplySheet,
+} from '../venue/VenueShowSheets.jsx';
 
 export const SHEET_KINDS = Object.freeze({
+  'sync.conflict': SyncConflictSheet,
   'auth.chooseOrg': ChooseOrgSheet,
   'common.confirm': ConfirmSheetBody,
   'common.holdConfirm': HoldConfirmSheetBody,
@@ -50,6 +56,7 @@ export const SHEET_KINDS = Object.freeze({
   'show.contactsList': ShowContactsListSheet,
   'show.flight': ShowFlightSheet,
   'show.flightPassengers': ShowFlightPassengersSheet,
+  'show.trainPassengers': ShowTrainPassengersSheet,
   'show.contactDriver': ShowContactDriverSheet,
   'show.driver': ShowTransportSheet,
   'show.transportList': ShowTransportListSheet,
@@ -103,7 +110,6 @@ export const SHEET_KINDS = Object.freeze({
   'trip.timelineOptions': TripTimelineOptionsSheet,
   'trip.edit': TripEditSheet,
   'trip.contacts': TripContactsSheet,
-  'calendar.addLogistic': CalendarAddLogisticSheet,
   'calendar.item': CalendarItemSheet,
   'calendar.block': CalendarBlockSheet,
   'calendar.upload': CalendarUploadSheet,
@@ -125,6 +131,13 @@ export const SHEET_KINDS = Object.freeze({
   'venue.artist': VenueArtistSheet,
   'venue.profile': VenueProfileSheet,
   'venue.side': VenueSideSheet,
+  'venue.roomSpec': VenueRoomSpecSheet,
+  'venue.houseInfo': VenueHouseInfoSheet,
+  'venue.item': VenueItemSheet,
+  'venue.riderReply': VenueRiderReplySheet,
+  'venue.guestLimit': VenueGuestLimitSheet,
+  'venue.file': VenueFileSheet,
+  'venue.closedNight': VenueClosedNightSheet,
 });
 
 export function resolveSheetBody(kind: any, props: any = {}){

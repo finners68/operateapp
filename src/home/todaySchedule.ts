@@ -111,7 +111,7 @@ export function buildTodayScheduleRows({ today, sel, focusRun }: Record<string, 
 
   // Tour legs dated today (may use different ids than show-day rows).
   if(focusRun){
-    (call('runTimeline', focusRun) || []).forEach(addRunStep);
+    sel.runTimeline(focusRun).forEach(addRunStep);
   }
 
   rows.sort((a: any, b: any) => {

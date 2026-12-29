@@ -2,10 +2,11 @@ import { useNavigate } from 'react-router-dom';
 import { call } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import {
-  addDays, advanceProgress, artistById, freeNights, isLive, loadExampleData, needsReply,
-  roomById, sortedBookings, todayStr, useVenue,
+  artistById, isLive, isPast, loadExampleData, needsReply, progress, roomById, sortedBookings, todayStr,
+  unreadFor, useVenue, waitingOn, type Booking,
 } from './venueStore.js';
-import { BookingRow, EmptyState, StatusTag, bookingTimes, fmtDayLong, openVenueSheet, venueToast } from './ui.jsx';
+import { BookingRow, EmptyState, StatusTag, bookingTimes, fmtDay, fmtDayLong, openVenueSheet, venueToast } from './ui.jsx';
+import { openSection, when } from './SharedShowSections.jsx';
 
 function greeting(){
   const h = new Date().getHours();
@@ -37,25 +38,50 @@ function TonightCard({ today }: { today: string }){
     venue.profile.rooms.length > 1 && room ? room.name : '',
     bookingTimes(next),
   ].filter(Boolean).join(' · ');
-  const { done, total } = advanceProgress(next);
+  const { done, total } = progress(next);
+  const open = () => navigate(`/bookings/${encodeURIComponent(next.id)}`);
   return (
-    <div
-      className="card tap venue-tonight"
-      role="button"
-      tabIndex={0}
-      onClick={() => navigate(`/bookings/${encodeURIComponent(next.id)}`)}
-      onKeyDown={(e) => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); navigate(`/bookings/${encodeURIComponent(next.id)}`); } }}
-    >
+    <div className="card tap venue-tonight" role="button" tabIndex={0} onClick={open}
+      onKeyDown={(e) => { if(e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); open(); } }}>
       <div className="venue-tonight-head">
         <div className="venue-eyebrow">{isTonight ? 'Tonight' : 'Next show'}</div>
-        <StatusTag status={next.status} />
+        <StatusTag status={next.status} holdRank={next.holdRank} />
       </div>
       <div className="venue-tonight-title">{artist ? artist.name : 'Unknown artist'}</div>
-      <div className="venue-tonight-meta">
-        {meta}
-        {next.status === 'confirmed' ? ` · Advanced ${done}/${total}` : ''}
-        {tonight.length > 1 ? ` · +${tonight.length - 1} more tonight` : ''}
-      </div>
+      <div className="venue-tonight-meta">{meta}{tonight.length > 1 ? ` · +${tonight.length - 1} more tonight` : ''}</div>
+      {next.status === 'confirmed' ? (
+        <>
+          <div className="progress" role="img" aria-label={`${done} of ${total} sorted`}><i style={{ width: `${total ? done / total * 100 : 100}%` }} /></div>
+          <div className="venue-tonight-meta" style={{ marginTop: 8 }}>{next.sharedAt ? `${done} of ${total} sorted between you` : 'Not shared with the artist yet'}</div>
+          <div className="venue-contact-links">
+            {([['messages', 'Messages', 'chat'], ['guests', 'Guest list', 'ticket'], ['travel', 'Travel', 'car']] as const).map(([k, l, icon]) => (
+              <button key={k} type="button" className="cta-outline secondary" onClick={(e) => { e.stopPropagation(); openSection(next, k); open(); }}><Icon name={icon} size={16} /> {l}</button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** One show with the first things waiting on someone. */
+function WaitingRow({ b, who }: { b: Booking; who: 'venue' | 'artist' }){
+  const navigate = useNavigate();
+  const items = waitingOn(b, who);
+  return (
+    <button type="button" className="row venue-row-btn" onClick={() => { openSection(b, items[0].section); navigate(`/bookings/${encodeURIComponent(b.id)}`); }}>
+      <div className="body"><b>{artistById(b.artistId)?.name || 'Unknown artist'}</b><span>{items.slice(0, 3).map((c) => c.label).join(', ')}{items.length > 3 ? ` +${items.length - 3} more` : ''}</span></div>
+      <div className="trail">{fmtDay(b.date)} <Icon name="chevR" size={15} /></div>
+    </button>
+  );
+}
+
+function Section({ title, count, children, empty }: { title: string; count: number; children: any; empty: [string, string] }){
+  return (
+    <div className="venue-section">
+      <div className="section-head"><div className="section-title">{title}</div>{count ? <span className="venue-section-note">{count}</span> : null}</div>
+      {count ? <div className="card flush venue-list"><div className="list">{children}</div></div>
+        : <div className="card"><div className="empty-inline"><b>{empty[0]}</b><span>{empty[1]}</span></div></div>}
     </div>
   );
 }
@@ -63,15 +89,13 @@ function TonightCard({ today }: { today: string }){
 export default function VenueHomePage(){
   const venue = useVenue();
   const today = todayStr();
-  const live = venue.bookings.filter(isLive);
-  const confirmedThisMonth = live.filter((b) => b.status === 'confirmed' && b.date.slice(0, 7) === today.slice(0, 7)).length;
-  const awaiting = sortedBookings(venue.bookings.filter((b) => needsReply(b, today)));
-  const free30 = freeNights(today, 30);
-  const advanceDue = sortedBookings(live.filter((b) => {
-    if(b.status !== 'confirmed' || b.date < today || b.date > addDays(today, 21)) return false;
-    const { done, total } = advanceProgress(b);
-    return done < total;
-  }));
+  const navigate = useNavigate();
+  const coming = sortedBookings(venue.bookings.filter((b) => b.status === 'confirmed' && !isPast(b, today)));
+  const onYou = coming.filter((b) => waitingOn(b, 'venue').length);
+  const onArtists = coming.filter((b) => waitingOn(b, 'artist').length);
+  const offers = sortedBookings(venue.bookings.filter((b) => needsReply(b, today)));
+  const news = venue.bookings.filter((b) => b.sharedAt && unreadFor(b, 'venue'))
+    .map((b) => ({ b, last: b.feed.filter((f) => f.by === 'artist').pop()! })).sort((x, y) => y.last.at - x.last.at);
   const name = venue.profile.name;
   const dateLine = fmtDayLong(today);
 
@@ -93,8 +117,8 @@ export default function VenueHomePage(){
         </div>
         <div className="home-permanent-body screen-pad">
           <div className="home-actions home-quick-actions">
-            <button type="button" className="home-action cta-solid" onClick={() => openVenueSheet('New booking', 'venue.booking', {})}>
-              <Icon name="plus" size={18} /> New booking
+            <button type="button" className="home-action cta-solid" onClick={() => openVenueSheet('New show', 'venue.booking', {})}>
+              <Icon name="plus" size={18} /> New show
             </button>
             <button type="button" className="home-action cta-outline" onClick={() => openVenueSheet('Add artist', 'venue.artist', {})}>
               <Icon name="mic" size={18} /> Add artist
@@ -108,12 +132,12 @@ export default function VenueHomePage(){
           <EmptyState
             icon="music"
             title={name ? `Nothing booked at ${name} yet` : 'Start booking your venue'}
-            body="Add a booking when an agent gets in touch. Track it from enquiry to hold, offer and confirmed, then advance the show."
+            body="Add a show, then share it with the artist. You put in the times, travel, hotel and venue info, and they confirm or send back what they need."
           >
             <button type="button" className="cta-outline" onClick={() => openVenueSheet('Venue details', 'venue.profile', {})}>
               <Icon name="edit" size={16} /> Set up venue
             </button>
-            <button type="button" className="cta-outline secondary" onClick={() => { loadExampleData(); venueToast('Example bookings added'); }}>
+            <button type="button" className="cta-outline secondary" onClick={() => { loadExampleData(); venueToast('Example shows added'); }}>
               <Icon name="sparkle" size={16} /> Try example data
             </button>
           </EmptyState>
@@ -121,52 +145,27 @@ export default function VenueHomePage(){
           <>
             <TonightCard today={today} />
 
-            <div className="venue-stats">
-              <div className="card venue-stat">
-                <b>{confirmedThisMonth}</b>
-                <span>Confirmed this month</span>
-              </div>
-              <div className="card venue-stat">
-                <b>{awaiting.length}</b>
-                <span>Waiting on a reply</span>
-              </div>
-              <div className="card venue-stat">
-                <b>{free30}</b>
-                <span>Free nights, next 30 days</span>
-              </div>
-            </div>
-
             <div className="venue-home-columns">
-              <div className="venue-section">
-                <div className="section-head">
-                  <div className="section-title">Waiting on a reply</div>
-                  {awaiting.length ? <span className="venue-section-note">{awaiting.length}</span> : null}
-                </div>
-                {awaiting.length ? (
-                  <div className="card flush venue-list">
-                    <div className="list">
-                      {awaiting.slice(0, 6).map((b) => <BookingRow key={b.id} booking={b} today={today} />)}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="card"><div className="empty-inline"><b>All caught up</b><span>No enquiries, holds or offers are open.</span></div></div>
-                )}
+              <div>
+                <Section title="New from artists" count={news.length} empty={['No new messages', 'Replies and requests from artists show up here.']}>
+                  {news.map(({ b, last }) => (
+                    <button key={b.id} type="button" className="row venue-row-btn" onClick={() => { openSection(b, 'messages'); navigate(`/bookings/${encodeURIComponent(b.id)}`); }}>
+                      <div className="body"><b>{artistById(b.artistId)?.name || 'Unknown artist'}</b><span>{last.text}</span></div>
+                      <div className="trail">{when(last.at)} <span className="venue-unread" aria-label={`${unreadFor(b, 'venue')} new`}>{unreadFor(b, 'venue')}</span></div>
+                    </button>
+                  ))}
+                </Section>
+                <Section title="Waiting on you" count={onYou.length} empty={['All caught up', 'Artists have everything they need from you.']}>
+                  {onYou.slice(0, 6).map((b) => <WaitingRow key={b.id} b={b} who="venue" />)}
+                </Section>
               </div>
-
-              <div className="venue-section">
-                <div className="section-head">
-                  <div className="section-title">To advance</div>
-                  <span className="venue-section-note">Next 3 weeks</span>
-                </div>
-                {advanceDue.length ? (
-                  <div className="card flush venue-list">
-                    <div className="list">
-                      {advanceDue.slice(0, 6).map((b) => <BookingRow key={b.id} booking={b} today={today} />)}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="card"><div className="empty-inline"><b>Nothing to chase</b><span>Confirmed shows in the next 3 weeks are fully advanced.</span></div></div>
-                )}
+              <div>
+                <Section title="Waiting on artists" count={onArtists.length} empty={['Nothing outstanding', 'No artist owes you anything right now.']}>
+                  {onArtists.slice(0, 6).map((b) => <WaitingRow key={b.id} b={b} who="artist" />)}
+                </Section>
+                <Section title="Offers & holds" count={offers.length} empty={['Nothing open', 'Enquiries, holds and offers show up here.']}>
+                  {offers.slice(0, 6).map((b) => <BookingRow key={b.id} booking={b} today={today} />)}
+                </Section>
               </div>
             </div>
           </>

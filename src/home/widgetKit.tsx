@@ -6,20 +6,15 @@ import type { ReactNode } from 'react';
 import { Icon } from '../show/ui.jsx';
 import './widgets.css';
 
-/** Colour of a widget's icon tile. Status colours are only used where they
- *  mean something (blue = travel); others use the accent or neutral fills. */
-export type WidgetTone = 'accent' | 'blue' | 'teal' | 'orange' | 'neutral';
-
-export function WidgetHead({ icon, tone = 'accent', label, meta, action }: {
+export function WidgetHead({ icon, label, meta, action }: {
   icon: string;
-  tone?: WidgetTone;
   label: string;
   meta?: ReactNode;
   action?: ReactNode;
 }){
   return (
     <div className="wg-head">
-      <span className={`wg-head-ic is-${tone}`} aria-hidden><Icon name={icon} size={14} /></span>
+      <span className="wg-head-ic" aria-hidden><Icon name={icon} size={17} /></span>
       <span className="wg-head-label">{label}</span>
       {meta ? <span className="wg-head-meta">{meta}</span> : null}
       {action || null}

@@ -622,8 +622,8 @@ const TABS = [
   {id:'home', label:'Home', icon:'home', hint:'Dashboard — your next show and shortcuts'},
   {id:'calendar', label:'Calendar', icon:'calendar', hint:'Month view — day-by-day schedule'},
   {id:'shows', label:'Shows', icon:'music', hint:'Shows & tours — browse and manage everything'},
-  {id:'trips', label:'Tours', icon:'planeTop', hint:'Tours — timeline, packing, and contacts for the current date range'},
-  {id:'ideas', label:'Ideas', icon:'idea', hint:'Ideas & notes — content and free-form text'},
+  {id:'trips', label:'Live tour', icon:'planeTop', hint:'Live touring mode — timeline, packing, and contacts for the road'},
+  {id:'ideas', label:'Content', icon:'idea', hint:'Content & notes — shoots, reels and free-form text'},
 ];
 window.TABS = TABS;
 /* saveNavState / activeNavTab / setFab / syncScreenChrome exposed after declarations */
@@ -1569,15 +1569,14 @@ function toggleEventCheck(eid,cid){
   if(!i) return;
   i.done=!i.done;
   haptic();
-  persist('shows', eid);
+  persist('checklist_items', cid);
   if(!patchCheckRowsById(cid, i.done)) softRender();
   else patchShowChecklistHead(eid);
 }
 function delEventCheck(eid,cid){
   const e=sel.event(eid); if(!e) return;
   e.checklist=(e.checklist||[]).filter(x=>x.id!==cid);
-  persist('shows', eid);
-  if(typeof pushShowNow==='function') pushShowNow(eid);
+  persist('checklist_items', cid);
   removeCheckRowsById(cid);
   patchShowChecklistHead(eid);
   if(!(e.checklist||[]).length) softRender();
@@ -1592,8 +1591,7 @@ function addEventCheckPrompt(eid){
   promptSheet('Checklist item','e.g. Track ID list', function(v){
     const show=sel.event(eid); if(!show) return;
     (show.checklist = show.checklist || []).push({id:uid('ck'),label:v,done:false});
-    persist('shows', eid);
-    if(typeof pushShowNow==='function') pushShowNow(eid);
+    persist('checklist_items', show.checklist.at(-1).id);
     softRender();
     toast('Added','check');
   });
@@ -1603,8 +1601,7 @@ function addEventCheckFromSheet(eid){
   const v=val('ck-new');
   if(!v){ toast('Type something','x'); return; }
   (e.checklist = e.checklist || []).push({id:uid('ck'),label:v,done:false});
-  persist('shows', eid);
-  if(typeof pushShowNow==='function') pushShowNow(eid);
+  persist('checklist_items', e.checklist.at(-1).id);
   sheetShowChecklist(eid);
   softRender();
   toast('Added','check');
@@ -1615,7 +1612,7 @@ function toggleTripCheck(tid,cid){
   if(!i) return;
   i.done=!i.done;
   haptic();
-  persist('tours', tid);
+  persist('checklist_items', cid);
   if(!patchCheckRowsById(cid, i.done)) softRender();
 }
 function saveEventNotes(eid,v){
@@ -1668,9 +1665,8 @@ function readFile(input, cb){
   r.readAsDataURL(f);
   input.value='';
 }
-/* Read multiple files → array of attachments (images compressed), then callback once. */
-function readFiles(input, cb){
-  const all = Array.from(input.files||[]) as File[]; input.value='';
+function readFilesFromList(fileList, cb){
+  const all = Array.from(fileList || []) as File[];
   const files = all.filter((f: File)=>f.size<=12*1024*1024);
   if(all.length>files.length) toast('Some files skipped (12MB max)','x');
   if(!files.length){ cb([]); return; }
@@ -1687,6 +1683,23 @@ function readFiles(input, cb){
     r.onerror=()=>finish();
     r.readAsDataURL(f);
   });
+}
+/* Read multiple files → array of attachments (images compressed), then callback once. */
+function readFiles(input, cb){
+  readFilesFromList(input.files, cb);
+  input.value='';
+}
+function attachFilesToShow(eid, atts){
+  if(!atts || !atts.length) return;
+  const e=sel.event(eid); if(!e) return;
+  e.attachments=e.attachments||[];
+  atts.forEach(att=>{
+    e.attachments.push(att);
+    hostImg(att, eid, 'attachment');
+  });
+  persist('shows', eid);
+  softRender();
+  toast(atts.length>1 ? `${atts.length} files attached` : 'Attached', 'check');
 }
 
 /* ============================================================
@@ -2926,9 +2939,30 @@ function applyScanToShow(e, f){
 function delItinShot(id,imid){
   const it=(store.itineraries||[]).find(x=>x.id===id); if(!it) return; it.imgs=(it.imgs||[]).filter(im=>im.id!==imid); persist('itinerary_submissions', id); openItineraryEntry(id);
 }
-function uploadAttachment(eid,input){ toast('Uploading…','loader'); readFile(input, att=>{ const e=sel.event(eid); (e.attachments=e.attachments||[]).push(att); persist('shows', eid); softRender(); toast('Attached','check'); hostImg(att, eid, 'attachment'); }); }
+function uploadAttachment(eid,input){ toast('Uploading…','loader'); readFile(input, att=>{ attachFilesToShow(eid, [att]); }); }
+function uploadAttachmentFiles(eid, fileList){ toast('Uploading…','loader'); readFilesFromList(fileList, atts=>{ attachFilesToShow(eid, atts); }); }
+function renameAttachment(eid, aid, name){
+  const e=sel.event(eid); if(!e) return;
+  const a=(e.attachments||[]).find(x=>x.id===aid);
+  if(!a || a.fromItinerary) return;
+  const n=String(name==null?'':name).trim();
+  if(!n) return;
+  a.name=n;
+  persist('shows', eid);
+  if(typeof pushShowNow==='function') pushShowNow(eid);
+  softRender();
+}
 function delAttachment(eid,aid){ const e=sel.event(eid); e.attachments=e.attachments.filter(a=>a.id!==aid); persist('shows', eid); softRender(); toast('Removed','trash'); }
 function uploadPass(eid,fid,input,passengerId){ toast('Uploading pass…','loader'); readFile(input, att=>{ attachPassToShowFlight(eid, fid, att, passengerId).then(ok=>{ if(ok) toast('Boarding pass added','check'); else toast('Could not attach pass','x'); }); }); }
+function uploadTrainPaxPass(legId, input, passengerId){
+  toast('Uploading ticket…','loader');
+  readFile(input, att => {
+    attachPassToTrainPassenger(legId, att, passengerId).then(ok => {
+      if(ok) toast('Ticket added','check');
+      else toast('Could not attach ticket','x');
+    });
+  });
+}
 function delFlightPass(eid,fid,pid,passengerId){
   const e=sel.event(eid);
   const f=e&&e.flights&&e.flights.find(x=>x.id===fid);
@@ -2949,8 +2983,14 @@ function delFlightPass(eid,fid,pid,passengerId){
 }
 function delItemPass(itemId, passId){
   const it=store.events.find(x=>x.id===itemId);
-  if(!it || !it.passes) return;
-  if(passId) it.passes=it.passes.filter(p=>p.id!==passId);
+  if(!it) return;
+  if(passId && Array.isArray(it.passengers)){
+    it.passengers.forEach(p => {
+      if(p && Array.isArray(p.passes)) p.passes = p.passes.filter(x => x.id !== passId);
+    });
+  }
+  if(!it.passes && !(it.passengers && it.passengers.length)) return;
+  if(passId) it.passes = (it.passes || []).filter(p=>p.id!==passId);
   else it.passes=[];
   if(it.kind === 'travel' || it.kind === 'stay' || it.kind === 'marker'){
     const logScope = it.kind === 'stay' ? 'hotel_bookings' : (it.kind === 'marker' ? 'schedule_items' : 'journeys');

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { call, earliestJourneyMs, flightHasDetails, fmtDate, sortJourneysChrono } from '../api/operate.js';
-import { Subsection, CompactAddRow, LegacyHtml, Icon, useStoreRevision } from './ui.jsx';
+import { Subsection, LegacyHtml, Icon, useStoreRevision } from './ui.jsx';
 import { NoteItemsRead } from './NoteItems.jsx';
 import { clickableProps } from '../components/clickable.js';
 
@@ -229,6 +229,11 @@ function hasAnyTravel(show: any){
   );
 }
 
+function travelLegDisplayGroups(legs: any[]){
+  const groups = call('groupTravelLegsForDisplay', legs);
+  return Array.isArray(groups) && groups.length ? groups : legs.map((l: any) => [l]);
+}
+
 function JourneyCards({ legs }: Record<string, any>){
   if(!legs.length) return null;
   const stays = legs.every((l: any) => l.kind === 'stay');
@@ -241,9 +246,9 @@ function JourneyCards({ legs }: Record<string, any>){
   }
   return (
     <>
-      {legs.map((l: any) => (
-        <div className="card flush flight-card-wrap" key={l.id}>
-          <LegacyHtml html={call('travelLegCard', l)} />
+      {travelLegDisplayGroups(legs).map((group: any[]) => (
+        <div className="card flush flight-card-wrap" key={group.length > 1 ? `grp-${group[0].id}` : group[0].id}>
+          <LegacyHtml html={call('travelLegCard', group.length > 1 ? group : group[0])} />
         </div>
       ))}
     </>
@@ -266,6 +271,42 @@ export function AddTravelPicker({ show, inSheet }: Record<string, any>){
   );
 }
 
+const STAY_MODES: TravelModePick[] = [
+  { key: 'hotel', icon: 'bed', title: 'Hotel', sub: 'Name, address, dates and booking reference' },
+  { key: 'other', icon: 'bag', title: 'Other', sub: 'Apartment, Airbnb or other arrangement' },
+];
+
+function StayModeButton({ show, mode }: { show: any; mode: TravelModePick }) {
+  return (
+    <button
+      type="button"
+      className="edit-section-btn add-travel-mode-btn"
+      onClick={() => call('addStayMode', show.id, mode.key)}
+    >
+      <Icon name={mode.icon} size={16} />
+      <span>
+        <b>{mode.title}</b>
+        <small>{mode.sub}</small>
+      </span>
+    </button>
+  );
+}
+
+export function AddStayPicker({ show, inSheet }: Record<string, any>){
+  return (
+    <div className="add-travel-picker add-stay-picker">
+      <div
+        className="edit-section-grid add-travel-mode-grid add-stay-mode-grid"
+        style={inSheet ? undefined : { marginBottom: 0 }}
+      >
+        {STAY_MODES.map((m) => (
+          <StayModeButton key={m.key} show={show} mode={m} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function flightCards(show: any){
   const legs = flightLegs(show);
   const manual = manualFlights(show);
@@ -278,7 +319,8 @@ function flightCards(show: any){
 function travelCardHtml(show: any, card: any){
   if(card._kind === 'flight') return call('flightLine', show.id, card.data);
   if(card._kind === 'driver') return call('driverCard', show.id, card.data.d, card.data.idx);
-  return call('travelLegCard', card.data);
+  const leg = card.data;
+  return call('travelLegCard', Array.isArray(leg) ? leg : leg);
 }
 
 function buildAllTravelCards(show: any, typeSpecs: any[]){
@@ -287,16 +329,17 @@ function buildAllTravelCards(show: any, typeSpecs: any[]){
     ...groundCards(show)
   ];
   typeSpecs.forEach((spec: any) => {
-    legsOfType(show, spec.key).forEach((l: any) => {
+    travelLegDisplayGroups(legsOfType(show, spec.key)).forEach((group: any[]) => {
+      const first = group[0];
       items.push({
-        id: 'leg-' + l.id,
+        id: group.length > 1 ? `grp-${first.id}` : `leg-${first.id}`,
         _kind: 'leg',
-        date: l.date,
-        start: l.start,
-        time: l.time,
-        dep: l.dep,
-        trueDate: l.trueDate,
-        data: l
+        date: first.date,
+        start: first.start,
+        time: first.time,
+        dep: first.dep,
+        trueDate: first.trueDate,
+        data: group.length > 1 ? group : first
       });
     });
   });
@@ -313,6 +356,30 @@ function FlightsContent({ show }: Record<string, any>){
   ));
 }
 
+function formatClock(t: any){
+  const s = String(t || '').trim();
+  if(!s) return '';
+  if(s.length >= 5 && /^\d{1,2}:\d{2}/.test(s)) return s.slice(0, 5);
+  return s;
+}
+function hotelStayDateLine(h: any){
+  const inn = h.checkin && fmtDate ? fmtDate(h.checkin) : (h.checkin || '');
+  const out = h.checkout && fmtDate ? fmtDate(h.checkout) : (h.checkout || '');
+  let line = [inn, out].filter(Boolean).join(' → ');
+  const inT = formatClock(h.checkInTime || h.checkIn);
+  const outT = formatClock(h.checkOutTime || h.checkOut);
+  const times = [
+    inT ? `Check-in ${inT}` : '',
+    outT ? `Check-out ${outT}` : ''
+  ].filter(Boolean);
+  if(times.length) line = [line, times.join(' · ')].filter(Boolean).join(' · ');
+  return line;
+}
+function hotelRoomRows(h: any){
+  const rows = Array.isArray(h?.rooms) ? h.rooms.filter((r: any) => r && (r.room || r.bookingRef || r.guests)) : [];
+  return rows;
+}
+
 function Accommodation({ show, embedded }: Record<string, any>){
   const legs = stayLegs(show);
   const h = show.hotel;
@@ -323,27 +390,33 @@ function Accommodation({ show, embedded }: Record<string, any>){
     : '';
   const conf = h ? (call('hotelBookingRef', h) || h.conf || h.bookingRef || '') : '';
   const mapQ = call('hotelMapQuery', show) || '';
+  const rooms = h ? hotelRoomRows(h) : [];
+  const openHotel = () => call('sheetHotel', show.id);
 
   const inner = has ? (
     <>
       {!h && legs.length ? <JourneyCards legs={legs} /> : null}
       {h ? (
-        <div {...clickableProps} className="card flush show-stay-card" onClick={() => call('sheetHotel', show.id)}>
+        <div className="card flush show-stay-card">
           <div className="show-stay-head">
             <span className="show-stay-head-ic" aria-hidden="true"><Icon name="bed" size={18} /></span>
             <span className="show-stay-head-title">Accommodation</span>
+            <div className="show-stay-head-tools">
+              <button type="button" className="flight-card-tool" title="Edit accommodation" onClick={openHotel}>
+                <Icon name="edit" size={15} />
+              </button>
+            </div>
           </div>
           <div className="show-stay-main">
             <div className="show-stay-body">
               {h.name ? <div className="show-stay-name">{h.name}</div> : null}
               {addr ? <div className="show-stay-addr">{addr}</div> : null}
-              {(() => {
-                const inn = h.checkin && fmtDate ? fmtDate(h.checkin) : (h.checkin || '');
-                const out = h.checkout && fmtDate ? fmtDate(h.checkout) : (h.checkout || '');
-                const dates = [inn, out].filter(Boolean).join(' → ');
-                return dates ? <div className="show-stay-meta">{dates}</div> : null;
-              })()}
-              {conf ? <div className="show-stay-meta">Ref {conf}</div> : null}
+              {hotelStayDateLine(h) ? <div className="show-stay-meta">{hotelStayDateLine(h)}</div> : null}
+              {rooms.length ? rooms.map((r: any) => (
+                <div className="show-stay-meta show-stay-room" key={r.id || `${r.room}-${r.bookingRef}`}>
+                  {[r.room, r.guests, r.bookingRef ? `Ref ${r.bookingRef}` : ''].filter(Boolean).join(' · ')}
+                </div>
+              )) : (conf ? <div className="show-stay-meta">Ref {conf}</div> : null)}
             </div>
             {mapQ ? (
               <button
@@ -366,10 +439,9 @@ function Accommodation({ show, embedded }: Record<string, any>){
       ) : null}
     </>
   ) : (
-    <CompactAddRow
-      label="There is currently no accommodation"
-      onAdd={() => call('sheetHotel', show.id)}
-    />
+    <div className="show-travel-empty show-stay-empty">
+      <AddStayPicker show={show} />
+    </div>
   );
   if(embedded) return inner;
   return (
@@ -411,9 +483,9 @@ function TransportContent({ show }: Record<string, any>){
 function TravelTypeContent({ show, spec }: Record<string, any>){
   const legs = legsOfType(show, spec.key);
   if(!legs.length) return null;
-  return legs.map((l: any) => (
-    <div className="card flush flight-card-wrap" key={l.id}>
-      <LegacyHtml html={call('travelLegCard', l)} />
+  return travelLegDisplayGroups(legs).map((group: any[]) => (
+    <div className="card flush flight-card-wrap" key={group.length > 1 ? `grp-${group[0].id}` : group[0].id}>
+      <LegacyHtml html={call('travelLegCard', group.length > 1 ? group : group[0])} />
     </div>
   ));
 }

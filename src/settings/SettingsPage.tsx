@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { call, getAuthUser, getStore, subscribeStore } from '../api/operate.js';
+import { SegmentedControl } from '../components/segmented-control.js';
 import { Icon } from '../show/ui.jsx';
 import { isVenueSide } from '../venue/side.js';
 import { useVenue } from '../venue/venueStore.js';
+import { navigatePath } from '../app/nav.js';
 
 function useStoreTick(){
   return useSyncExternalStore(
@@ -98,7 +100,7 @@ export default function SettingsPage(){
             iconBg="var(--accent-soft)"
             iconColor="var(--accent-2)"
             title="Side of Operate"
-            sub={isVenueSide() ? 'Venue · book artists into your rooms' : 'Artist · your shows, travel and tours'}
+            sub={isVenueSide() ? 'Venue · share each show with its artist' : 'Artist · your shows, travel and tours'}
             trail="Switch"
             onClick={() => call('openSheetReact', 'Choose a side', 'venue.side', {})}
           />
@@ -109,8 +111,8 @@ export default function SettingsPage(){
               iconColor="var(--accent-2)"
               title={venue.profile.name || 'Venue details'}
               sub={`${venue.profile.rooms.length} room${venue.profile.rooms.length === 1 ? '' : 's'} · ${venue.profile.currency} · saved on this device`}
-              trail="Edit"
-              onClick={() => call('openSheetReact', 'Venue details', 'venue.profile', {})}
+              trail="Open"
+              onClick={() => navigatePath('/venue')}
             />
           ) : null}
         </Section>
@@ -199,42 +201,32 @@ export default function SettingsPage(){
               </div>
               <div className="body" style={{ flex: 1, minWidth: 0 }}>
                 <b>Theme</b>
-                <span>Light, dark or follow your device — layout stays the same</span>
+                <span>Dark, light or follow your device — layout stays the same</span>
               </div>
               <div className="trail" style={{ flexShrink: 0 }}>{themeSub}</div>
             </div>
             <div
-              className="seg"
-              style={{ width: '100%' }}
+              className="settings-theme-seg-wrap"
               onClick={(e: any) => e.stopPropagation()}
               onKeyDown={(e: any) => e.stopPropagation()}
             >
-              <button
-                type="button"
-                className={themePref === 'dark' ? 'on' : ''}
-                onClick={() => call('setOperateThemePreference', 'dark')}
-              >
-                Dark
-              </button>
-              <button
-                type="button"
-                className={themePref === 'light' ? 'on' : ''}
-                onClick={() => call('setOperateThemePreference', 'light')}
-              >
-                Light
-              </button>
-              <button
-                type="button"
-                className={themePref === 'system' ? 'on' : ''}
-                onClick={() => call('setOperateThemePreference', 'system')}
-              >
-                System
-              </button>
+              <SegmentedControl
+                fullWidth
+                size="md"
+                aria-label="Theme"
+                value={themePref}
+                onChange={(v) => call('setOperateThemePreference', v)}
+                options={[
+                  { value: 'dark', label: 'Dark' },
+                  { value: 'light', label: 'Light' },
+                  { value: 'system', label: 'System' },
+                ]}
+              />
             </div>
           </div>
         </Section>
 
-        <Section title="Notifications">
+        {isVenueSide() ? null : <Section title="Notifications">
           <SetRow
             icon="bell"
             iconBg={s.usbReminder !== false ? 'var(--accent-soft)' : 'var(--card-2)'}
@@ -243,34 +235,7 @@ export default function SettingsPage(){
             sub="Nudge to grab your USB when the set ends"
             toggle={{ on: s.usbReminder !== false, onChange: () => call('toggleUsbReminder') }}
           />
-        </Section>
-
-        <Section title="Imports">
-          <SetRow
-            icon="file" iconBg="var(--card-2)" iconColor="var(--text-2)"
-            title="Scan onto a show"
-            sub="Fills blank fields only. Details you've already entered stay."
-            trail="Kept"
-          />
-          <SetRow
-            icon="bed" iconBg="var(--card-2)" iconColor="var(--text-2)"
-            title="New hotel or driver"
-            sub="Added from a scan only when the show doesn't already have one."
-            trail="If missing"
-          />
-          <SetRow
-            icon="plus" iconBg="var(--card-2)" iconColor="var(--text-2)"
-            title="New show"
-            sub="You review the basics before the show is created."
-            trail="Review"
-          />
-          <SetRow
-            icon="archive" iconBg="var(--card-2)" iconColor="var(--text-2)"
-            title="Full file on an existing show"
-            sub="Processed in the background. Settings cannot change how those details are applied."
-            trail="Automatic"
-          />
-        </Section>
+        </Section>}
 
         <Section title="Security">
           <SetRow
@@ -301,7 +266,7 @@ export default function SettingsPage(){
           ) : null}
         </Section>
 
-        <Section title="Money">
+        {isVenueSide() ? null : <><Section title="Money">
           <SetRow
             icon="globe" iconBg="var(--card-2)" iconColor="var(--text-2)"
             title="Base currency & rates"
@@ -330,7 +295,7 @@ export default function SettingsPage(){
             sub={`${(s.packingTemplate || []).length} items`}
             trail="" onClick={() => call('sheetPacking')}
           />
-        </Section>
+        </Section></>}
 
         <Section title="Sync & data">
           <SetRow
@@ -354,14 +319,14 @@ export default function SettingsPage(){
               onClick={() => call('refreshFromCloud')}
             />
           ) : null}
-          <SetRow icon="file" iconBg="var(--card-2)" iconColor="var(--text-2)" title="Export my data" sub="Download a backup of everything you've entered" trail="" onClick={() => call('exportData')} />
+          <SetRow icon="file" iconBg="var(--card-2)" iconColor="var(--text-2)" title="Export my data" sub={isVenueSide() ? 'Artist side only. Venue backups are on the Venue page' : "Download a backup of everything you've entered"} trail="" onClick={() => call('exportData')} />
           <SetRow icon="archive" iconBg="var(--card-2)" iconColor="var(--text-2)" title="Restore from backup" sub="Import a backup file to restore your data" trail="" asLabel>
             <input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e: any) => call('importData', e.target)} />
           </SetRow>
         </Section>
 
-        <Section title="Advanced">
-          {devMode ? (
+        {devMode ? (
+          <Section title="Advanced">
             <SetRow
               icon="globe"
               iconBg={call('syncActive') ? 'var(--green-soft)' : 'var(--card-2)'}
@@ -371,15 +336,8 @@ export default function SettingsPage(){
               trail="Manage"
               onClick={() => call('sheetAccount')}
             />
-          ) : null}
-          <SetRow
-            icon="map" iconBg="var(--blue-soft)" iconColor="var(--blue)"
-            title="Restore journey details"
-            sub="Re-fill routes, hotels & flight labels from backup or tour catalog"
-            trail=""
-            onClick={() => call('restoreMissingLogistics')}
-          />
-        </Section>
+          </Section>
+        ) : null}
 
         <Section title="Danger zone" danger>
           <SetRow

@@ -7,10 +7,11 @@ const KEY = 'operate_side';
 const listeners = new Set<() => void>();
 
 export const VENUE_TABS = Object.freeze([
-  { id: 'home', label: 'Home', icon: 'home', hint: 'Tonight, what needs a reply and what to advance' },
+  { id: 'home', label: 'Home', icon: 'home', hint: 'Tonight, what is waiting on you and new messages' },
   { id: 'calendar', label: 'Calendar', icon: 'calendar', hint: 'Booked, held and free nights' },
-  { id: 'shows', label: 'Shows', icon: 'music', hint: 'Every booking, from enquiry to confirmed' },
+  { id: 'shows', label: 'Shows', icon: 'music', hint: 'Every show, from enquiry to shared with the artist' },
   { id: 'artists', label: 'Artists', icon: 'mic', hint: 'Artists you book and their agents' },
+  { id: 'venue', label: 'Venue', icon: 'pin', hint: 'Your info, rooms, tech specs and contacts' },
 ]);
 
 let cached: Side | null = null;

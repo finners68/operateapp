@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { call } from '../api/operate.js';
-import { Icon, LegacyHtml } from './ui.jsx';
+import { Icon } from './ui.jsx';
+import { StepActions, stepFacts } from '../trip/StepDetails.jsx';
+import { WidgetFacts } from '../home/widgetKit.jsx';
 
 const IMPORTANT_CUSTOM_RE = /sound\s*check|meet\s*(&|and)?\s*greet|deadline|curfew|load[\s-]?in|doors|press|interview|performance|\bshow\b/;
 
@@ -133,12 +135,11 @@ export function LiveTimelineStepRow({ step: s, live, onToggle, onOpen, rawStep, 
     ? { '--tl-now-progress': String(live.progress) }
     : undefined;
   const expandable = !!rawStep;
-  const pillsHtml = expandable ? (call('stepPills', rawStep) || '') : '';
-  const flightWidget = expandable && rawStep?.ref && rawStep.kind === 'travel' && (rawStep.ref?.icon || 'plane') === 'plane'
-    ? call('flightInfoWidget', rawStep.ref)
-    : '';
+  const facts = expandable && expanded ? stepFacts(rawStep) : [];
   const fullSub = expandable ? String(rawStep.sub || '').trim() : '';
-  const hasExpandBody = expandable && !!(fullSub || pillsHtml || flightWidget);
+  /* Facts cover everything a show's own travel says; standalone travel can add booking details or notes. */
+  const showDetail = !!fullSub && fullSub !== bits.text && !(facts.length && rawStep.embedded);
+  const hasExpandBody = expandable;
 
   const toggleExpand = () => {
     if(!hasExpandBody) return;
@@ -209,20 +210,12 @@ export function LiveTimelineStepRow({ step: s, live, onToggle, onOpen, rawStep, 
       </div>
       {expanded && hasExpandBody ? (
         <div className="tl-expand-panel">
-          {fullSub ? <p className="tl-expand-detail">{fullSub}</p> : null}
-          {pillsHtml ? (
-            <div className="hero-info tl-expand-pills" style={{ marginTop: fullSub ? 10 : 0, flexWrap: 'wrap' }} dangerouslySetInnerHTML={{ __html: pillsHtml }} />
-          ) : null}
-          {flightWidget ? <LegacyHtml html={flightWidget} /> : null}
-          {runKey ? (
-            <button
-              type="button"
-              className="btn secondary tl-expand-more"
-              onClick={() => call('timelineStepOptions', runKey, rawStep.id)}
-            >
-              Edit &amp; more actions
-            </button>
-          ) : null}
+          {facts.length ? <WidgetFacts rows={facts} /> : null}
+          {showDetail ? <p className="tl-expand-detail">{fullSub}</p> : null}
+          <StepActions
+            step={rawStep}
+            onEdit={runKey ? () => call('timelineStepOptions', runKey, rawStep.id) : undefined}
+          />
         </div>
       ) : null}
     </>

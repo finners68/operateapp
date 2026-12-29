@@ -76,7 +76,7 @@ const HOME_WIDGET_META = {
 
   accommodation: {
 
-    title: 'Accommodation',
+    title: 'Hotel',
 
     essential: true,
 

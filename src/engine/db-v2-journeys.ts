@@ -17,7 +17,8 @@ const V2_JOURNEY_PARENT_COLUMNS = [
   'departure_location_kind', 'departure_location_name', 'departure_location_address',
   'arrival_location_kind', 'arrival_location_name', 'arrival_location_address',
   'journey_status', 'delay_description', 'status_updated_at',
-  'is_live_status', 'is_done', 'note_items', 'sort_order', 'deleted_at'
+  'is_live_status', 'is_done', 'note_items', 'sort_order', 'deleted_at',
+  'route_group_id', 'route_index', 'route_total'
 ];
 
 function v2SlimJourneyParentRow(row){
@@ -492,6 +493,7 @@ async function v2SyncJourneySubtype(sb, orgId, journey, extras){
 
 async function v2ReplaceJourneyPassengers(sb, orgId, journeyId, passengers){
   if(!sb || !journeyId) return [];
+  if(typeof sb.checkCollection === 'function') sb.checkCollection('journey_passengers',[['eq','journey_id',journeyId]]);
   const rows = v2PassengerRowsForDb(orgId, journeyId, passengers);
   const keepIds = new Set(rows.map(r => r.id));
   const existing = (store && store.v2 && Array.isArray(store.v2.journey_passengers))

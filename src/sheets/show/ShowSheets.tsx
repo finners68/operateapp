@@ -5,6 +5,7 @@ import { ListDropdown } from '../../components/list-dropdown.js';
 import { NoteItemsEditor, NoteItemsField } from '../../show/NoteItems.jsx';
 import { AddTravelPicker, TravelLegsGroup } from '../../show/Travel.jsx';
 import { DayTimelineBody } from '../../show/Prep.jsx';
+import { ShowDealForm } from '../../show/DealForm.jsx';
 import { ShowReminderForm } from '../../show/ReminderForm.jsx';
 import {
   ArtistBasicsControl,
@@ -581,6 +582,13 @@ export function ShowTravelLegSheet({ eid, mode, legId }: Record<string, any>){
     {!isTrain && spec.showOperator ? (
       <Field label="Operator (optional)" id="tl-operator" value={editPayload?.legs?.[0]?.operator || ''} placeholder="Company or operator" />
     ) : null}
+    {isTrain ? (
+      <div className="field">
+        <label>Passengers</label>
+        <FlightPaxList trainLegId={isEdit ? (editPayload?.legIds?.[0] || '') : ''} initial={editPayload?.passengers || []} />
+        <div className="hint" style={{padding:'8px 2px 0'}}>Same train for everyone — each person has their own seat and ticket.</div>
+      </div>
+    ) : null}
     {isEdit && !isTrain && editPayload?.legs?.[0]?.id ? (
       <TravelLegTickets legId={editPayload.legs[0].id} />
     ) : null}
@@ -610,21 +618,87 @@ export function ShowTravelLegSheet({ eid, mode, legId }: Record<string, any>){
     <Spacer />
   </>;
 }
+function blankHotelRoom(){
+  return { id: call('uid', 'hrm') || `hrm-${Date.now()}`, room: '', bookingRef: '', guests: '' };
+}
+function hotelRoomsForSheet(h: any){
+  const list = Array.isArray(h?.rooms) ? h.rooms.filter((r: any) => r && (r.room || r.bookingRef || r.guests)) : [];
+  if(list.length) return list.map((r: any) => ({
+    id: r.id || call('uid', 'hrm') || `hrm-${Date.now()}`,
+    room: r.room || '',
+    bookingRef: r.bookingRef || r.ref || '',
+    guests: r.guests || ''
+  }));
+  const ref = call('hotelBookingRef', h) || h.conf || h.bookingRef || '';
+  return [{ id: call('uid', 'hrm') || `hrm-${Date.now()}`, room: h.room || '', bookingRef: ref, guests: '' }];
+}
+function HotelRoomRow({ room, onRemove, canRemove }: Record<string, any>){
+  const id = room.id;
+  return (
+    <div className="hotel-room-row" data-hotel-room={id}>
+      <div className="row-2">
+        <Field label="Room" id={`ho-rm-${id}-room`} value={room.room} placeholder="412, Twin, Suite…" />
+        <Field label="Booking ref" id={`ho-rm-${id}-ref`} value={room.bookingRef} placeholder="ABC123" />
+      </div>
+      <div className="row-2" style={{ marginTop: 10 }}>
+        <Field label="Guests (optional)" id={`ho-rm-${id}-guests`} value={room.guests} placeholder="Who is in this room" />
+        {canRemove ? (
+          <button type="button" className="btn secondary" style={{ alignSelf: 'end' }} onClick={() => { onRemove(); call('haptic'); }}>
+            <Icon name="trash" size={16} /> Remove room
+          </button>
+        ) : <span />}
+      </div>
+    </div>
+  );
+}
+function HotelRoomList({ initial }: Record<string, any>){
+  const [rows, setRows] = useState(() => hotelRoomsForSheet(initial));
+  const add = () => { setRows((cur: any) => [...cur, blankHotelRoom()]); call('haptic'); };
+  const remove = (rid: string) => {
+    setRows((cur: any) => {
+      const next = cur.filter((r: any) => r.id !== rid);
+      return next.length ? next : [blankHotelRoom()];
+    });
+  };
+  return (
+    <>
+      <p className="sheet-lede">Add a row per room when people have different rooms or booking references.</p>
+      <div id="ho-rooms-list" className="hotel-rooms-list">
+        {rows.map((r: any, i: number) => (
+          <HotelRoomRow key={r.id} room={r} canRemove={rows.length > 1} onRemove={() => remove(r.id)} />
+        ))}
+      </div>
+      <button type="button" className="btn secondary" style={{ marginTop: 10 }} onClick={add}>
+        <Icon name="plus" size={16} /> Add room
+      </button>
+    </>
+  );
+}
 export function ShowHotelSheet(props: any){
   const e=eventOf(props), h=props.hotel || e.hotel || {};
   const conf=call('hotelBookingRef',h) || h.conf || h.bookingRef || '';
+  const checkInTime = String(h.checkInTime || h.checkIn || '').trim();
+  const checkOutTime = String(h.checkOutTime || h.checkOut || '').trim();
   return <>
-    <Field label="Accommodation name" id="ho-name" value={h.name} placeholder="Kimpton De Witt" />
-    <Field label="Address" id="ho-addr" value={h.address} placeholder="Street and number" />
+    <Field label="Name" id="ho-name" value={h.name} placeholder="Kimpton De Witt" />
+    <VenueAddressAutocomplete
+      inputId="ho-addr"
+      fieldPrefix="ho"
+      defaultValue={h.address || ''}
+      label="Address"
+      placeholder="Search hotel or address on Google…"
+    />
     <Field label="Address line 2" id="ho-addr2" value={h.address2} placeholder="Building, floor, unit (optional)" />
     <div className="row-2"><Field label="City" id="ho-city" value={h.city} placeholder={e.city||'Amsterdam'} /><Field label="Region" id="ho-region" value={h.region} placeholder="North Holland" /></div>
     <div className="row-2"><Field label="Postcode" id="ho-post" value={h.postcode} placeholder="1012 AB" /><Field label="Country" id="ho-country" value={h.country||e.country} placeholder="Netherlands" /></div>
     <div className="row-2"><Field label="Phone" id="ho-phone" type="tel" value={h.phone} placeholder="+31 20 123 4567" /><Field label="Email" id="ho-email" type="email" value={h.email} placeholder="reservations@hotel.com" /></div>
     <div className="row-2"><Field label="Check in" id="ho-in" type="date" value={h.checkin||e.date} /><Field label="Check out" id="ho-out" type="date" value={h.checkout} /></div>
-    <Field label="Confirmation #" id="ho-conf" value={conf} placeholder="Booking reference" />
-    <NoteItemsField label="Room notes" listId="ho-notes" value={h.notes} placeholder="Late checkout, floor, etc." />
-    <button className="btn" id="ho-save" onClick={()=>call('saveHotel',props.eid||props.id)}>Save accommodation</button>
-    {e.hotel ? <button className="btn danger" style={{marginTop:10}} onClick={()=>call('removeHotel',props.eid||props.id)}><Icon name="trash" size={16}/> Remove accommodation</button>:null}<Spacer />
+    <div className="row-2"><Field label="Check-in time" id="ho-checkin-time" type="time" value={checkInTime} placeholder="15:00" /><Field label="Check-out time" id="ho-checkout-time" type="time" value={checkOutTime} placeholder="11:00" /></div>
+    <HotelRoomList initial={h} />
+    <Field label="Main booking ref (optional)" id="ho-conf" value={conf} placeholder="Use if everything shares one reference" />
+    <NoteItemsField label="Hotel notes" listId="ho-notes" value={h.notes} placeholder="Late checkout, parking, breakfast, etc." />
+    <button className="btn" id="ho-save" onClick={()=>call('saveHotel',props.eid||props.id)}>Save</button>
+    {e.hotel ? <button className="btn danger" style={{marginTop:10}} onClick={()=>call('removeHotel',props.eid||props.id)}><Icon name="trash" size={16}/> Remove stay</button>:null}<Spacer />
   </>;
 }
 
@@ -695,25 +769,27 @@ function blankFlightPax(){
   return { id: call('uid','pax') || `pax-${Date.now()}`, name: '', seat: '', booking_reference: '', passes: [] };
 }
 
-function FlightPaxList({ eid, fid, initial }: Record<string, any>){
+function FlightPaxList({ eid, fid, initial, trainLegId }: Record<string, any>){
+  const savedId = trainLegId || fid;
   const [rows, setRows] = useState(() => (initial?.length ? initial.map((p: any) => ({ ...p })) : [blankFlightPax()]));
   const add = () => {
     setRows((cur: any) => [...cur, blankFlightPax()]);
     call('haptic');
   };
   const remove = (paxId: string) => {
-    if(fid && paxId) call('persistFlightPaxRemoval', eid, fid, paxId);
+    if(trainLegId && paxId) call('persistTrainPaxRemoval', trainLegId, paxId);
+    else if(fid && paxId) call('persistFlightPaxRemoval', eid, fid, paxId);
     setRows((cur: any) => {
       const next = cur.filter((p: any) => p.id !== paxId);
       return next.length ? next : [blankFlightPax()];
     });
-    if(!fid) call('haptic');
+    if(!savedId) call('haptic');
   };
   return (
     <>
       <div id="fl-pax-list">
         {rows.map((p: any, i: number) => (
-          <PaxRow key={p.id || `pax-row-${i}`} pax={p} eid={eid} fid={fid} onRemove={() => remove(p.id)} />
+          <PaxRow key={p.id || `pax-row-${i}`} pax={p} eid={eid} fid={fid} trainLegId={trainLegId} onRemove={() => remove(p.id)} />
         ))}
       </div>
       <button type="button" className="btn secondary" style={{ marginTop: 8 }} onClick={add}><Icon name="plus" size={15}/> Add person</button>
@@ -721,18 +797,21 @@ function FlightPaxList({ eid, fid, initial }: Record<string, any>){
   );
 }
 
-function PaxRow({ pax, eid, fid, onRemove }: Record<string, any>){
+function PaxRow({ pax, eid, fid, trainLegId, onRemove }: Record<string, any>){
   const pid=pax.id || call('uid','pax') || `pax-${Math.random()}`;
+  const canAttach = !!(trainLegId || fid);
+  const ticketLabel = trainLegId ? 'Add ticket' : 'Add boarding pass';
+  const saveHint = trainLegId ? 'Save the train first to attach tickets.' : 'Save the flight first to attach boarding passes.';
   return <div className="fl-pax-row" data-pax-id={pid} style={{border:'1px solid var(--stroke)',borderRadius:11,padding:12,marginBottom:8}}>
     <div className="row-2"><Field label="Name"><input className="input fl-pax-name" defaultValue={pax.name||''} placeholder="Passenger name"/></Field><Field label="Seat"><input className="input fl-pax-seat" defaultValue={pax.seat||''} placeholder="4A"/></Field></div>
     <Field label="Booking reference"><input className="input fl-pax-ref" defaultValue={pax.booking_reference||pax.bookingRef||''} placeholder="ABC123"/></Field>
-    {fid ? (
+    {canAttach ? (
       <label className="chip cta-filter-chip fl-pass-chip">
-        <Icon name="ticket" size={15}/> Add boarding pass
-        <input type="file" accept={getPassFileAccept()||'image/*,application/pdf'} hidden onChange={(e: any)=>call('uploadPass',eid,fid,e.currentTarget,pid)}/>
+        <Icon name="ticket" size={15}/> {ticketLabel}
+        <input type="file" accept={getPassFileAccept()||'image/*,application/pdf'} hidden onChange={(e: any)=> trainLegId ? call('uploadTrainPaxPass', trainLegId, e.currentTarget, pid) : call('uploadPass',eid,fid,e.currentTarget,pid)}/>
       </label>
     ) : (
-      <div className="hint" style={{padding:'6px 2px 0'}}>Save the flight first to attach boarding passes.</div>
+      <div className="hint" style={{padding:'6px 2px 0'}}>{saveHint}</div>
     )}
     <button type="button" className="btn danger" style={{ marginTop: 10 }} onClick={() => onRemove?.()}>
       <Icon name="trash" size={16}/> Remove person
@@ -745,7 +824,9 @@ export function ShowFlightSheet({ eid, fid, flight, passengers }: Record<string,
   const initialPax = passengers || f.passengers || [];
   const fromInit = f.fromCode || parseIata(f.from) || parseIata(f.fromName);
   const toInit = f.toCode || parseIata(f.to) || parseIata(f.toName);
-  const [dayOfOpen, setDayOfOpen] = useState(() => Boolean(String(f.terminal || '').trim()));
+  const [dayOfOpen, setDayOfOpen] = useState(() => Boolean(
+    String(f.gate || '').trim() || String(f.fstatus || '').trim() || String(f.delay || '').trim(),
+  ));
   return <>
     <Field label="Flight number" id="fl-code" value={f.code} placeholder="KL1008" />
     <div className="row-2">
@@ -763,6 +844,7 @@ export function ShowFlightSheet({ eid, fid, flight, passengers }: Record<string,
         <input id="fl-dep-time" type="time" className="input" defaultValue={dep.time||''} readOnly onClick={(ev: any) => { ev.stopPropagation(); picker('fl-dep-time'); }}/>
       </div>
     </div>
+    <Field label="Terminal" id="fl-term" value={f.terminal} placeholder="2" />
     <div className={`sheet-fold${dayOfOpen ? ' open' : ''}`}>
       <button
         type="button"
@@ -777,7 +859,11 @@ export function ShowFlightSheet({ eid, fid, flight, passengers }: Record<string,
         <span className="fold-chev" aria-hidden="true"><Icon name="chevDown" size={16} /></span>
       </button>
       <div className="sheet-fold-body">
-        <Field label="Terminal" id="fl-term" value={f.terminal} placeholder="2" />
+        <div className="row-2">
+          <Field label="Gate" id="fl-gate" value={f.gate} placeholder="B12" />
+          <Field label="Status" id="fl-status" value={f.fstatus} placeholder="On time / Boarding" />
+        </div>
+        <Field label="Delay" id="fl-delay" value={f.delay} placeholder="+25 min" />
       </div>
     </div>
     <NoteItemsField label="Journey notes" listId="fl-notes" value={f.notes} placeholder="Connection tips, meeting point, baggage…" />
@@ -819,6 +905,17 @@ export function ShowFlightPassengersSheet({ eid, fid, flight, passengers }: Reco
     <FlightPaxList eid={eid} fid={f.id || ''} initial={initialPax} />
     <div className="hint" style={{padding:'8px 2px 12px'}}>Same flight for everyone — each person has their own seat and boarding pass.</div>
     <button className="btn" id="fl-pax-save" onClick={()=>call('saveFlightPassengers',eid,f.id)}>Save passengers</button>
+    <Spacer />
+  </>;
+}
+
+export function ShowTrainPassengersSheet({ legId, passengers }: Record<string, any>){
+  const initialPax = passengers || [];
+  return <>
+    <p className="sheet-lede">Names, seats and tickets for this train journey.</p>
+    <FlightPaxList trainLegId={legId || ''} initial={initialPax} />
+    <div className="hint" style={{padding:'8px 2px 12px'}}>Same train for everyone — each person has their own seat and ticket.</div>
+    <button className="btn" id="fl-pax-save" onClick={()=>call('saveTrainPassengers', legId)}>Save passengers</button>
     <Spacer />
   </>;
 }
@@ -1360,6 +1457,8 @@ export function ShowTimelineSheet({eid}: Record<string, any>){
 export function ShowTimelineStepSheet({eid,sid,step}: Record<string, any>){const e=eventOf({eid}),s=step||(e.timeline||[]).find((x: any)=>x.id===sid)||{};return <><div className="row-2"><Field label="Time" id="est-time" type="time" value={s.time}/><Field label="What" id="est-title" value={s.title} placeholder="Soundcheck"/></div><Field label="Detail (optional)" id="est-sub" value={s.sub} placeholder="Venue, note…"/><button className="btn" id="est-save" onClick={()=>call('saveShowTimelineStep',eid,sid||'')}>{sid?'Save step':'Add step'}</button>{sid?<button className="btn danger" style={{marginTop:10}} onClick={()=>call('delShowTimelineStep',eid,sid)}><Icon name="trash" size={16}/> Remove</button>:null}<Spacer /></>;}
 export function ShowTimelineAddSheet({tid}: Record<string, any>){return <><div className="row-2"><Field label="Time" id="ts-time" type="time"/><Field label="What" id="ts-title" placeholder="Soundcheck"/></div><Field label="Detail (optional)" id="ts-sub" placeholder="Venue, note…"/><button className="btn" id="ts-save" onClick={()=>call('saveTimelineStep',tid)}>Add step</button><Spacer /></>;}
 export function ShowEmergencySheet({tid}: Record<string, any>){return <><Field label="Name" id="em-name" placeholder="Manager — Alex"/><Field label="Phone" id="em-phone" type="tel" placeholder="+44 7700 900123"/><button className="btn" id="em-save" onClick={()=>call('saveEmergency',tid)}>Add contact</button><Spacer /></>;}
-export function ShowDealSheet({eid,finance}: Record<string, any>){const e=eventOf({eid}),f=finance||e.finance||{},s=getStore()?.settings||{},currencies=Object.keys(s.fx||{});return <><div className="row-2"><Field label="Fee" id="fi-fee" type="number" inputMode="decimal" value={f.fee} placeholder="8000"/><Field label="Currency"><select id="fi-cur" className="input" defaultValue={f.currency||s.baseCurrency}>{currencies.map((c: any)=><option key={c}>{c}</option>)}</select></Field></div><Field label="Deal type"><Seg id="fi-deal" values={['Guarantee','Guarantee + Bonus','Door split','Fee + Travel']} selected={f.dealType||'Guarantee'}/></Field><div className="row-2"><Field label="Agent commission %" id="fi-comm" type="number" inputMode="decimal" value={f.commission} placeholder="10"/><Field label="Per diem" id="fi-pd" type="number" inputMode="decimal" value={f.perDiem} placeholder="150"/></div><Field label="Payment status"><Seg id="fi-paid" values={[['0','Unpaid'],['1','Paid']]} selected={f.paid?'1':'0'}/></Field><Field label="Fee visibility"><Seg id="fi-nd" values={[['0','Show fee'],['1','Not disclosed']]} selected={f.notDisclosed?'1':'0'}/></Field><button className="btn" id="fi-save" onClick={()=>call('saveFinance',eid)}>Save deal</button><div className="hint" style={{textAlign:'left',paddingTop:10}}>Foreign fees auto-convert to {s.baseCurrency}.</div><Spacer /></>;}
+export function ShowDealSheet({ eid }: Record<string, any>){
+  return <><ShowDealForm eid={eid} /><Spacer /></>;
+}
 export function ShowExpenseSheet({eid}: Record<string, any>){return <><div className="row-2"><Field label="What" id="ex-label" placeholder="Flights, accommodation, gear…"/><Field label="Amount" id="ex-amt" type="number" inputMode="decimal" placeholder="220"/></div><button className="btn" onClick={()=>call('saveExpense',eid)}>Add expense</button><Spacer /></>;}
 export function ShowDaySheet({eid,text,share=true}: Record<string, any>){const value=text ?? getDaySheetText() ?? '';return <><div className="card" style={{whiteSpace:'pre-wrap',fontSize:13.5,lineHeight:1.55,fontFamily:'ui-monospace,Menlo,monospace',color:'var(--text-2)',maxHeight:'52dvh',overflow:'auto'}}>{value}</div><Spacer/><div style={{display:'flex',gap:9}}><button className="btn" style={{flex:1}} onClick={()=>{call('copyText',value);call('closeSheet')}}><Icon name="copy" size={16}/> Copy</button>{share&&typeof navigator!=='undefined'&&typeof navigator.share==='function'?<button className="btn secondary" style={{flex:1}} onClick={()=>call('daySheetShare')}><Icon name="share" size={16}/> Share</button>:null}</div>{eid?<button className="btn secondary" style={{marginTop:9}} onClick={()=>call('printDaySheet',eid)}><Icon name="file" size={16}/> Print / Save as PDF</button>:null}<Spacer /></>;}

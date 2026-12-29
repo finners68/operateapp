@@ -13,7 +13,9 @@
     "preview": "npm run build:react && npm run build:dist && npx --yes serve dist -l 3000 --no-port-switching",
     "preview:4180": "npm run build:react && npm run build:dist && npx --yes serve dist -l 4180 --no-port-switching",
     "serve": "npx --yes serve . -l 3000 --no-port-switching",
-    "ci": "npm run check && npm run typecheck && npm test && npm run build:engine && npm run build:react"
+    "mock:tour": "node scripts/mock-tour/server.mjs",
+    "ci": "npm run check && npm run typecheck && npm test && npm run test:db && npm run build:engine && npm run build:react",
+    "test:db": "node scripts/database-regressions.mjs"
   },
   "dependencies": {
     "react": "^19.2.8",
@@ -21,6 +23,7 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@supabase/supabase-js": "2.120.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",

@@ -58,21 +58,11 @@ function showQuickContext(show: any){
   const store = getStore();
   const items = (store?.events || []).filter((x: any) => x.showId === show.id);
   const flights = items.filter((x: any) => x.kind === 'travel' && (x.icon || 'plane') === 'plane');
-  const hotelItem = items.find((x: any) => x.kind === 'stay');
-  const driverLegItems = items.filter((x: any) => x.kind === 'travel' && call('isDriverItem', x));
-  const safe = (name: any, ...args: any[]) => {
-    try { return call(name, ...args); }
-    catch(err){ console.error(name, err); return ''; }
-  };
-  const venueQ = safe('venueMapQuery', show)
-    || safe('formatVenueAddress', show)
-    || [show.city, show.country].filter(Boolean).join(', ');
-  return { flights, hotelItem, driverLegItems, safe, venueQ };
+  return { flights };
 }
 
 export function QuickLinks({ show }: Record<string, any>){
-  const { flights, hotelItem, driverLegItems, safe, venueQ } = showQuickContext(show);
-  void venueQ;
+  const { flights } = showQuickContext(show);
 
   const tiles: any[] = [];
 
@@ -87,15 +77,6 @@ export function QuickLinks({ show }: Record<string, any>){
         <ActFileTile key="board" icon="ticket" color="var(--show-color, var(--accent-2))" label="Boarding" itemId={flights[0].id} />
       );
     }
-  }
-
-  if(hotelItem || show.hotel){
-    const q = show.hotel
-      ? safe('hotelMapQuery', show)
-      : `${String(hotelItem?.place || hotelItem?.title || '').replace(/^hotel\s*[-–:]?\s*/i, '').trim()} ${show.city || ''}`.trim();
-    tiles.push(
-      <ActTile key="hotel" icon="bed" color="var(--orange)" label="Hotel" onClick={() => call('openMaps', q)} />
-    );
   }
 
   const shown = tiles.slice(0, 4);

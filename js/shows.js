@@ -50,15 +50,9 @@ function setShowsMode(m) {
 }
 function goToursList() { showsMode = 'tours'; go('shows'); }
 function showsModeMeta() {
-    const all = sel.events();
-    const upcomingN = all.filter(e => !showPassed(e)).length;
-    const tourN = runs().length;
     const isTours = showsMode === 'tours';
     return {
         title: isTours ? 'Tours' : 'Shows',
-        sub: isTours
-            ? `${tourN} tour${tourN !== 1 ? 's' : ''} · tap to expand`
-            : `${upcomingN} upcoming · tap to open`,
         headBtn: `<button type="button" class="btn cta shows-header-add shows-header-add-icon" aria-label="Add show" onclick="sheetEvent()">${ICON.plus(22)}</button>`
     };
 }
@@ -170,7 +164,7 @@ function showsListBody() {
 }
 function showsModePanelIntro() {
     return showsMode === 'tours'
-        ? pageIntro('shows', 'Shows & tours in one place', 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Open the Tours tab for today’s timeline when you’re on the road.')
+        ? pageIntro('shows', 'Shows & tours in one place', 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Open the Live tour tab for today’s timeline when you’re on the road.')
         : pageIntro('shows', 'Shows & tours in one place', 'Every show, and the tours they auto-group into. Switch views with the toggle top-right. Tap a row to open details.');
 }
 function showsModePanelInner() {
@@ -182,12 +176,9 @@ function showsModePanelInner() {
 function refreshShowsModeChrome() {
     const meta = showsModeMeta();
     const title = document.getElementById('shows-mode-title');
-    const sub = document.getElementById('shows-mode-sub');
     const actions = document.getElementById('shows-mode-actions');
     if (title)
         title.textContent = meta.title;
-    if (sub)
-        sub.textContent = meta.sub;
     if (actions)
         actions.innerHTML = showsHeaderActionsHtml();
     const page = document.getElementById('shows-mode-page');
@@ -342,7 +333,7 @@ function advancingSectionActivity(e) {
         return false;
     if (travelLegsGroupSummary(e) !== 'Add travel')
         return true;
-    if (stayGroupSummary(e) !== 'Add accommodation')
+    if (stayGroupSummary(e) !== 'Add hotel or other')
         return true;
     if (contactsGroupSummary(e) !== 'Add contacts')
         return true;
@@ -437,7 +428,7 @@ function stayGroupSummary(e) {
         return stayLegs + ' stay leg' + (stayLegs > 1 ? 's' : '');
     if (e.noAccommodation)
         return 'No accommodation';
-    return 'Add accommodation';
+    return 'Add hotel or other';
 }
 function venueGroupSummary(e) {
     const n = countAdvanceFields(e.advance);
@@ -733,9 +724,11 @@ function driverCard(eid, d, idx) {
         : '';
     const arrTime = String(d.end || d.arr || '').trim();
     const duration = String(d.duration || '').trim() || groundDurationFromTimes(d.time, arrTime);
+    const vehicle = String(d.vehicle || '').trim();
     const metaHtml = [
-        kvRow('Departure', d.time || ''),
+        kvRow('Pickup', d.time || ''),
         kvRow('Arrival', arrTime),
+        kvRow('Vehicle', !arrangeAtTime ? vehicle : ''),
         kvRow('Arrangement', groundArrangementDisplay(d)),
         kvRow('Duration', duration)
     ].filter(Boolean).join('');
@@ -822,7 +815,122 @@ window.travelLegTicketHtml = travelLegTicketHtml;
 function flightCardTitleHtml() {
     return '<b class="flight-journey-code">Flight</b>';
 }
+function groupTravelLegsForDisplay(legs) {
+    if (!legs || !legs.length)
+        return [];
+    const inSet = new Set(legs.map(x => x && x.id).filter(Boolean));
+    const used = new Set();
+    const groups = [];
+    const ordered = legs.slice();
+    for (const l of ordered) {
+        if (!l || used.has(l.id))
+            continue;
+        const peers = travelRouteGroupPeers(l).filter(x => inSet.has(x.id));
+        if (peers.length > 1) {
+            peers.forEach(p => used.add(p.id));
+            groups.push(peers);
+            continue;
+        }
+        used.add(l.id);
+        groups.push([l]);
+    }
+    return groups;
+}
+window.groupTravelLegsForDisplay = groupTravelLegsForDisplay;
+function travelRouteGroupCard(legs) {
+    if (!legs || !legs.length)
+        return '';
+    const l0 = legs[0];
+    const icon = l0.icon || 'train';
+    const type = (typeof logisticTypeLabel === 'function' ? logisticTypeLabel(l0) : '') || 'Travel';
+    const codes = [...new Set(legs.map(travelLegCode).filter(Boolean))];
+    const heading = icon === 'plane' ? '' : (codes.length === 1 ? codes[0] : type);
+    const titleHtml = icon === 'plane'
+        ? flightCardTitleHtml()
+        : `<b class="flight-journey-code">${esc(heading)}</b>`;
+    const dateLabel = (l0.date && typeof fmtDate === 'function') ? fmtDate(l0.date) : (l0.date || '');
+    const legNote = legs.length > 1 ? `${legs.length} legs` : '';
+    const dateLine = [dateLabel, legNote].filter(Boolean).join(' · ');
+    const ic = (ICON[icon] && typeof ICON[icon] === 'function') ? ICON[icon] : ICON.train;
+    const kvRow = (k, v) => v
+        ? `<div class="flight-side-kv"><div class="flight-side-k">${esc(k)}</div><div class="flight-side-v">${esc(v)}</div></div>`
+        : '';
+    const first = legs[0];
+    const last = legs[legs.length - 1];
+    const operators = [...new Set(legs.map(x => String(x.operator || '').trim()).filter(Boolean))];
+    const duration = legs.map(x => String(x.duration || '').trim() || groundDurationFromTimes(x.start, x.end)).filter(Boolean).join(' + ');
+    const metaHtml = [
+        kvRow('Departure', first.start || ''),
+        kvRow('Arrival', last.end || ''),
+        kvRow('Operator', operators.join(' · ')),
+        kvRow('Duration', duration),
+        kvRow('Booking', l0.bookingRef || ''),
+        kvRow('Status', l0.fstatus || '')
+    ].filter(Boolean).join('');
+    const routeStack = legs.map((l, i) => {
+        const fromName = l.fromName || '';
+        const toName = l.toName || '';
+        const routeHtml = travelRouteFromPlaces(l.from, l.to, icon, fromName, toName);
+        const segMeta = [
+            kvRow('Departs', l.start || ''),
+            kvRow('Arrives', l.end || ''),
+            kvRow('Platform', l.platform || ''),
+            travelLegCode(l) ? kvRow('Service', travelLegCode(l)) : ''
+        ].filter(Boolean).join('');
+        return `<div class="flight-card-route-leg">
+      ${legs.length > 1 ? `<div class="flight-card-route-leg-label">Leg ${i + 1}</div>` : ''}
+      ${routeHtml ? `<div class="flight-card-route">${routeHtml}</div>` : ''}
+      ${segMeta ? `<div class="flight-card-route-leg-meta">${segMeta}</div>` : ''}
+    </div>`;
+    }).join('');
+    const editAction = `editShowTravelLeg('${l0.id}')`;
+    const isTrain = icon === 'train';
+    const ticketBlock = isTrain ? '' : legs.map(travelLegTicketHtml).filter(Boolean).join('');
+    const paxBlock = isTrain ? trainPaxPreviewHtml(l0) : '';
+    const notesRaw = l0.info || l0.notes || '';
+    const notes = typeof parseNoteItems === 'function'
+        ? parseNoteItems(notesRaw)
+        : (String(notesRaw).trim() ? [{ id: 'legacy', text: String(notesRaw) }] : []);
+    const notesBlock = `<div class="flight-card-notes${notes.length ? '' : ' is-empty'}"><div class="flight-side-notes-k">Notes</div>${notes.map(n => `<div class="flight-side-notes-v">${esc(n.text)}</div>`).join('')}</div>`;
+    const infoHead = icon === 'plane' ? 'Flight info' : 'Trip info';
+    const showInfoHead = !!(metaHtml || ticketBlock);
+    return `<div class="flight-block">
+    <div class="flight-card-body flight-card-flight">
+      <div class="flight-card-header">
+        <div class="flight-card-header-route">
+          <div class="flight-card-title">
+            <span class="flight-journey-ic">${ic(17)}</span>
+            <div class="flight-journey-heading">
+              ${titleHtml}
+              ${dateLine ? `<span class="flight-journey-date">${esc(dateLine)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        ${showInfoHead ? `<div class="flight-card-header-info"><div class="flight-pax-head">${infoHead}</div></div>` : ''}
+        ${isTrain ? `<div class="flight-card-header-pax"><div class="flight-pax-head">Passengers</div></div>` : ''}
+        <div class="flight-card-header-tools">
+          <button type="button" class="flight-card-tool" title="Edit" onclick="event.stopPropagation();${editAction}">${ICON.edit(15)}</button>
+          <button type="button" class="flight-card-tool is-danger" title="Remove" onclick="event.stopPropagation();confirmRemoveTravelLeg('${l0.id}')">${ICON.trash(15)}</button>
+        </div>
+      </div>
+      <div class="flight-journey-main">
+        <div class="flight-card-route-stack">${routeStack}</div>
+      </div>
+      ${paxBlock}
+      ${metaHtml ? `<div class="flight-journey-side">${metaHtml}</div>` : ''}
+      ${ticketBlock}
+      ${notesBlock}
+    </div>
+  </div>`;
+}
+window.travelRouteGroupCard = travelRouteGroupCard;
 function travelLegCard(l) {
+    if (Array.isArray(l)) {
+        return l.length > 1 ? travelRouteGroupCard(l) : travelLegCard(l[0]);
+    }
+    const peers = travelRouteGroupPeers(l);
+    if (peers.length > 1)
+        return travelRouteGroupCard(peers);
     const icon = l.icon || 'train';
     const type = (typeof logisticTypeLabel === 'function' ? logisticTypeLabel(l) : '') || 'Travel';
     const hop = Number(l.routeTotal) > 1 ? ((Number(l.routeIndex) || 0) + 1) + ' of ' + l.routeTotal : '';
@@ -852,10 +960,12 @@ function travelLegCard(l) {
         ? parseNoteItems(notesRaw)
         : (String(notesRaw).trim() ? [{ id: 'legacy', text: String(notesRaw) }] : []);
     const duration = String(l.duration || '').trim() || groundDurationFromTimes(l.start, l.end);
+    const isCar = icon === 'car';
     const metaHtml = [
         icon === 'plane' ? kvRow('Flight No.', code) : '',
-        kvRow('Departure', l.start || ''),
+        kvRow(isCar ? 'Pickup' : 'Departure', l.start || ''),
         kvRow('Arrival', l.end || ''),
+        isCar ? kvRow('Vehicle', String(l.vehicle || '').trim()) : '',
         kvRow('Operator', l.operator || ''),
         kvRow('Platform', l.platform || ''),
         kvRow('Duration', duration),
@@ -865,7 +975,9 @@ function travelLegCard(l) {
     const editAction = icon === 'car'
         ? `openItem('${l.id}')`
         : `editShowTravelLeg('${l.id}')`;
-    const ticketBlock = travelLegTicketHtml(l);
+    const isTrain = icon === 'train';
+    const ticketBlock = isTrain ? '' : travelLegTicketHtml(l);
+    const paxBlock = isTrain ? trainPaxPreviewHtml(l) : '';
     const notesBlock = `<div class="flight-card-notes${notes.length ? '' : ' is-empty'}"><div class="flight-side-notes-k">Notes</div>${notes.map(n => `<div class="flight-side-notes-v">${esc(n.text)}</div>`).join('')}</div>`;
     const infoHead = icon === 'plane' ? 'Flight info' : 'Trip info';
     const showInfoHead = !!(metaHtml || ticketBlock);
@@ -882,6 +994,7 @@ function travelLegCard(l) {
           </div>
         </div>
         ${showInfoHead ? `<div class="flight-card-header-info"><div class="flight-pax-head">${infoHead}</div></div>` : ''}
+        ${isTrain ? `<div class="flight-card-header-pax"><div class="flight-pax-head">Passengers</div></div>` : ''}
         <div class="flight-card-header-tools">
           <button type="button" class="flight-card-tool" title="Edit" onclick="event.stopPropagation();${editAction}">${ICON.edit(15)}</button>
           <button type="button" class="flight-card-tool is-danger" title="Remove" onclick="event.stopPropagation();confirmRemoveTravelLeg('${l.id}')">${ICON.trash(15)}</button>
@@ -890,6 +1003,7 @@ function travelLegCard(l) {
       <div class="flight-journey-main">
         ${routeHtml ? `<div class="flight-card-route">${routeHtml}</div>` : ''}
       </div>
+      ${paxBlock}
       ${metaHtml ? `<div class="flight-journey-side">${metaHtml}</div>` : ''}
       ${ticketBlock}
       ${notesBlock}
@@ -1051,6 +1165,32 @@ function flightPaxLine(eid, f, pax) {
     <div class="flight-pax-boarding">${boarding}</div>
     <div class="flight-pax-refcell">${refDisplay}</div>
   </div>`;
+}
+function trainPassengerHost(l) {
+    const peers = typeof travelRouteGroupPeers === 'function' ? travelRouteGroupPeers(l) : [l];
+    return (peers && peers[0]) || l;
+}
+function trainPaxColLabelsHtml() {
+    return `<div class="flight-pax-col-labels" aria-hidden="true">
+    <span>Name</span>
+    <span>Seat</span>
+    <span>Ticket</span>
+    <span>Booking ref</span>
+  </div>`;
+}
+function trainPaxPreviewHtml(l) {
+    const host = trainPassengerHost(l);
+    if (!host)
+        return '';
+    if (typeof ensureTrainPassengers === 'function')
+        ensureTrainPassengers(host);
+    const pax = host.passengers || [];
+    const compactRows = pax.length
+        ? `${trainPaxColLabelsHtml()}${pax.map(p => flightPaxLine('', host, p)).join('')}`
+        : `<div class="flight-pax-empty">Tap to add passengers</div>`;
+    return `<button type="button" class="flight-pax-wrap" onclick="sheetTrainPassengers('${host.id}')">
+    <div class="flight-pax-preview">${compactRows}</div>
+  </button>`;
 }
 /* ============================================================
    EVENT — create / edit
@@ -1230,14 +1370,31 @@ function saveEvent(eid) {
 function sheetHotel(eid) {
     const e = sel.event(eid);
     const h = e.hotel || {};
-    const conf = typeof hotelBookingRef === 'function' ? hotelBookingRef(h) : (h.conf || h.bookingRef || '');
-    openSheetReact('Accommodation', 'show.hotel', { eid });
+    const hasStay = !!(h && (h.name || h.address || h.city));
+    openSheetReact(hasStay ? 'Hotel or other' : 'Add hotel or other', 'show.hotel', { eid });
 }
+function collectHotelRooms() {
+    const list = document.getElementById('ho-rooms-list');
+    if (!list)
+        return [];
+    return [...list.querySelectorAll('[data-hotel-room]')].map(el => {
+        const id = el.getAttribute('data-hotel-room') || uid('hrm');
+        return {
+            id,
+            room: val(`ho-rm-${id}-room`),
+            bookingRef: val(`ho-rm-${id}-ref`),
+            guests: val(`ho-rm-${id}-guests`)
+        };
+    }).filter(r => r.room || r.bookingRef || r.guests);
+}
+window.collectHotelRooms = collectHotelRooms;
 function saveHotel(eid) {
     const e = sel.event(eid);
     withButton($('#ho-save'), () => {
         const prev = e.hotel || {};
-        const conf = val('ho-conf');
+        const rooms = collectHotelRooms();
+        const confFromRooms = rooms.map(r => String(r.bookingRef || '').trim()).find(Boolean) || '';
+        const conf = (val('ho-conf') || confFromRooms).trim();
         e.noAccommodation = false;
         e.hotel = {
             ...prev,
@@ -1252,6 +1409,9 @@ function saveHotel(eid) {
             email: val('ho-email'),
             checkin: rawVal('ho-in'),
             checkout: rawVal('ho-out'),
+            checkInTime: val('ho-checkin-time'),
+            checkOutTime: val('ho-checkout-time'),
+            rooms,
             conf,
             bookingRef: conf,
             notes: typeof collectNoteItems === 'function' ? collectNoteItems('ho-notes') : val('ho-notes')
@@ -1289,6 +1449,10 @@ function addTravelMode(eid, mode) {
     sheetTravelLeg(eid, mode);
 }
 window.addTravelMode = addTravelMode;
+function addStayMode(eid, _mode) {
+    sheetHotel(eid);
+}
+window.addStayMode = addStayMode;
 function travelLegIcon(mode) {
     if (mode === 'coach')
         return 'bus';
@@ -1302,18 +1466,41 @@ function travelLegModeFromIcon(icon) {
         return 'coach';
     return icon || 'train';
 }
+function newRouteGroupId() {
+    if (typeof newUuid === 'function')
+        return newUuid();
+    if (typeof crypto !== 'undefined' && crypto.randomUUID)
+        return crypto.randomUUID();
+    return uid('rg');
+}
+function travelRouteGroupPeers(l) {
+    if (!l)
+        return [];
+    if (!l.showId || typeof showLegs !== 'function')
+        return [l];
+    const legs = showLegs(l.showId).filter(x => x && x.kind === 'travel' && (x.icon || '') === (l.icon || ''));
+    if (l.routeGroupId) {
+        const peers = legs.filter(x => x.routeGroupId && x.routeGroupId === l.routeGroupId)
+            .sort((a, b) => (Number(a.routeIndex) || 0) - (Number(b.routeIndex) || 0));
+        if (peers.length)
+            return peers;
+    }
+    const total = Number(l.routeTotal) || 0;
+    if (total > 1) {
+        const peers = legs.filter(x => x.date === l.date &&
+            Number(x.routeTotal) === total &&
+            String(x.bookingRef || '') === String(l.bookingRef || '')).sort((a, b) => (Number(a.routeIndex) || 0) - (Number(b.routeIndex) || 0));
+        if (peers.length === total)
+            return peers;
+    }
+    return [l];
+}
+window.travelRouteGroupPeers = travelRouteGroupPeers;
 function travelRouteGroupForEdit(legId) {
     const l = (store.events || []).find(x => x.id === legId);
     if (!l || l.kind !== 'travel')
         return null;
-    const total = Number(l.routeTotal) || 0;
-    let group = [l];
-    if (total > 1 && l.showId) {
-        const peers = showLegs(l.showId).filter(x => x.kind === 'travel' && x.date === l.date && (x.icon || '') === (l.icon || '') &&
-            Number(x.routeTotal) === total && String(x.bookingRef || '') === String(l.bookingRef || '')).sort((a, b) => (Number(a.routeIndex) || 0) - (Number(b.routeIndex) || 0));
-        if (peers.length === total)
-            group = peers;
-    }
+    const group = travelRouteGroupPeers(l);
     const icon = travelLegIcon(travelLegModeFromIcon(l.icon));
     return {
         eid: l.showId,
@@ -1322,6 +1509,7 @@ function travelRouteGroupForEdit(legId) {
         date: l.date,
         bookingRef: l.bookingRef || '',
         notes: l.info || l.notes || '',
+        passengers: (group[0] && group[0].passengers) || [],
         legs: group.map(x => ({
             id: x.id,
             key: x.id,
@@ -1408,10 +1596,13 @@ function applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, no
     if (routeTotal > 1) {
         it.routeIndex = routeIndex;
         it.routeTotal = routeTotal;
+        if (!it.routeGroupId)
+            it.routeGroupId = newRouteGroupId();
     }
     else {
         delete it.routeIndex;
         delete it.routeTotal;
+        delete it.routeGroupId;
     }
     it.title = typeof logisticTypeLabel === 'function' ? logisticTypeLabel(it) : (it.title || 'Travel');
     if (typeof normalizeLogisticItem === 'function')
@@ -1434,6 +1625,15 @@ function saveTravelLeg(eid, mode, editLegIds) {
     const editIds = typeof editLegIds === 'string' && editLegIds.trim()
         ? editLegIds.split(',').filter(Boolean)
         : null;
+    const existingHost = editIds && editIds.length
+        ? store.events.find(x => x.id === editIds[0])
+        : null;
+    const passengers = icon === 'train'
+        ? collectFlightPaxFromSheet('', '', existingHost && existingHost.passengers)
+        : null;
+    const routeGroupId = legs.length > 1
+        ? ((existingHost && existingHost.routeGroupId) || newRouteGroupId())
+        : '';
     if (editIds && editIds.length) {
         const routeTotal = legs.length;
         const touched = [];
@@ -1442,7 +1642,11 @@ function saveTravelLeg(eid, mode, editLegIds) {
                 const it = store.events.find(x => x.id === editIds[i]);
                 if (!it)
                     return;
+                if (routeGroupId)
+                    it.routeGroupId = routeGroupId;
                 applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, notes, i, routeTotal);
+                if (icon === 'train' && i === 0 && passengers)
+                    it.passengers = passengers;
                 persist('journeys', it.id);
                 if (typeof pushLogisticsNow === 'function')
                     pushLogisticsNow(it.kind, it.id);
@@ -1450,7 +1654,11 @@ function saveTravelLeg(eid, mode, editLegIds) {
                 return;
             }
             const it = { id: uid('evt'), kind: 'travel', showId: eid, icon };
+            if (routeGroupId)
+                it.routeGroupId = routeGroupId;
             applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, notes, i, routeTotal);
+            if (icon === 'train' && i === 0 && passengers)
+                it.passengers = passengers;
             store.events.push(it);
             persist('journeys', it.id);
             if (typeof pushLogisticsNow === 'function')
@@ -1472,7 +1680,11 @@ function saveTravelLeg(eid, mode, editLegIds) {
     const created = [];
     legs.forEach((leg, i) => {
         const it = { id: uid('evt'), kind: 'travel', showId: eid, icon };
+        if (routeGroupId)
+            it.routeGroupId = routeGroupId;
         applyTravelLegFields(it, leg, icon, sheetOperator, date, bookingRef, notes, i, legs.length);
+        if (icon === 'train' && i === 0 && passengers)
+            it.passengers = passengers;
         store.events.push(it);
         created.push(it);
     });
@@ -1589,6 +1801,63 @@ function saveFlightPassengers(eid, fid) {
     }, 'Passengers saved');
 }
 window.saveFlightPassengers = saveFlightPassengers;
+function sheetTrainPassengers(legId) {
+    const l = (store.events || []).find(x => x.id === legId);
+    if (!l || l.kind !== 'travel') {
+        toast('Save the train first', 'x');
+        return;
+    }
+    const host = trainPassengerHost(l);
+    if (typeof ensureTrainPassengers === 'function')
+        ensureTrainPassengers(host);
+    openSheetReact('Passengers', 'show.trainPassengers', {
+        legId: host.id,
+        passengers: trainPassengers(host)
+    }, {
+        full: true,
+        action: `saveTrainPassengers('${host.id}')`,
+        actionLabel: 'Save'
+    });
+}
+window.sheetTrainPassengers = sheetTrainPassengers;
+function saveTrainPassengers(legId) {
+    const l = (store.events || []).find(x => x.id === legId);
+    if (!l) {
+        toast('Train not found', 'x');
+        return;
+    }
+    const host = trainPassengerHost(l);
+    if (typeof ensureTrainPassengers === 'function')
+        ensureTrainPassengers(host);
+    const passengers = collectFlightPaxFromSheet('', '', host.passengers);
+    withButton($('#fl-pax-save') || $('#sheet-action'), () => {
+        host.passengers = passengers;
+        host.passes = [];
+        persist('journeys', host.id);
+        if (typeof pushLogisticsNow === 'function')
+            pushLogisticsNow(host.kind, host.id);
+        closeSheet();
+        softRender();
+    }, 'Passengers saved');
+}
+window.saveTrainPassengers = saveTrainPassengers;
+function persistTrainPaxRemoval(legId, paxId) {
+    if (!legId || !paxId)
+        return false;
+    const l = (store.events || []).find(x => x.id === legId);
+    if (!l)
+        return false;
+    const host = trainPassengerHost(l);
+    if (typeof ensureTrainPassengers === 'function')
+        ensureTrainPassengers(host);
+    host.passengers = (host.passengers || []).filter(p => p.id !== paxId);
+    persist('journeys', host.id);
+    if (typeof pushLogisticsNow === 'function')
+        pushLogisticsNow(host.kind, host.id);
+    toast('Person removed', 'trash');
+    return true;
+}
+window.persistTrainPaxRemoval = persistTrainPaxRemoval;
 function openFlightFromList(eid, fid) {
     sheetReturnStack.push({ kind: 'showFlights', id: eid });
     sheetFlight(eid, fid);
@@ -1610,6 +1879,38 @@ function flightSheetPaxDraft(passengerId) {
 }
 /* After a pass upload, update thumbs in the open sheet without rebuilding it
    (so other unsaved fields stay intact). */
+function refreshTrainSheetPaxPasses(legId, passengerId) {
+    if (!legId || !passengerId)
+        return;
+    const l = (store.events || []).find(x => x.id === legId);
+    const host = l && typeof trainPassengerHost === 'function' ? trainPassengerHost(l) : l;
+    const pax = host && (host.passengers || []).find(p => p.id === passengerId);
+    if (!pax)
+        return;
+    const row = [...document.querySelectorAll('#fl-pax-list .fl-pax-row')]
+        .find(r => r.getAttribute('data-pax-id') === passengerId);
+    if (!row)
+        return;
+    const html = (pax.passes && pax.passes.length)
+        ? `<div class="thumb-row fl-pax-passes" style="margin-top:8px">${pax.passes.map(p => passThumb(host.id, p, passEditable() ? `delItemPass('${host.id}','${p.id}')` : null)).join('')}</div>`
+        : '';
+    const existing = row.querySelector('.thumb-row');
+    if (existing) {
+        if (html)
+            existing.outerHTML = html;
+        else
+            existing.remove();
+        return;
+    }
+    if (!html)
+        return;
+    const upload = row.querySelector('label.fl-pass-chip');
+    if (upload)
+        upload.insertAdjacentHTML('afterend', html);
+    else
+        row.insertAdjacentHTML('beforeend', html);
+}
+window.refreshTrainSheetPaxPasses = refreshTrainSheetPaxPasses;
 function refreshFlightSheetPaxPasses(eid, fid, passengerId) {
     if (!eid || !fid || !passengerId)
         return;
@@ -1704,9 +2005,9 @@ function saveFlight(eid, fid) {
             dep,
             arr: existing ? (existing.arr || '') : '',
             terminal: val('fl-term') || '',
-            gate: existing ? (existing.gate || '') : '',
-            fstatus: existing ? (existing.fstatus || '') : '',
-            delay: existing ? (existing.delay || '') : '',
+            gate: val('fl-gate') || '',
+            fstatus: val('fl-status') || '',
+            delay: val('fl-delay') || '',
             notes: typeof collectNoteItems === 'function' ? collectNoteItems('fl-notes') : val('fl-notes'),
             fiUpdated: Date.now(),
             seat: '',
@@ -1765,10 +2066,15 @@ function confirmRemoveFlight(eid, fid) {
 }
 window.confirmRemoveFlight = confirmRemoveFlight;
 function confirmRemoveTravelLeg(id) {
+    const group = typeof travelRouteGroupForEdit === 'function' ? travelRouteGroupForEdit(id) : null;
+    const ids = group && group.legIds && group.legIds.length > 1 ? group.legIds : [id];
     const e = (store.events || []).find(x => x.id === id);
     const label = (e && ((typeof logisticTypeLabel === 'function' && logisticTypeLabel(e)) || e.title)) || 'this journey';
-    confirmSheet('Remove journey?', `Remove ${label} from this show.`, 'Remove', () => { if (typeof delItem === 'function')
-        delItem(id); }, true);
+    const body = ids.length > 1
+        ? `Remove all ${ids.length} legs of this journey from the show.`
+        : `Remove ${label} from this show.`;
+    confirmSheet('Remove journey?', body, 'Remove', () => { ids.forEach(rid => { if (typeof delItem === 'function')
+        delItem(rid); }); }, true);
 }
 window.confirmRemoveTravelLeg = confirmRemoveTravelLeg;
 function confirmRemoveDriver(eid, idx) {
@@ -2085,7 +2391,7 @@ function saveDriver(eid, idx) {
             fromAddress: fromPlace.address,
             toAddress: toPlace.address,
             time,
-            date: (typeof showItemTrueDate === 'function' ? showItemTrueDate(e, time) : e.date) || e.date,
+            date: groundTrueDate(e, { from, to, fromKind: fromPlace.kind, toKind: toPlace.kind, time }) || e.date,
             notes,
             pickup: prev.pickup || '',
             whatsapp: prev.whatsapp || ''
@@ -2618,6 +2924,7 @@ function saveShowTimelineStep(eid, sid) {
     withButton($('#est-save'), () => {
         e.timeline = e.timeline || [];
         const stepDate = (typeof showItemTrueDate === 'function' ? showItemTrueDate(e, time) : e.date) || e.date;
+        const savedId = sid || uid('tl');
         if (sid) {
             const s = e.timeline.find(x => x.id === sid);
             if (s) {
@@ -2628,16 +2935,14 @@ function saveShowTimelineStep(eid, sid) {
             }
         }
         else {
-            e.timeline.push({ id: uid('tl'), time: time || '', date: stepDate, title, sub: val('est-sub'), done: false });
+            e.timeline.push({ id: savedId, time: time || '', date: stepDate, title, sub: val('est-sub'), done: false });
         }
         e.timeline.sort((a, b) => {
             if (typeof showTimelineSortKey === 'function')
                 return showTimelineSortKey(e, a) - showTimelineSortKey(e, b);
             return (a.time || '').localeCompare(b.time || '');
         });
-        persist('shows', eid);
-        if (typeof pushShowNow === 'function')
-            pushShowNow(eid);
+        persist('schedule_items', savedId);
         closeSheet(true, { noReturn: true });
         const ret = sheetReturnStack.pop();
         if (ret)
@@ -2672,7 +2977,7 @@ function toggleShowTimelineStep(eid, sid) {
         s.done = !s.done;
     }
     haptic();
-    persist('shows', eid);
+    persist(String(sid).startsWith('auto:') ? 'shows' : 'schedule_items', String(sid).startsWith('auto:') ? eid : sid);
     let done = false;
     if (typeof showDayTimeline === 'function') {
         const step = showDayTimeline(e).find(x => x.id === sid);
@@ -2714,9 +3019,7 @@ function delShowTimelineStep(eid, sid) {
         return;
     }
     e.timeline = e.timeline.filter(x => x.id !== sid);
-    persist('shows', eid);
-    if (typeof pushShowNow === 'function')
-        pushShowNow(eid);
+    persist('schedule_items', sid);
     removeCheckRowsById(sid);
     if (sheetEl)
         sheetShowTimeline(eid);
@@ -2755,7 +3058,8 @@ function sheetFinance(eid) {
     const curs = Object.keys(store.settings.fx);
     openSheetReact('Deal', 'show.deal', { eid });
 }
-function saveFinance(eid) {
+function saveFinance(eid, opts) {
+    const keepOpen = !!(opts && opts.keepOpen);
     const e = sel.event(eid);
     const f = e.finance || { expenses: [] };
     withButton($('#fi-save'), () => {
@@ -2766,7 +3070,10 @@ function saveFinance(eid) {
             expenses: f.expenses || [],
         });
         persist('shows', eid);
-        closeSheet();
+        if (typeof pushShowNow === 'function')
+            pushShowNow(eid);
+        if (!keepOpen)
+            closeSheet();
         softRender();
     }, 'Deal saved');
 }
@@ -2783,7 +3090,8 @@ function togglePaid(eid) {
         softRender();
     toast(e.finance.paid ? 'Marked paid' : 'Marked unpaid', e.finance.paid ? 'check' : 'money');
 }
-function saveExpense(eid) {
+function saveExpense(eid, opts) {
+    const keepOpen = !!(opts && opts.keepOpen);
     const label = val('ex-label');
     const amount = +val('ex-amt') || 0;
     if (!label && !amount) {
@@ -2791,11 +3099,22 @@ function saveExpense(eid) {
         return;
     }
     const e = sel.event(eid);
+    if (!e.finance)
+        e.finance = { expenses: [] };
     (e.finance.expenses = e.finance.expenses || []).push({ id: uid('ex'), label, amount });
     persist('shows', eid);
-    closeSheet();
+    if (typeof pushShowNow === 'function')
+        pushShowNow(eid);
+    if (!keepOpen)
+        closeSheet();
     softRender();
     toast('Expense added', 'receipt');
+    const labelEl = document.getElementById('ex-label');
+    const amtEl = document.getElementById('ex-amt');
+    if (labelEl && labelEl instanceof HTMLInputElement)
+        labelEl.value = '';
+    if (amtEl && amtEl instanceof HTMLInputElement)
+        amtEl.value = '';
 }
 function delExpense(eid, xid) { const e = sel.event(eid); e.finance.expenses = e.finance.expenses.filter(x => x.id !== xid); persist('shows', eid); softRender(); }
 /* ============================================================

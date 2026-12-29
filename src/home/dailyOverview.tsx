@@ -1,7 +1,6 @@
 import { call, showTitle } from '../api/operate.js';
 import {
   activityKindLabel,
-  buildTodayScheduleRows,
   todayScheduleLiveState,
   todayStepStatus,
 } from './todaySchedule.js';
@@ -11,8 +10,8 @@ import { showCountdownLabel, showPerformanceTitle } from './upcomingShows.js';
 /** One or two short lines for the permanent “daily overview” block — not widget-style tiles. */
 export function buildDailyOverviewLines({
   today,
-  sel,
-  focusRun,
+  scheduleRows,
+  runSteps,
   tourToday,
   nextShow,
   nextJourney,
@@ -23,7 +22,7 @@ export function buildDailyOverviewLines({
   const blurb = String(personaBlurb || '').trim();
 
   if (tourToday) {
-    const p = call('runProgress', tourToday) || { done: 0, total: 0 };
+    const p = call('runProgress', tourToday, runSteps) || { done: 0, total: 0 };
     lines.push(
       `On tour today${tourToday.title ? ` — ${tourToday.title}` : ''}. ${p.done} of ${p.total} steps complete.`,
     );
@@ -35,7 +34,6 @@ export function buildDailyOverviewLines({
     lines.push('No upcoming shows — add one when you’re ready.');
   }
 
-  const scheduleRows = buildTodayScheduleRows({ today, sel, focusRun });
   const liveSchedule = todayScheduleLiveState(today, scheduleRows);
   const spotlight = scheduleRows.find(
     (r: any) => todayStepStatus(r.timelineStep, liveSchedule) === 'now',

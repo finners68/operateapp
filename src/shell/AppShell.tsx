@@ -1,7 +1,6 @@
 import { useSyncExternalStore, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { activeNavTab, call, enhanceDateTimeFields, getOverlay, getStore, getTabs, subscribeStore } from '../api/operate.js';
-import { isVenueSide } from '../venue/side.js';
 import { AccountSetup } from './AccountSetup.jsx';
 import { AccountAuthForm } from './AccountAuthForm.jsx';
 import { Icon } from '../show/ui.jsx';
@@ -75,8 +74,6 @@ export function NavBar(){
   const collapsed = useSidebarCollapsed();
   const desktopNav = useMinWidth(900);
   const tabs = getTabs() || [];
-  /* Search covers artist-side data only, so the venue side hides it for now. */
-  const venueSide = isVenueSide();
   const active = activeTab();
   const overlayType = getOverlay()?.type;
   const store = getStore();
@@ -97,7 +94,7 @@ export function NavBar(){
     return (
       <OperateSidebarNav
         items={buildDesktopSidebarItems(tabs)}
-        footer={venueSide ? SIDEBAR_FOOTER.filter((f) => f.id !== 'search') : SIDEBAR_FOOTER}
+        footer={SIDEBAR_FOOTER}
         activeId={activeNavId}
         collapsed={collapsed}
         onCollapsedChange={(c) => {
@@ -157,8 +154,8 @@ export function NavBar(){
       ))}
       </div>
       <div className="nav-foot">
-        <div className="nav-foot-util" role="group" aria-label={venueSide ? 'Organisation view and settings' : 'Search, organisation view, and settings'}>
-          {venueSide ? null : <button
+        <div className="nav-foot-util" role="group" aria-label="Search, organisation view, and settings">
+          <button
             type="button"
             className={`nav-item${utilActiveSearch ? ' active' : ''}`}
             title="Search"
@@ -166,7 +163,7 @@ export function NavBar(){
           >
             <span className="ic"><Icon name="search" size={22} /></span>
             <span className="nav-item-label">Search</span>
-          </button>}
+          </button>
           <OrgNavTrigger {...orgNavProps} variant="bar" />
           <button
             type="button"
@@ -388,7 +385,10 @@ export function AuthHost(){
       <div className="auth-logo"><img src="icons/icon-192.png" width="28" height="28" alt="" /> <span>Operate</span></div>
       <div className="auth-page-content">
         {A.msg && <p role={A.msgKind === 'err' ? 'alert' : 'status'} className={`auth-msg ${A.msgKind}`}>{A.msg}</p>}
-        {A.mode === 'setup' ? <AccountSetup /> : <AccountAuthForm key={A.mode} allowedEmail={A.email} initialMode={A.mode} loading={A.sending} page />}
+        {A.mode === 'load-error' ? <div>
+          <h1>Could not open your workspace</h1>
+          <button type="button" className="btn" onClick={() => window.location.reload()}>Retry loading</button>
+        </div> : A.mode === 'setup' ? <AccountSetup /> : <AccountAuthForm key={A.mode} allowedEmail={A.email} initialMode={A.mode} loading={A.sending} page />}
       </div>
     </main>
   );

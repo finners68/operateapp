@@ -4,6 +4,18 @@ The security, invoice and personal setup migrations have been applied to `operat
 The `automation`, `scan-itinerary` and `send-invite` functions are deployed with JWT verification enabled.
 The frontend changes need the normal app deployment; building locally does not update Netlify.
 
+## Priority data-durability release
+
+On 29 December 2026, after explicit approval, this task applied the checked-save and safe hotel-room upgrades to `operate-dev` (`tudcrrkhlkhxnoisvzpk`). The recorded hosted migrations are `20261229184149_atomic_workspace_saves_and_access` and `20261229184154_hotel_booking_room_notes_and_safe_upgrade`. Their source SQL is in the local `20261229173552` and `20261229180000` migration files respectively. The save endpoint is available, anonymous execution is denied, receipt RLS is enabled, and the hotel room-notes column exists. No other hosted project was changed.
+
+Follow the [V2 migration instructions](README.md) for other environments. Compare hosted migration history with the generated plan and back up the target database first; source filenames and historical hosted versions differ. Apply missing prerequisites before deploying the frontend. Keep existing clients out of write workflows during the staged rollout: older clients can still call legacy write APIs without revision checks. Frontend publishing is separate from these approved database updates.
+
+Checked saves now commit related rows together, validate original revisions under locks, and replay a request receipt after a lost response. A revision conflict retains pending device edits and offers explicit local/cloud choices. Choosing cloud keeps a device recovery copy until local account data is cleared; it is not a remote backup or a substitute for exporting important unsynced work.
+
+Before production, verify in staging with two signed-in devices: conflicting edits preserve both copies; an upload failure leaves edits pending; a crew checklist/custom step saves without a show rewrite; switching users/organisations exposes no prior venue cache; removing attachments, passengers and accommodation survives reload. Confirm Realtime publication membership and import-job read policies. Browser service-worker updates and existing offline clients need a coordinated release.
+
+Venue workspaces are still device-local. Their new keys isolate the authenticated user and organisation; they do not add cloud backup or real artist/venue sharing. The unscoped `operate_venue_v1` payload is retained untouched for manual ownership review and recovery, and is never assigned to the next signed-in account automatically.
+
 ## Make webhooks
 
 The old webhook addresses were public. Delete or disable those old webhooks in Make after replacing them.
@@ -53,14 +65,12 @@ This provider is for organisation invites. Supabase Auth signup verification and
 
 `npm run ci` checks the generated engine, TypeScript, application regressions and production React build.
 
-Database regressions use an isolated PostgreSQL runtime. They must not run against a live project.
-For an optional temporary runtime:
+Database regressions use the pinned development dependency `@electric-sql/pglite` and must not run against a live project:
 
 ```sh
-npm install --prefix /tmp/operate-test-db --no-package-lock --ignore-scripts @electric-sql/pglite
-OPERATE_PGLITE_MODULE=/tmp/operate-test-db/node_modules/@electric-sql/pglite/dist/index.js node scripts/database-regressions.mjs
+npm run test:db
 ```
 
-The runner loads the repository V2 schema, supplies minimal local Auth/Storage shims,
-applies the new migrations and tests invoice numbering, retries, rollback, deletion, payment state,
-role restrictions, setup and rate caps. All fixtures are rolled back. It sends no emails or webhooks.
+The runner shares the fresh-install SQL plan, supplies minimal local Auth/Storage shims, and tests invoice numbering, retries, rollback, deletion, payment state, tenant/role restrictions, setup and rate caps. SQL fixtures are rolled back. Application regressions also exercise the production sync planner against isolated PostgreSQL, and test migration reruns, legacy hotel recovery, IndexedDB failures and venue account isolation. No test sends emails or webhooks.
+
+Remaining limits: independent-session lock races, Supabase infrastructure behaviour and deployment history need staging checks. Travel inputs with explicit UTC offsets retain their instant; time-only values still use the existing naive-time convention and need a separately reviewed IANA timezone migration. Removed file links retain potentially shared file objects; safe orphan cleanup is a separate maintenance task.

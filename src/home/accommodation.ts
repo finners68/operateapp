@@ -40,9 +40,10 @@ function normalizeFromHotel(show: any, hotel: any, extra: any = {}){
     location,
     checkin: ymd(hotel.checkin) || ymd(show?.date),
     checkout: ymd(hotel.checkout),
-    checkInTime: hotel.checkIn || hotel.checkinTime || hotel.info || '',
-    checkOutTime: hotel.checkOut || hotel.checkoutTime || '',
-    room: hotel.room || '',
+    checkInTime: hotel.checkInTime || hotel.checkIn || hotel.checkinTime || '',
+    checkOutTime: hotel.checkOutTime || hotel.checkOut || hotel.checkoutTime || '',
+    rooms: Array.isArray(hotel.rooms) ? hotel.rooms : [],
+    room: (Array.isArray(hotel.rooms) && hotel.rooms.length === 1 ? hotel.rooms[0].room : hotel.room) || '',
     roomType: hotel.roomType || '',
     bookingRef: call('hotelBookingRef', hotel) || hotel.conf || hotel.bookingRef || '',
     phone: hotel.phone || '',
@@ -116,14 +117,14 @@ export function collectAccommodationBookings({ sel, focusRun }: Record<string, a
       seenShow.add(show.id);
       out.push(normalizeFromHotel(show, show.hotel));
     }
-    (call('showLegs', show.id) || []).filter((l: any) => l.kind === 'stay').forEach((leg: any) => {
+    sel.showLegs(show.id).filter((l: any) => l.kind === 'stay').forEach((leg: any) => {
       if(seenShow.has(show.id) && hotelHasContent(show.hotel)) return;
       out.push(normalizeFromStayLeg(show, leg));
     });
   });
 
   if(focusRun){
-    (call('runTimeline', focusRun) || []).filter((s: any) => s.kind === 'stay').forEach((step: any) => {
+    sel.runTimeline(focusRun).filter((s: any) => s.kind === 'stay').forEach((step: any) => {
       const show = showById(step.showId);
       const norm = normalizeFromRunStep(show, step);
       const dupe = out.find((b: any) => b.showId === norm.showId && b.name === norm.name);

@@ -42,6 +42,8 @@ export interface ShowFinance {
   commission?: number | string;
   perDiem?: number | string;
   paid?: string;
+  notDisclosed?: boolean;
+  estimated?: boolean;
 }
 
 /** A show as the screens see it after the engine composes database rows. */

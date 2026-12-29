@@ -268,7 +268,8 @@ Classes: `.card` (`.tap` makes it pressable, `.flush` has no padding and clips i
   - the stay card top row
   - contact bucket heads (`.show-contacts-bucket-head`)
   - every journey card (`.flight-card-flight`)
-  - **not** on home widget headers (`WidgetHead`): they stay plain
+  - **not** on home widget headers (`WidgetHead`): those are a 32px `--accent-soft` icon tile and the widget's name at 16px/700 over a 1px `--stroke` line, with no band. One accent for every widget, flat rows inside, no boxes within the card. Only the first widget on the page, whichever it is, has the soft violet glow. The user's order is fixed: widgets fill rows in that order and stretch to fill the width (`src/home/widgetOrder.ts`), and never move because of show data. Keep header extras short so the name never gets cut off on a phone
+  - **not** on Live tour: it uses the home widget parts (`widgetKit.tsx`) in `.card.tour-card`, with the violet glow on the first card only
   - on the show overview (`.show-brief`), only the timeline: the readiness, contacts, notes and files panels stay plain
 - **Travel subsection headers** (Flights, Ground transport, Trains…) use the flat chip surface of `.show-qa-chip` instead.
 - **Empty states:** `.empty` holds a 74px gradient icon tile, a 17px/600 `--text-2` title, a 14px/1.5 explanation and at most one `btn`. `.empty-inline` is the compact version used inside cards.

@@ -22,15 +22,3 @@ export interface HomeWidgetGridItem {
   h: number;
   size: WidgetSize;
 }
-
-export interface GridRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface GridCell {
-  x: number;
-  y: number;
-}

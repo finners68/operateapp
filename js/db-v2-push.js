@@ -7,6 +7,50 @@ function v2Throw(error, label) {
     e.cause = error;
     throw e;
 }
+async function v2DeleteRemovedChildren(sb, orgId, table, parentKey, parentId, keepIds, eligible, keepKey = 'id') {
+    const rows = (store.v2?.[table] || []).filter(row => row[parentKey] === parentId && (!eligible || eligible(row)));
+    if (typeof sb.checkCollection === 'function')
+        sb.checkCollection(table, [['eq', parentKey, parentId]]);
+    const gone = rows.filter(row => row.id && !keepIds.has(row[keepKey]));
+    if (gone.length) {
+        const { error } = await sb.from(table).delete().eq('organisation_id', orgId).in('id', gone.map(row => row.id));
+        v2Throw(error, table + ' removal');
+        gone.forEach(row => v2RepoRemoveLocal(table, row));
+    }
+}
+async function v2PushOperationalItems(sb, orgId, dirty, events, trips) {
+    for (const table of ['checklist_items', 'schedule_items']) {
+        if (!isTableDirty(dirty, table) || isFullDirty(dirty))
+            continue;
+        const ids = dirtyIds(dirty, table);
+        const mapped = new Map();
+        for (const parent of [...events.filter(e => !e.kind || e.kind === 'show'), ...trips]) {
+            const isShow = events.includes(parent);
+            const items = table === 'checklist_items' ? parent.checklist : parent.timeline;
+            for (const [i, item] of (items || []).entries()) {
+                const row = { id: item.id, organisation_id: orgId, show_id: isShow ? parent.id : null, tour_id: isShow ? null : parent.id, sort_order: i, is_done: !!item.done };
+                if (table === 'checklist_items')
+                    row.item_label = item.label;
+                else
+                    Object.assign(row, { schedule_item_type: 'custom', item_title: item.title || 'Schedule item', item_notes: item.sub || null,
+                        scheduled_date: item.date || parent.date || parent.start, scheduled_time: item.time || null, scheduled_end_date: item.endDate || null, scheduled_end_time: item.endTime || null });
+                mapped.set(item.id, row);
+            }
+        }
+        const target = ids || new Set(mapped.keys());
+        for (const id of target) {
+            if (table === 'schedule_items' && events.some(e => e.id === id && e.kind === 'marker'))
+                continue;
+            const row = mapped.get(id);
+            if (row)
+                await v2UpsertById(sb, table, orgId, row);
+            else {
+                const { error } = await sb.from(table).delete().eq('organisation_id', orgId).eq('id', id);
+                v2Throw(error, table + ' removal');
+            }
+        }
+    }
+}
 function v2Currency(v, fallback) {
     const s = String(v || fallback || 'GBP').trim().toUpperCase();
     return /^[A-Z]{3}$/.test(s) ? s : (fallback || 'GBP');
@@ -85,6 +129,26 @@ function v2EnsureId(obj) {
         obj.id = newUuid();
     return obj.id;
 }
+/** schedule_items need show XOR tour, except org calendar_marker (see migration 20261229193000). */
+function v2ScheduleParentsForLogisticsMarker(l, orgId, tripsSnap) {
+    const showUuid = (l.showId && isUuid(l.showId)) ? l.showId : null;
+    if (showUuid)
+        return { show_id: showUuid, tour_id: null };
+    const tourUuid = (l.tourId && isUuid(l.tourId)) ? l.tourId : null;
+    if (tourUuid)
+        return { show_id: null, tour_id: tourUuid };
+    const belongs = (t) => {
+        const tagged = t && (t.organisationId || t.organisation_id);
+        return !tagged || tagged === orgId;
+    };
+    const trips = (tripsSnap || []).filter(belongs);
+    const active = store && store.activeTripId;
+    const fallback = trips.find(t => t && t.id === active) || trips[0];
+    if (fallback && fallback.id && isUuid(fallback.id)) {
+        return { show_id: null, tour_id: fallback.id };
+    }
+    return { show_id: null, tour_id: null };
+}
 function v2FindLocalByLegacy(table, legacyId) {
     if (!legacyId || !store?.v2)
         return null;
@@ -160,6 +224,11 @@ async function v2UpsertTravelTicket(sb, orgId, pass, journeyId, fileId, pax) {
     if (data)
         pass._ticketId = data.id;
     return data;
+}
+async function v2ReconcileTravelTickets(sb, orgId, journeyId, journey) {
+    const passes = [...(journey.passes || []), ...(journey.passengers || []).flatMap(p => p.passes || [])];
+    const keepFiles = new Set(passes.map(pass => pass.id).filter(Boolean));
+    await v2DeleteRemovedChildren(sb, orgId, 'travel_tickets', 'journey_id', journeyId, keepFiles, undefined, 'file_id');
 }
 async function v2GetMemberRole(sb, orgId) {
     if (isDevHardwireMode())
@@ -389,7 +458,7 @@ async function v2EnsureContact(sb, orgId, c, cache) {
     if (!existing && c.phone) {
         existing = list.find(x => x.phone_number === c.phone) || null;
     }
-    if (!existing) {
+    if (!existing && !c.id && !c.email && !c.phone) {
         const nm = String(c.name).toLowerCase();
         existing = list.find(x => (x.display_name || '').toLowerCase() === nm) || null;
     }
@@ -400,10 +469,10 @@ async function v2EnsureContact(sb, orgId, c, cache) {
         organisation_id: orgId,
         legacy_id: existing?.legacy_id || null,
         display_name: c.name,
-        email_address: c.email || null,
-        phone_number: c.phone || null,
-        whatsapp_number: c.whatsapp || c.phone || null,
-        contact_notes: c.notes || null
+        email_address: Object.hasOwn(c, 'email') ? (c.email || null) : (existing?.email_address ?? null),
+        phone_number: Object.hasOwn(c, 'phone') ? (c.phone || null) : (existing?.phone_number ?? null),
+        whatsapp_number: Object.hasOwn(c, 'whatsapp') ? (c.whatsapp || null) : (existing?.whatsapp_number ?? c.phone ?? null),
+        contact_notes: Object.hasOwn(c, 'notes') ? (c.notes || null) : (existing?.contact_notes ?? null)
     };
     const data = await v2UpsertOneByLegacy(sb, 'contacts', orgId, row);
     cache.set(key, data.id);
@@ -482,21 +551,8 @@ function v2ResolveVenueIdForShow(s) {
 async function v2UpsertPk(sb, table, row, onConflict) {
     const { data, error } = await sb.from(table).upsert(row, { onConflict }).select('*').maybeSingle();
     v2Throw(error, table + ' upsert');
-    /* show_advances / show_financials use show_id as PK — patch local by that key. */
-    if (data && store?.v2) {
-        const pk = onConflict || 'id';
-        if (pk === 'id' && typeof v2RepoPatchLocal === 'function') {
-            v2RepoPatchLocal(table, data);
-        }
-        else if (store.v2[table] && Array.isArray(store.v2[table]) && data[pk]) {
-            const list = store.v2[table];
-            const i = list.findIndex(r => r && r[pk] === data[pk]);
-            if (i >= 0)
-                list[i] = Object.assign({}, list[i], data);
-            else
-                list.push(data);
-        }
-    }
+    if (data)
+        v2RepoPatchLocal(table, data);
     return data;
 }
 function itineraryPayloadForDb(it) {
@@ -637,139 +693,72 @@ async function pushItinerarySubmissions(sb, orgId, itineraries, deletedIds) {
         await removeSyncedLegacyItineraries(sb, orgId, syncedIds);
     deletedIds.forEach(id => forgetGone('itinerary_submissions', id));
 }
-/* ---------- Newest wins ----------
-   Before saving, ask the server whether anyone edited the same items more
-   recently. Those items are not saved: the newer server copy is loaded
-   instead and the person is told. Everything else saves as normal. */
-const NEWEST_WINS_TABLES = ['shows', 'ideas', 'notes', 'note_folders', 'invoices', 'contacts', 'tours', 'journeys'];
-function newestWinsItems(dirty) {
-    const items = [];
-    NEWEST_WINS_TABLES.forEach(table => {
-        const ids = dirtyIds(dirty, table);
-        if (!ids)
-            return; /* whole-table or full sync: nothing to compare per item */
-        ids.forEach(id => {
-            if (!isUuid(id))
-                return;
-            const t = editTimeOf(table, id);
-            items.push({ table, id, edited_at: new Date(t || Date.now()).toISOString() });
-        });
-    });
-    return items;
-}
-async function claimNewestEdits(sb, items) {
-    if (!items.length || !sb || typeof sb.rpc !== 'function')
-        return null;
-    try {
-        const { data, error } = await sb.rpc('claim_edits', { p_items: items });
-        if (error || !data)
-            return null; /* not set up yet, or no permission: save as before */
-        return {
-            conflicts: Array.isArray(data.conflicts) ? data.conflicts : [],
-            missing: Array.isArray(data.missing) ? data.missing : []
-        };
-    }
-    catch (e) {
-        return null;
-    }
-}
-function newestWinsLabel(table, id) {
-    if (table === 'shows') {
-        const s = (store.events || []).find(e => e && e.id === id);
-        if (s && typeof showTitle === 'function')
-            return showTitle(s);
-        return s ? (s.eventName || s.venue || 'A show') : 'A show';
-    }
-    const named = { ideas: store.ideas, notes: store.notes, contacts: store.contacts, invoices: store.invoices, tours: store.trips, note_folders: store.noteFolders };
-    const row = (named[table] || []).find(r => r && r.id === id);
-    const name = row && (row.title || row.name || row.number || row.text);
-    if (name)
-        return String(name).slice(0, 40);
-    return ({ ideas: 'An idea', notes: 'A note', contacts: 'A contact', invoices: 'An invoice', tours: 'A tour', note_folders: 'A folder', journeys: 'A journey' })[table] || 'An item';
-}
-/* Edit times are only needed while an item is waiting to be saved. */
-function pruneEditTimes() {
-    const map = store && store._editedAt;
-    if (!map)
-        return;
-    Object.keys(map).forEach(key => {
-        const i = key.indexOf(':');
-        if (i < 0 || !isDirty(key.slice(0, i), key.slice(i + 1)))
-            delete map[key];
-    });
-}
-/* Edit times this device has recorded on the server, so a "newer" server
-   time that this device wrote itself is never treated as someone else's edit. */
-function rememberOwnClaims(items) {
-    if (!store)
-        return;
-    if (!store._claimedAt || typeof store._claimedAt !== 'object')
-        store._claimedAt = Object.create(null);
-    items.forEach(it => { store._claimedAt[it.table + ':' + it.id] = Date.parse(it.edited_at); });
-}
-function isOwnClaim(c) {
-    const mine = store && store._claimedAt && store._claimedAt[c.table + ':' + c.id];
-    const theirs = Date.parse(c.server_edited_at);
-    /* Postgres keeps microseconds; compare to the millisecond. */
-    return Number.isFinite(mine) && Number.isFinite(theirs) && Math.abs(mine - theirs) < 1;
-}
-function dropDirtyId(dirty, table, id) {
-    const d = dirty && dirty[table];
-    if (d instanceof Set)
-        d.delete(id);
-}
+/* ---------- Atomic checked saves ----------
+   Plan against the last acknowledged revisions. Keep local edits intact if
+   the server rejects any revision or operation in the complete transaction. */
 async function pushToSupabaseV2(orgId, dirtyIn) {
     const sb = getSupabase();
     if (!sb || !orgId || !store)
         return null;
-    const dirty = dirtyIn ? cloneDirty(dirtyIn) : cloneDirty(store._dirty);
+    const dirty = cloneDirty(dirtyIn || store._dirty);
     if (isEmptyDirty(dirty))
         return null;
-    pruneEditTimes();
-    const items = newestWinsItems(dirty);
-    const claim = await claimNewestEdits(sb, items);
-    let conflicts = claim ? claim.conflicts : [];
-    /* A "newer" time this device wrote itself is not a conflict: claim again at
-       that time (equal times save) and keep the edit. */
-    const own = conflicts.filter(isOwnClaim);
-    if (own.length) {
-        const retry = own.map(c => ({ table: c.table, id: c.id, edited_at: c.server_edited_at }));
-        const again = await claimNewestEdits(sb, retry);
-        const still = again ? again.conflicts : retry;
-        conflicts = conflicts.filter(c => !isOwnClaim(c)).concat(still);
+    const workspace = store;
+    const original = store.v2 || {};
+    // A response may be lost after the database committed. Replay the identical
+    // request id, then plan any newer edits against its acknowledged revisions.
+    if (store._pendingCommit) {
+        if (store._pendingCommit.p_organisation_id !== orgId)
+            throw new Error('Finish saving the original organisation first.');
+        try {
+            const result = await v2CommitRequest(sb, store._pendingCommit);
+            if (store !== workspace || String(currentOrgId || orgId) !== String(orgId))
+                throw new Error('Workspace changed while saving.');
+            v2ApplyCommittedChanges(result);
+            delete store._pendingCommit;
+            return {};
+        }
+        catch (error) {
+            if (error?.cause?.code)
+                delete workspace._pendingCommit;
+            throw error;
+        }
     }
-    if (claim)
-        rememberOwnClaims(items.filter(it => !conflicts.some(c => c.table === it.table && c.id === it.id)));
-    conflicts.forEach(c => {
-        dropDirtyId(dirty, c.table, c.id);
-        dropDirtyId(store._dirty, c.table, c.id);
-        forgetEditTime(c.table, c.id);
-    });
-    const result = isEmptyDirty(dirty) ? null : await pushToSupabaseV2Rows(orgId, dirty);
-    /* New items only exist after the save, so record their edit time now —
-       the time the person made the edit, not "now". Stamping "now" made the
-       server copy look newer than edits made while this save was in flight,
-       so the next save reported this device's own edits as a conflict. */
-    if (claim && claim.missing.length) {
-        const again = claim.missing.map(m => {
-            const sent = items.find(it => it.table === m.table && it.id === m.id);
-            return { table: m.table, id: m.id, edited_at: sent ? sent.edited_at : new Date().toISOString() };
-        });
-        rememberOwnClaims(again);
-        await claimNewestEdits(sb, again);
+    const staged = JSON.parse(JSON.stringify(original));
+    for (const gone of goneEntries()) {
+        if (gone.before && Array.isArray(staged[gone.table]) && !staged[gone.table].some(row => row.id === gone.id))
+            staged[gone.table].push(gone.before);
     }
-    if (conflicts.length) {
-        /* Someone else's newer edit wins. Load it quietly — no message. */
-        console.info('newest-wins: kept newer server copies', conflicts.map(c => newestWinsLabel(c.table, c.id)));
-        setTimeout(() => {
-            if (typeof loadFromSupabase === 'function')
-                loadFromSupabase(orgId).catch(() => { });
-        }, 0);
+    const transaction = v2CreateTransaction(sb, orgId, staged);
+    store.v2 = staged;
+    try {
+        await pushToSupabaseV2Rows(orgId, dirty, transaction.client);
+        if (store !== workspace || String(currentOrgId || orgId) !== String(orgId))
+            throw new Error('Workspace changed before saving. Retry in the original organisation.');
+        const request = transaction.request();
+        store._pendingCommit = request;
+        if (typeof db !== 'undefined')
+            db.write(store);
+        const committed = await transaction.commit(request);
+        delete store._pendingCommit;
+        store.v2 = original;
+        v2ApplyCommittedChanges(committed);
+        return dirty;
     }
-    return result;
+    catch (error) {
+        // PostgreSQL errors roll back the whole request. Network errors have an
+        // unknown outcome, so retain the request for idempotent replay.
+        if (error?.cause?.code)
+            delete workspace._pendingCommit;
+        throw error;
+    }
+    finally {
+        if (store === workspace && store.v2 === staged)
+            store.v2 = original;
+    }
 }
-async function pushToSupabaseV2Rows(orgId, dirtyIn) {
-    const sb = getSupabase();
+async function pushToSupabaseV2Rows(orgId, dirtyIn, client) {
+    const sb = client || getSupabase();
     if (!sb || !orgId || !store)
         return null;
     v2ClearIdRemaps();
@@ -816,6 +805,7 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
     const memberRole = (needInvoices || needShowNested || full) ? await v2GetMemberRole(sb, orgId) : 'owner';
     const canFinance = v2CanManageFinance(memberRole);
     const contactCache = new Map();
+    await v2PushOperationalItems(sb, orgId, dirty, eventsSnap, tripsSnap);
     const belongsHere = (row) => {
         const tagged = row && (row.organisationId || row.organisation_id);
         return !tagged || tagged === orgId;
@@ -1051,7 +1041,11 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
             const cached = (store.v2?.shows || []).find(sh => sh.id === sid);
             const rawVenueId = v2ResolvedId('venues', venueIdByShow[sid] || cached?.venue_id || null);
             const rawTourId = (s.tripId && isUuid(s.tripId)) ? v2ResolvedId('tours', s.tripId) : null;
-            const rawArtistId = s.artist ? v2ResolvedId('artists', defaultArtistId) : null;
+            const selectedArtist = artistsSnap.find(a => a.id === s.artistId)
+                || artistsSnap.find(a => String(a.name || a.display_name || '').trim().toLowerCase() === String(s.artist || '').trim().toLowerCase());
+            const rawArtistId = v2ResolvedId('artists', selectedArtist?.id || (!s.artist ? (s.artistId || cached?.primary_artist_id || defaultArtistId) : null));
+            if (s.artist && !rawArtistId)
+                throw new Error('The selected artist is not in this organisation. Choose an artist before saving.');
             const venueId = await v2OrgScopedFk(sb, 'venues', orgId, rawVenueId);
             const tourId = await v2OrgScopedFk(sb, 'tours', orgId, rawTourId);
             const artistId = await v2OrgScopedFk(sb, 'artists', orgId, rawArtistId);
@@ -1295,7 +1289,7 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                 arrival_location_kind: places.arrival_location_kind,
                 arrival_location_name: places.arrival_location_name,
                 arrival_location_address: places.arrival_location_address,
-                departure_at: v2CombineDateTime(d.date || (typeof showItemTrueDate === 'function' ? showItemTrueDate(s, d.time) : s.date), d.time),
+                departure_at: v2CombineDateTime(d.date || (typeof groundTrueDate === 'function' ? groundTrueDate(s, d) : s.date), d.time),
                 note_items: (typeof noteItemsForDb === 'function' ? noteItemsForDb(d.notes) : (d.notes || null)),
                 sort_order: i
             };
@@ -1313,6 +1307,16 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
             });
             if (jRow)
                 await v2SyncJourneyDriverContact(sb, orgId, jRow.id, arrangeAtTime ? null : cid);
+        }
+        if (!s.hotel || !(s.hotel.name || s.hotel.address || s.hotel.city)) {
+            const bookings = new Set((store.v2?.hotel_booking_shows || []).filter(link => link.show_id === sid).map(link => link.hotel_booking_id));
+            const { error } = await sb.from('hotel_booking_shows').delete().eq('organisation_id', orgId).eq('show_id', sid);
+            v2Throw(error, 'Accommodation unlink');
+            const owned = (store.v2?.hotel_bookings || []).filter(row => bookings.has(row.id) && row.legacy_id === 'show_hotel:' + sid);
+            if (owned.length) {
+                const { error: removeError } = await sb.from('hotel_bookings').delete().eq('organisation_id', orgId).in('id', owned.map(row => row.id));
+                v2Throw(removeError, 'Accommodation removal');
+            }
         }
         if (s.hotel && (s.hotel.name || s.hotel.address || s.hotel.city)) {
             const h = s.hotel;
@@ -1339,7 +1343,12 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                 const checkIn = h.checkin || s.date;
                 const checkOut = h.checkout || h.checkin || s.date;
                 const bookingLegacy = 'show_hotel:' + sid;
-                const bk = await v2UpsertOneByLegacy(sb, 'hotel_bookings', orgId, {
+                const roomRows = Array.isArray(h.rooms) ? h.rooms : [];
+                const refFromRooms = roomRows.map(r => String((r && r.bookingRef) || '').trim()).find(Boolean) || '';
+                const primaryRef = bookingRef || refFromRooms || null;
+                const checkInTime = typeof v2ClockForDb === 'function' ? v2ClockForDb(h.checkInTime || h.checkIn) : null;
+                const checkOutTime = typeof v2ClockForDb === 'function' ? v2ClockForDb(h.checkOutTime || h.checkOut) : null;
+                const bkPayload = {
                     id: v2IdForLegacy('hotel_bookings', bookingLegacy, h._bookingId),
                     organisation_id: orgId,
                     legacy_id: bookingLegacy,
@@ -1347,10 +1356,13 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                     tour_id: s.tripId && tourUuidMap[s.tripId] ? tourUuidMap[s.tripId] : null,
                     check_in_date: checkIn,
                     check_out_date: checkOut >= checkIn ? checkOut : checkIn,
-                    booking_reference: bookingRef,
+                    check_in_time: checkInTime,
+                    check_out_time: checkOutTime,
+                    booking_reference: primaryRef,
                     room_notes: roomNotes,
                     is_done: !!h.done
-                });
+                };
+                const bk = await v2UpsertOneByLegacy(sb, 'hotel_bookings', orgId, bkPayload);
                 if (bk) {
                     h._bookingId = bk.id;
                     await v2UpsertPk(sb, 'hotel_booking_shows', {
@@ -1358,6 +1370,7 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                         hotel_booking_id: bk.id,
                         show_id: sid
                     }, 'hotel_booking_id,show_id');
+                    await v2ReplaceHotelBookingRooms(sb, orgId, bk.id, roomRows);
                 }
             }
         }
@@ -1467,6 +1480,8 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                     await v2UpsertTravelTicket(sb, orgId, pp, jRow.id, fileId, fallbackPax);
                 }
             }
+            if (jRow)
+                await v2ReconcileTravelTickets(sb, orgId, jRow.id, f);
         }
         const chkBatch = (s.checklist || []).map((c, i) => {
             v2EnsureId(c);
@@ -1507,16 +1522,29 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
         });
         if (tlBatch.length)
             await v2UpsertById(sb, 'schedule_items', orgId, tlBatch);
+        await v2DeleteRemovedChildren(sb, orgId, 'checklist_items', 'show_id', sid, new Set(chkBatch.map(row => row.id)));
+        await v2DeleteRemovedChildren(sb, orgId, 'schedule_items', 'show_id', sid, new Set(tlBatch.map(row => row.id)), row => row.schedule_item_type === 'custom');
+        const keepJourneys = new Set([
+            ...showDrivers(s).map(row => v2FindLocalByLegacy('journeys', 'show_driver_journey:' + row.id)?.id || row.id),
+            ...(s.flights || []).map(row => v2FindLocalByLegacy('journeys', 'show_flight:' + row.id)?.id || row.id),
+            ...(s.flightNo ? [v2FindLocalByLegacy('journeys', 'show_primary_flight:' + sid)?.id || s._primaryFlightId] : [])
+        ].filter(Boolean));
+        await v2DeleteRemovedChildren(sb, orgId, 'journeys', 'related_show_id', sid, keepJourneys, row => ['show_driver', 'show_flight', 'show_primary_flight'].includes(v2ClassifyJourney(row)));
         for (const att of (s.attachments || [])) {
             let path = att._storagePath || null;
-            if (!path && att.data && att.data.startsWith('data:')) {
+            if (!path) {
                 try {
-                    const up = await uploadFileDataUrl(att.data, s.id, 'attachment', att.id);
+                    const bytes = att.data?.startsWith('data:') ? att.data : (att._idb ? await idbGet(att.id) : null);
+                    if (!bytes)
+                        throw new Error('Attachment bytes are unavailable');
+                    const up = await uploadFileDataUrl(bytes, s.id, 'attachment', att.id);
                     path = up.path;
                     att._storagePath = path;
                     att.data = up.url;
                 }
-                catch (e) { }
+                catch (e) {
+                    throw new Error('An attachment has not reached cloud storage. Your local copy is kept; retry syncing.', { cause: e });
+                }
             }
             if (!path)
                 continue;
@@ -1533,6 +1561,7 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                 showFile.file_description = 'original_itinerary';
             await v2UpsertPk(sb, 'show_files', showFile, 'show_id,file_id');
         }
+        await v2DeleteRemovedChildren(sb, orgId, 'show_files', 'show_id', sid, new Set((s.attachments || []).map(att => att.id)), undefined, 'file_id');
     }
     for (const l of (needLogistics ? logistics : [])) {
         if (l.kind === 'travel') {
@@ -1570,6 +1599,17 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                 is_done: !!l.done,
                 sort_order: 0
             };
+            const routeTotal = Number(l.routeTotal) || 0;
+            if (routeTotal > 1 && l.routeGroupId && typeof isUuid === 'function' && isUuid(l.routeGroupId)) {
+                jPayload.route_group_id = l.routeGroupId;
+                jPayload.route_index = Number(l.routeIndex) || 0;
+                jPayload.route_total = routeTotal;
+            }
+            else {
+                jPayload.route_group_id = null;
+                jPayload.route_index = null;
+                jPayload.route_total = null;
+            }
             if (jType === 'ground_transfer') {
                 if (l.operator && l.operator !== l.driverName)
                     jPayload.operator_name = l.operator;
@@ -1579,7 +1619,19 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
             else {
                 jPayload.operator_name = l.operator || null;
             }
-            const jRow = await v2UpsertOneByLegacy(sb, 'journeys', orgId, jPayload);
+            let jRow;
+            try {
+                jRow = await v2UpsertOneByLegacy(sb, 'journeys', orgId, jPayload);
+            }
+            catch (err) {
+                const msg = String(err && err.message || err);
+                if (!/route_group_id|route_index|route_total/i.test(msg))
+                    throw err;
+                delete jPayload.route_group_id;
+                delete jPayload.route_index;
+                delete jPayload.route_total;
+                jRow = await v2UpsertOneByLegacy(sb, 'journeys', orgId, jPayload);
+            }
             await v2AfterJourneyWrite(sb, orgId, jRow, {
                 flight_number: jType === 'flight' ? serviceNo : null,
                 train_number: jType === 'rail' ? serviceNo : null,
@@ -1594,7 +1646,8 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                 preferred_method: l.preferredMethod || l.preferred_method || null,
                 platform: l.platform || null,
                 from: l.from,
-                to: l.to
+                to: l.to,
+                passengers: jType === 'rail' ? (l.passengers || []) : undefined
             });
             if (jType === 'ground_transfer' && jRow) {
                 const driverCid = (l.driverName || l.phone || l.whatsapp)
@@ -1602,13 +1655,35 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                     : null;
                 await v2SyncJourneyDriverContact(sb, orgId, jRow.id, driverCid);
             }
+            if (jType === 'rail') {
+                for (const pax of (l.passengers || [])) {
+                    for (const pp of (pax.passes || [])) {
+                        const path = await ensurePassUploaded(pp, l.showId || l.id, l.id);
+                        if (!path || !jRow)
+                            continue;
+                        const fileId = await v2UpsertFile(sb, orgId, pp, path, mimeFromPassKind(pp.kind));
+                        await v2UpsertTravelTicket(sb, orgId, pp, jRow.id, fileId, pax);
+                    }
+                }
+            }
+            const claimedPassIds = new Set();
+            if (jType === 'rail') {
+                (l.passengers || []).forEach(pax => (pax.passes || []).forEach(pp => {
+                    if (pp && pp.id)
+                        claimedPassIds.add(pp.id);
+                }));
+            }
             for (const pp of (l.passes || [])) {
+                if (pp && pp.id && claimedPassIds.has(pp.id))
+                    continue;
                 const path = await ensurePassUploaded(pp, l.showId || l.id, l.id);
                 if (!path || !jRow)
                     continue;
                 const fileId = await v2UpsertFile(sb, orgId, pp, path, mimeFromPassKind(pp.kind));
                 await v2UpsertTravelTicket(sb, orgId, pp, jRow.id, fileId);
             }
+            if (jRow)
+                await v2ReconcileTravelTickets(sb, orgId, jRow.id, l);
         }
         else if (l.kind === 'stay') {
             const stayHotelLegacy = 'hotel:stay:' + l.id;
@@ -1629,10 +1704,12 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                     legacy_id: stayLegacy,
                     hotel_id: hotelRow.id,
                     check_in_date: l.date,
-                    check_out_date: l.date,
+                    check_out_date: l.endDate || l.date,
+                    check_in_time: v2ClockForDb(l.start),
+                    check_out_time: v2ClockForDb(l.end),
                     booking_reference: l.bookingRef || null,
                     is_done: !!l.done,
-                    booking_notes: packLogisticInfo(l)
+                    room_notes: typeof noteItemsForDb === 'function' ? noteItemsForDb(l.info) : (l.info || null)
                 });
                 if (showUuid && bk) {
                     await v2UpsertPk(sb, 'hotel_booking_shows', {
@@ -1644,14 +1721,15 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
             }
         }
         else if (l.kind === 'marker') {
-            const showUuid = (l.showId && isUuid(l.showId)) ? l.showId : null;
+            const parents = v2ScheduleParentsForLogisticsMarker(l, orgId, tripsSnap);
             {
                 const markerLegacy = 'logistics_marker:' + l.id;
                 await v2UpsertOneByLegacy(sb, 'schedule_items', orgId, {
                     id: v2IdForLegacy('schedule_items', markerLegacy, l.id),
                     organisation_id: orgId,
                     legacy_id: markerLegacy,
-                    show_id: showUuid,
+                    show_id: parents.show_id,
+                    tour_id: parents.tour_id,
                     schedule_item_type: 'calendar_marker',
                     item_title: l.title || 'Calendar marker',
                     item_notes: l.info || null,
@@ -1768,7 +1846,8 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
             v2Throw(error, 'invoice save');
             if (!data?.invoice?.id)
                 throw new Error('The server did not confirm the invoice save.');
-            inv.number = data.invoice.invoice_number;
+            if (data.invoice.invoice_number)
+                inv.number = data.invoice.invoice_number;
             const live = (store.invoices || []).find(row => row.id === inv.id);
             if (live)
                 live.number = inv.number;
@@ -1808,6 +1887,10 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
         const localJourneyIds = new Set(logisticsAll.filter(l => l.kind === 'travel').map(l => l.id));
         const localHotelIds = new Set(logisticsAll.filter(l => l.kind === 'stay').map(l => l.id));
         const localMarkerIds = new Set(logisticsAll.filter(l => l.kind === 'marker').map(l => l.id));
+        for (const parent of [...showsAll, ...tripsSnap]) {
+            (parent.timeline || []).forEach(item => { if (item.id)
+                localMarkerIds.add(item.id); });
+        }
         showsAll.forEach(s => {
             (s.flights || []).forEach(f => { if (f && f.id)
                 localJourneyIds.add(f.id); });
@@ -1854,8 +1937,12 @@ async function pushToSupabaseV2Rows(orgId, dirtyIn) {
                 }
             });
         });
-        logisticsAll.forEach(l => (l.passes || []).forEach(p => { if (p.id)
-            localFileIds.add(p.id); }));
+        logisticsAll.forEach(l => {
+            (l.passes || []).forEach(p => { if (p.id)
+                localFileIds.add(p.id); });
+            (l.passengers || []).forEach(pax => (pax.passes || []).forEach(p => { if (p.id)
+                localFileIds.add(p.id); }));
+        });
         const known = knownSnap;
         async function deleteOrphansById(table, localSet) {
             const { data: rows } = await sb.from(table).select('id').eq('organisation_id', orgId);

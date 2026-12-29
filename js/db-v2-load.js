@@ -67,7 +67,8 @@ function mergePendingItineraries(cloud, local, dirtyIds, goneIds = new Set()) {
     });
     return [...byId.values()].sort((a, b) => (Number(b.created) || 0) - (Number(a.created) || 0));
 }
-async function loadFromSupabaseV2(orgId, sb) {
+async function loadFromSupabaseV2(orgId, sb, preparedSnapshot) {
+    const loadingWorkspace = store;
     const prevOrgId = store?.organisationId || null;
     const orgChanged = !!(prevOrgId && orgId && prevOrgId !== orgId);
     /* Switching JAKE ↔ FIN must not carry the other org's dirty rows — that
@@ -108,7 +109,7 @@ async function loadFromSupabaseV2(orgId, sb) {
     const prevDirtyTours = orgChanged ? new Set() : _dirtyIdSet('tours');
     const prevTrips = orgChanged ? [] : (store?.trips || []).slice();
     const keepDirtySnap = orgChanged ? null : ((typeof cloneDirty === 'function') ? cloneDirty(store?._dirty) : null);
-    const v2 = await v2RepoFetchOrg(sb, orgId);
+    const v2 = preparedSnapshot || await v2RepoFetchOrg(sb, orgId);
     stripGoneFromV2(v2, orgChanged ? [] : store?._gone);
     const view = await composeViewFromV2(v2, { prevEvents, goneIds: orgChanged ? new Set() : goneIdSet() });
     if (typeof applyHomeHeaderDisplay === 'function')
@@ -117,6 +118,14 @@ async function loadFromSupabaseV2(orgId, sb) {
         view.settings.homeHeader = prevHeaderData;
         if (prevHeaderPos)
             view.settings.homeHeaderPos = prevHeaderPos;
+    }
+    // A pull can start while clean and finish after the user edits. Do not
+    // replace either their view or the revisions against which it must save.
+    if (store !== loadingWorkspace)
+        throw new Error('The workspace changed during refresh.');
+    if (!isEmptyDirty(store._dirty) || store._pendingCommit || store._syncConflict) {
+        store._remoteRefreshPending = true;
+        throw new Error('Edits were made during refresh. The local copy is kept.');
     }
     /* Edits that landed while we fetched and composed the snapshot must still win over cloud. */
     const midDirtyShows = orgChanged ? new Set() : _dirtyIdSet('shows');
@@ -300,6 +309,7 @@ async function loadFromSupabaseV2(orgId, sb) {
             }
         });
         (e.passes || []).forEach(p => p.id && knownIds.push(p.id));
+        (e.passengers || []).forEach(pax => (pax.passes || []).forEach(p => p.id && knownIds.push(p.id)));
     });
     (store.trips || []).forEach(t => knownIds.push(t.id));
     (store.ideas || []).forEach(x => knownIds.push(x.id));
@@ -389,19 +399,27 @@ function v2KeepLocalShowFlights(prevEvents, events, goneIds, dirtyShows, dirtyJo
 async function rebuildViewFromLocalV2() {
     if (!store?.v2)
         return;
+    const rebuildingWorkspace = store;
     const prevItineraries = (store.itineraries || []).slice();
     const prevEvents = (store.events || []).slice();
     const view = await composeViewFromV2(store.v2, { prevEvents });
     const localHeader = store.settings?.homeHeader;
     const keepLocalPhoto = typeof localHeader === 'string' && localHeader.startsWith('data:');
-    store.settings = Object.assign({}, store.settings, view.settings, {
+    const nextSettings = Object.assign({}, store.settings, view.settings, {
         homeHeader: keepLocalPhoto ? localHeader : (view.settings.homeHeader || localHeader || null),
         homeHeaderPos: view.settings.homeHeaderPos || store.settings?.homeHeaderPos || null,
         _homeHeaderPath: keepLocalPhoto ? (store.settings?._homeHeaderPath || null) : (view.settings._homeHeaderPath || store.settings?._homeHeaderPath || null),
         _homeHeaderFileId: view.settings._homeHeaderFileId || store.settings?._homeHeaderFileId || null
     });
     if (!keepLocalPhoto && typeof applyHomeHeaderDisplay === 'function')
-        await applyHomeHeaderDisplay(store.settings);
+        await applyHomeHeaderDisplay(nextSettings);
+    if (store !== rebuildingWorkspace)
+        throw new Error('The workspace changed during refresh.');
+    if (!isEmptyDirty(store._dirty) || store._pendingCommit || store._syncConflict) {
+        store._remoteRefreshPending = true;
+        throw new Error('Edits were made during refresh. The local copy is kept.');
+    }
+    store.settings = nextSettings;
     store.artists = view.artists;
     store.events = (view.events || []).filter(e => e && !goneIdSet().has(e.id));
     v2KeepLocalShowFlights(prevEvents, store.events, goneIdSet(), _dirtyIdSet('shows'), _dirtyIdSet('journeys'));

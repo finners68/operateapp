@@ -114,9 +114,13 @@ export function applyPlaceToVenueForm(
   setFieldValue(`${fieldPrefix}-postcode`, p.postal_code);
   setFieldValue(`${fieldPrefix}-country`, p.country);
 
-  const venueEl = document.getElementById(`${fieldPrefix}-venue`);
   const venueName = String(place.name || '').trim();
-  if (venueEl && venueName && !(venueEl as HTMLInputElement).value.trim()) {
-    setFieldValue(`${fieldPrefix}-venue`, venueName);
+  if (fieldPrefix === 'ho') {
+    if (venueName) setFieldValue(`${fieldPrefix}-name`, venueName);
+  } else {
+    const venueEl = document.getElementById(`${fieldPrefix}-venue`);
+    if (venueEl && venueName && !(venueEl as HTMLInputElement).value.trim()) {
+      setFieldValue(`${fieldPrefix}-venue`, venueName);
+    }
   }
 }

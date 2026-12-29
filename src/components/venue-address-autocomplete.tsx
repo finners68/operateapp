@@ -69,9 +69,13 @@ export function VenueAddressAutocomplete({
         onInput={() => onUpdated?.()}
       />
       <div className="hint" style={{ textAlign: 'left', padding: '6px 2px 0', color: 'var(--text-3)' }}>
-        {hasKey
-          ? 'Start typing and pick a result so the street, city and country stay correct.'
-          : 'Add GOOGLE_MAPS_API_KEY in js/config.js to search Google for the address.'}
+        {fieldPrefix === 'ho'
+          ? (hasKey
+            ? 'Search on Google, or type in the address fields below manually.'
+            : 'Add GOOGLE_MAPS_API_KEY in js/config.js to search Google, or enter the address manually below.')
+          : (hasKey
+            ? 'Start typing and pick a result so the street, city and country stay correct.'
+            : 'Add GOOGLE_MAPS_API_KEY in js/config.js to search Google for the address.')}
       </div>
     </div>
   );

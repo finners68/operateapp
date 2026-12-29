@@ -8,6 +8,7 @@ const TAB_PATH: Record<string, string> = {
   ideas: '/ideas',
   notes: '/ideas',
   artists: '/artists',
+  venue: '/venue',
 };
 
 const OVERLAY_PATH: Record<string, (id?: string) => string> = {
@@ -125,6 +126,7 @@ export function locationToLegacy(pathname: any){
   if(p === '/ideas') return { tab: 'ideas', overlay: null };
   /* Venue side: its own pages, no engine overlay. */
   if(p === '/artists' || /^\/artists\/[^/]+$/.test(p)) return { tab: 'artists', overlay: null };
+  if(p === '/venue') return { tab: 'venue', overlay: null };
   if(/^\/bookings\/[^/]+$/.test(p)) return { tab: 'shows', overlay: null };
 
   let m;

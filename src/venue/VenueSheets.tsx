@@ -2,23 +2,23 @@ import { useState } from 'react';
 import { call } from '../api/operate.js';
 import { Icon } from '../show/ui.jsx';
 import {
-  DEAL_LABEL, STATUS_META, artistById, bookingById, ensureArtist, getVenue, newId, saveArtist,
-  saveBooking, saveProfile, type BookingStatus, type DealType, type Room,
+  DEAL_LABEL, HOLD_LABEL, STATUS_META, artistById, bookingById, ensureArtist, getVenue, newId, saveArtist,
+  saveBooking, saveProfile, deleteBooking, setBookingStatus, type Booking, type BookingStatus, type DealType, type Room,
 } from './venueStore.js';
 import { getSide, setSide } from './side.js';
 import { navigatePath } from '../app/nav.js';
-import { venueToast } from './ui.jsx';
+import { openConfirm, venueToast } from './ui.jsx';
 
-const val = (id: string) => {
+export const val = (id: string) => {
   const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
   return el ? String(el.value || '').trim() : '';
 };
-const num = (id: string) => {
+export const num = (id: string) => {
   const n = Number(val(id).replace(/[^0-9.]/g, ''));
   return Number.isFinite(n) ? n : 0;
 };
 
-function Field({ label, id, children, ...input }: Record<string, any>){
+export function Field({ label, id, children, ...input }: Record<string, any>){
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -27,7 +27,7 @@ function Field({ label, id, children, ...input }: Record<string, any>){
   );
 }
 
-function Seg<T extends string>({ options, value, onChange, label }: { options: [T, string][]; value: T; onChange: (v: T) => void; label: string }){
+export function Seg<T extends string>({ options, value, onChange, label }: { options: [T, string][]; value: T; onChange: (v: T) => void; label: string }){
   return (
     <div className="field">
       <label>{label}</label>
@@ -41,6 +41,22 @@ function Seg<T extends string>({ options, value, onChange, label }: { options: [
 }
 
 /* ---------- Booking ---------- */
+
+function confirmCancelShow(b: Booking){
+  openConfirm({
+    key: `venue-cancel-${b.id}`, title: 'Cancel this show?', label: 'Cancel show', danger: true,
+    msg: `${artistById(b.artistId)?.name || 'This show'} will be marked as cancelled${b.sharedAt ? ' for both of you' : ''} and the night will show as free. You can reopen it later.`,
+    onConfirm: () => { setBookingStatus(b.id, 'cancelled'); venueToast('Show cancelled'); },
+  });
+}
+
+function confirmDeleteShow(b: Booking){
+  openConfirm({
+    key: `venue-del-${b.id}`, title: 'Delete this show?', label: 'Delete show', danger: true,
+    msg: 'This removes the show, its files and its messages from this device. This cannot be undone.',
+    onConfirm: () => { deleteBooking(b.id); venueToast('Show deleted', 'trash'); navigatePath('/shows'); },
+  });
+}
 
 export function VenueBookingSheet({ id, date, artistId }: Record<string, any>){
   const venue = getVenue();
@@ -60,6 +76,7 @@ export function VenueBookingSheet({ id, date, artistId }: Record<string, any>){
     }
     const d = val('vb-date');
     if(!d){ venueToast('Choose a date', 'x'); return; }
+    if(deal === 'door' && num('vb-fee') > 100){ venueToast('The artist’s share can’t be over 100%', 'x'); return; }
     const savedId = saveBooking({
       ...(existing || {}),
       id: existing?.id,
@@ -68,17 +85,21 @@ export function VenueBookingSheet({ id, date, artistId }: Record<string, any>){
       roomId: rooms.length > 1 ? val('vb-room') : rooms[0]?.id,
       status,
       loadIn: val('vb-loadin'),
+      soundcheck: val('vb-soundcheck'),
+      setEnd: val('vb-setend'),
       doors: val('vb-doors'),
       setTime: val('vb-set'),
       curfew: val('vb-curfew'),
       dealType: deal,
       fee: num('vb-fee'),
       deposit: deal === 'door' ? 0 : num('vb-deposit'),
-      ticketPrice: num('vb-ticket'),
+      splitPct: deal === 'versus' ? Math.min(100, num('vb-split')) : 0,
+      support: val('vb-support'),
+      holdRank: status === 'hold' ? Number(val('vb-hold')) || 1 : existing?.holdRank || 1,
       notes: val('vb-notes'),
     });
     call('closeSheet');
-    venueToast(existing ? 'Booking saved' : 'Booking added');
+    venueToast(existing ? 'Show saved' : 'Show added');
     if(!existing){
       navigatePath(`/bookings/${encodeURIComponent(savedId)}`);
     }
@@ -116,16 +137,26 @@ export function VenueBookingSheet({ id, date, artistId }: Record<string, any>){
         ) : null}
       </div>
 
-      <Seg label="Stage" options={statusOptions} value={status} onChange={setStatus} />
+      <Field label="Support" id="vb-support" defaultValue={existing?.support || ''} placeholder="Support act, if there is one" autoComplete="off" />
 
-      <div className="row-2">
-        <Field label="Load-in" id="vb-loadin" type="time" defaultValue={existing?.loadIn || ''} />
-        <Field label="Doors" id="vb-doors" type="time" defaultValue={existing?.doors || ''} />
-      </div>
-      <div className="row-2">
-        <Field label="Set time" id="vb-set" type="time" defaultValue={existing?.setTime || ''} />
-        <Field label="Curfew" id="vb-curfew" type="time" defaultValue={existing?.curfew || ''} />
-      </div>
+      <Seg label="Stage" options={statusOptions} value={status} onChange={setStatus} />
+      {status === 'hold' ? (
+        <Field label="Hold position" id="vb-hold">
+          <select className="input" id="vb-hold" defaultValue={String(existing?.holdRank || 1)}>
+            {HOLD_LABEL.map((l, i) => <option key={l} value={i + 1}>{l}</option>)}
+          </select>
+        </Field>
+      ) : null}
+
+      {([
+        [['Load-in', 'loadin', 'loadIn', venue.profile.defaultLoadIn], ['Soundcheck', 'soundcheck', 'soundcheck', '']],
+        [['Doors', 'doors', 'doors', venue.profile.defaultDoors], ['Curfew', 'curfew', 'curfew', venue.profile.defaultCurfew]],
+        [['Set starts', 'set', 'setTime', ''], ['Set ends', 'setend', 'setEnd', '']],
+      ] as [string, string, string, string][][]).map((pair) => (
+        <div className="row-2" key={pair[0][1]}>
+          {pair.map(([label, fid, key, usual]: readonly [string, string, string, string]) => <Field key={fid} label={label} id={`vb-${fid}`} type="time" defaultValue={existing ? (existing as any)[key] : usual} />)}
+        </div>
+      ))}
 
       <Seg label="Deal" options={(Object.keys(DEAL_LABEL) as DealType[]).map((k) => [k, DEAL_LABEL[k]])} value={deal} onChange={setDeal} />
       <div className="row-2">
@@ -137,13 +168,21 @@ export function VenueBookingSheet({ id, date, artistId }: Record<string, any>){
           <Field label={`Deposit (${venue.profile.currency})`} id="vb-deposit" type="text" inputMode="decimal" defaultValue={existing?.deposit ? String(existing.deposit) : ''} placeholder="0" />
         ) : null}
       </div>
-      <Field label={`Ticket price (${venue.profile.currency})`} id="vb-ticket" type="text" inputMode="decimal" defaultValue={existing?.ticketPrice ? String(existing.ticketPrice) : ''} placeholder="0" />
+      {deal === 'versus' ? (
+        <Field label="Artist’s share of the door (%)" id="vb-split" type="text" inputMode="decimal" defaultValue={existing?.splitPct ? String(existing.splitPct) : ''} placeholder="e.g. 80" />
+      ) : null}
 
-      <Field label="Notes" id="vb-notes">
-        <textarea className="textarea input" id="vb-notes" defaultValue={existing?.notes || ''} placeholder="Promoter, support act, anything to remember" />
+      <Field label="Private notes" id="vb-notes">
+        <textarea className="textarea input" id="vb-notes" defaultValue={existing?.notes || ''} placeholder="Only your venue sees these" />
       </Field>
 
-      <button type="button" className="btn" onClick={save}>{existing ? 'Save booking' : 'Add booking'}</button>
+      <button type="button" className="btn" onClick={save}>{existing ? 'Save show' : 'Add show'}</button>
+      {existing ? (
+        <div className="btn-row" style={{ marginTop: 12 }}>
+          {existing.status !== 'cancelled' ? <button type="button" className="btn danger" onClick={() => confirmCancelShow(existing)}>Cancel show</button> : null}
+          <button type="button" className="btn secondary" onClick={() => confirmDeleteShow(existing)}><Icon name="trash" size={16} /> Delete</button>
+        </div>
+      ) : null}
       <div className="spacer" />
     </>
   );
@@ -205,7 +244,11 @@ export function VenueProfileSheet(){
     if(!clean.length){ venueToast('Add at least one room', 'x'); return; }
     const currency = val('vp-currency').toUpperCase() || 'GBP';
     if(!/^[A-Z]{3}$/.test(currency)){ venueToast('Use a 3-letter currency code, like GBP', 'x'); return; }
-    saveProfile({ name: val('vp-name'), city: val('vp-city'), currency, rooms: clean });
+    saveProfile({
+      name: val('vp-name'), city: val('vp-city'), currency, rooms: clean,
+      address: val('vp-address'), phone: val('vp-phone'), email: val('vp-email'),
+      defaultLoadIn: val('vp-loadin'), defaultDoors: val('vp-doors'), defaultCurfew: val('vp-curfew'),
+    });
     call('closeSheet');
     venueToast('Venue saved');
   };
@@ -216,6 +259,17 @@ export function VenueProfileSheet(){
         <Field label="City" id="vp-city" defaultValue={venue.profile.city} placeholder="City" />
         <Field label="Currency" id="vp-currency" defaultValue={venue.profile.currency} placeholder="GBP" maxLength={3} autoCapitalize="characters" />
       </div>
+      <Field label="Address" id="vp-address" defaultValue={venue.profile.address} placeholder="Street and postcode" autoComplete="off" />
+      <div className="row-2">
+        <Field label="Phone" id="vp-phone" type="tel" defaultValue={venue.profile.phone} placeholder="Phone" autoComplete="off" />
+        <Field label="Email" id="vp-email" type="email" defaultValue={venue.profile.email} placeholder="Bookings email" autoComplete="off" />
+      </div>
+      <div className="row-2">
+        <Field label="Usual load-in" id="vp-loadin" type="time" defaultValue={venue.profile.defaultLoadIn} />
+        <Field label="Usual doors" id="vp-doors" type="time" defaultValue={venue.profile.defaultDoors} />
+      </div>
+      <Field label="Usual curfew" id="vp-curfew" type="time" defaultValue={venue.profile.defaultCurfew} />
+      <div className="venue-sheet-hint">New bookings start with these times.</div>
       <div className="field">
         <label>Rooms</label>
         {rooms.map((r, i) => (
@@ -239,6 +293,35 @@ export function VenueProfileSheet(){
   );
 }
 
+/* ---------- Room tech specs ---------- */
+
+export function VenueRoomSpecSheet({ id }: Record<string, any>){
+  const { profile } = getVenue();
+  const room = profile.rooms.find((r) => r.id === id);
+  if(!room) return null;
+  const save = () => {
+    saveProfile({
+      rooms: profile.rooms.map((r) => r.id === id
+        ? { ...r, stage: val('vrs-stage'), sound: val('vrs-sound'), lighting: val('vrs-lighting'), backline: val('vrs-backline') }
+        : r),
+    });
+    call('closeSheet');
+    venueToast('Tech specs saved');
+  };
+  return (
+    <>
+      <Field label="Stage" id="vrs-stage" defaultValue={room.stage || ''} placeholder="e.g. 8 m × 5 m, 1 m high" />
+      {([['sound', 'Sound', 'PA, desk and monitors'], ['lighting', 'Lighting', 'Fixtures, desk and haze'], ['backline', 'Backline', 'Kit, amps and DJ gear']] as const).map(([k, l, ph]) => (
+        <Field key={k} label={l} id={`vrs-${k}`}>
+          <textarea className="textarea input" id={`vrs-${k}`} defaultValue={room[k] || ''} placeholder={ph} />
+        </Field>
+      ))}
+      <button type="button" className="btn" onClick={save}>Save specs</button>
+      <div className="spacer" />
+    </>
+  );
+}
+
 /* ---------- Side switch ---------- */
 
 export function VenueSideSheet(){
@@ -257,7 +340,7 @@ export function VenueSideSheet(){
         <div className="list">
           {([
             ['artist', 'Artist', 'Your shows, travel, tours and ideas', 'mic'],
-            ['venue', 'Venue', 'Book artists into your rooms and advance shows', 'ticket'],
+            ['venue', 'Venue', 'Share times, travel, hotels and messages with your artists', 'ticket'],
           ] as const).map(([k, title, sub, icon]) => (
             <button key={k} type="button" className="row venue-booking-row" style={{ width: '100%', textAlign: 'left', background: 'none', font: 'inherit', color: 'inherit' }} aria-pressed={current === k} onClick={() => pick(k)}>
               <div className="ic" style={{ background: 'var(--accent-soft)', color: 'var(--accent-2)' }}><Icon name={icon} size={18} /></div>

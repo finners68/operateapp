@@ -199,7 +199,7 @@ export function collectHomeTasks({
 export function formatTaskDue(dueMs: any, now: any){
   if(dueMs == null || !Number.isFinite(dueMs)) return null;
   const overdue = dueMs < now;
-  const dateStr = typeof call('fmtDate') === 'function' ? call('fmtDate', ymdFromMs(dueMs)) : ymdFromMs(dueMs);
+  const dateStr = call('fmtDate', ymdFromMs(dueMs)) || ymdFromMs(dueMs);
   const time = timeFromMs(dueMs);
   return { text: `${dateStr} · ${time}`, overdue };
 }

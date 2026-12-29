@@ -7,6 +7,31 @@ Object.defineProperty(window, 'authUser', {
   configurable: true
 });
 let authBootDone = false;
+let authSessionResolved = false;
+let authLoadingTimer = null;
+
+function setAuthLoading(loading){
+  clearTimeout(authLoadingTimer);
+  authLoadingTimer = null;
+  if(typeof OperateReact !== 'undefined' && typeof OperateReact.chromeSetAuthLoading === 'function'){
+    OperateReact.chromeSetAuthLoading(loading);
+    if(loading){
+      authLoadingTimer = setTimeout(() => {
+        showAccountLoadFailure('Loading your account took too long. Check your connection and retry. Your pending edits are kept on this device.');
+      },15000);
+      (authLoadingTimer as any)?.unref?.();
+    }
+  }
+}
+
+function showAccountLoadFailure(message){
+  authSessionResolved = true;
+  setAuthLoading(false);
+  bootApp();
+  if(typeof OperateReact !== 'undefined'){
+    OperateReact.chromeShowAuth?.({mode:'load-error',msg:message,msgKind:'err',sending:false});
+  }
+}
 
 function authRequired(){
   return isAuthRequired() && !authUser;
@@ -67,6 +92,12 @@ function showAuthSheet(){
 }
 
 function syncAuthChromeAfterMount(){
+  // A refresh starts before Supabase has restored sessionStorage/localStorage.
+  // Keep the workspace placeholder until we know whether sign-in is needed.
+  if(isAuthRequired() && !authSessionResolved){
+    setAuthLoading(true);
+    return;
+  }
   if(authUser){
     hideAuthSheet();
     return;
@@ -220,6 +251,8 @@ async function bootCloudWorkspace(orgsIn?){
   }
   await bootstrapRemoteData({orgId:preferred,name:names[preferred]});
   if(typeof startRealtime === 'function') startRealtime(currentOrgId);
+  // Opening a preserved local workspace does not acknowledge its pending save.
+  if(store?._syncConflict || store?._pendingCommit || !isEmptyDirty(store?._dirty)) return;
   if(typeof syncSetStatus === 'function') syncSetStatus('synced');
   if(typeof syncMarkLastSync === 'function') syncMarkLastSync();
 }
@@ -281,7 +314,7 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean; setupPin?: s
     return;
   }
   authUser = user;
-  if(typeof OperateReact?.chromeSetAuthLoading === 'function') OperateReact.chromeSetAuthLoading(true);
+  setAuthLoading(true);
   try{
     const [profile,initialOrgs] = await Promise.all([
       getSupabase().from('profiles').select('display_name,account_type,setup_completed_at').eq('id',user.id).maybeSingle(),
@@ -342,16 +375,10 @@ async function onSignedIn(user, opts?: { sessionRestored?: boolean; setupPin?: s
     if(e.message === 'not_linked_to_dev_org') toast('Not linked to dev org — run seed SQL','x');
     else if(e.message === 'wrong_user') toast(wrongUserMessage(), 'x');
     else toast('Could not load cloud data', 'x');
-    setAuthMsg('Could not load your account. Please try again.', true);
-    authUser = null;
-  try{
-    const sb = getSupabase();
-    if(sb) await sb.auth.signOut();
-  }catch(_){}
     bootApp();
-    if(isAuthRequired()) showAuthSheet();
+    showAccountLoadFailure('Your workspace could not load. Check your connection and retry. Your session and pending edits are kept.');
   }finally{
-    if(typeof OperateReact?.chromeSetAuthLoading === 'function') OperateReact.chromeSetAuthLoading(false);
+    setAuthLoading(false);
   }
 }
 
@@ -604,9 +631,12 @@ function confirmDeleteCloudData(){
 }
 
 function clearSignedInView(){
+  authSessionResolved = true;
+  setAuthLoading(false);
   const wasSignedIn = !!authUser;
   authUser = null;
   authProfile = null;
+  if(typeof (window as any).clearVenueSession === 'function') (window as any).clearVenueSession();
   syncTeardown();
   signedUrlCache.clear();
   try{ localStorage.removeItem(ORG_KEY); }catch(e){}
@@ -669,9 +699,12 @@ async function authBoot(){
   if(sb && /^#(?:access_token=|error=)/.test(location.hash)) await sb.auth.getSession();
 
   if(!sb){
+    authSessionResolved = true;
+    setAuthLoading(false);
     bootApp();
     return;
   }
+  if(isAuthRequired()) setAuthLoading(true);
   const savedOrgView = readSavedDashboardOrgIds();
   let cachedMatchesOrgView = false;
   try{
@@ -683,6 +716,8 @@ async function authBoot(){
   }catch(e){}
   const holdUntilOrgView = savedOrgView.length > 1 && !cachedMatchesOrgView;
   if(isDevHardwireMode()){
+    authSessionResolved = true;
+    setAuthLoading(false);
     if(!holdUntilOrgView) bootApp();
     await devHardwireBoot();
     return;
@@ -695,7 +730,13 @@ async function authBoot(){
   const tryOpenSignedIn = async (user, sessionRestored = false)=>{
     if(!user || openingUser === user.id || authUser?.id === user.id) return;
     openingUser = user.id;
-    try{ await onSignedIn(user, { sessionRestored }); }
+    try{
+      // Supabase broadcasts sign-in events across tabs, including tabs whose
+      // sessionStorage has no token. Only open the account this client can use.
+      const { data, error } = await sb.auth.getSession();
+      if(error || data.session?.user?.id !== user.id) return;
+      await onSignedIn(data.session.user, { sessionRestored });
+    }
     finally{ openingUser = null; }
   };
 
@@ -703,15 +744,20 @@ async function authBoot(){
     // Let Supabase release its session lock before making further auth calls.
     setTimeout(async () => {
       if(event === 'SIGNED_OUT'){
+        // A separate tab's local session may have ended while ours is valid.
+        const { data, error } = await sb.auth.getSession();
+        if(error || data.session) return;
         clearSignedInView();
         return;
       }
       if(event === 'INITIAL_SESSION'){
         authGateResolved = true;
-        if(recoveryMode()){ showAuthSheet(); return; }
+        authSessionResolved = true;
+        if(recoveryMode()){ setAuthLoading(false); showAuthSheet(); return; }
         const user = currentSession?.user;
         if(user) await tryOpenSignedIn(user, true);
         else {
+          setAuthLoading(false);
           if(holdUntilOrgView) bootApp();
           if(isAuthRequired()) showAuthSheet();
         }
@@ -728,9 +774,11 @@ async function authBoot(){
   const { data: { session } } = await sb.auth.getSession();
   if(!authGateResolved){
     authGateResolved = true;
-    if(recoveryMode()) showAuthSheet();
+    authSessionResolved = true;
+    if(recoveryMode()){ setAuthLoading(false); showAuthSheet(); }
     else if(session?.user) await tryOpenSignedIn(session.user, true);
     else {
+      setAuthLoading(false);
       if(holdUntilOrgView) bootApp();
       if(isAuthRequired()) showAuthSheet();
     }

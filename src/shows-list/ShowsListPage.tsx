@@ -331,11 +331,11 @@ function ToursBody(){
   const all = call('runs') || [];
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const upcoming = all.filter((r: any) => {
-    const end = parseDT ? parseDT(r.end) : null;
+    const end = parseDT ? parseDT(call('runLastDay', r) || r.end) : null;
     return end && end >= today;
   });
   const past = all.filter((r: any) => {
-    const end = parseDT ? parseDT(r.end) : null;
+    const end = parseDT ? parseDT(call('runLastDay', r) || r.end) : null;
     return end && end < today;
   }).reverse();
 
@@ -413,19 +413,12 @@ export default function ShowsListPage(){
   useSyncExternalStore(subscribeStore, getShowsListRenderSnapshot, () => '');
   const { mode, filter, search } = listState();
   const isTours = mode === 'tours';
-  const sel = getSel();
-  const all = sel?.events ? sel.events() : [];
-  const upcomingN = all.filter((e: any) => !(showPassed && showPassed(e))).length;
-  const tourN = (call('runs') || []).length;
   const modeKey = isTours ? 'tours' : 'shows';
   const headerMotion = useContentTransition(modeKey);
   const panelMotion = useContentTransition(modeKey);
   const shownTours = isTours;
   const pageToursLayout = shownTours;
   const title = shownTours ? 'Tours' : 'Shows';
-  const sub = shownTours
-    ? `${tourN} tour${tourN !== 1 ? 's' : ''} · tap to expand`
-    : `${upcomingN} upcoming · tap to open`;
 
   const searchTimer = useRef<any>(null);
   const onSearch = (v: any) => {
@@ -446,7 +439,6 @@ export default function ShowsListPage(){
         <div className="lg-header">
           <div ref={headerMotion}>
             <div className="lg-title" id="shows-mode-title">{title}</div>
-            <div className="lg-sub" id="shows-mode-sub">{sub}</div>
           </div>
           <div id="shows-mode-actions" className="shows-header-actions">
             <ShowsModeToggle mode={isTours ? 'tours' : 'shows'} />
@@ -462,7 +454,7 @@ export default function ShowsListPage(){
             id="shows"
             title="Shows & tours in one place"
             body={shownTours
-              ? 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Open the Tours tab for today’s timeline when you’re on the road.'
+              ? 'Tours are grouped from your shows. Tap a date range to see its shows — tap a show to open or edit it. Open the Live tour tab for today’s timeline when you’re on the road.'
               : 'Every show, and the tours they auto-group into. Switch views with the toggle top-right. Tap a row to open details.'}
           />
           {!shownTours ? (

@@ -44,6 +44,8 @@ function syncReceiveActive() {
 }
 function syncNoteRemotePull() { lastRemotePullAt = Date.now(); }
 function syncStatusLabel() {
+    if (store?._syncConflict)
+        return 'Changes need review — tap Refresh';
     if (store && store.multiOrgView) {
         const n = (store.viewOrgIds && store.viewOrgIds.length) || 0;
         if (!syncReceiveActive())
@@ -113,6 +115,8 @@ let syncDirty = false; // local changes not yet confirmed pushed
 let syncRetryTimer = null;
 let syncRetryDelay = 0;
 function queueSync() {
+    if (store?._syncConflict)
+        return;
     if (!syncActive())
         return;
     syncDirty = true; // mark dirty even mid-sync so nothing is missed
@@ -140,6 +144,8 @@ function scheduleSyncRetry(delay) {
     }
     clearTimeout(syncRetryTimer);
     syncRetryTimer = setTimeout(() => {
+        if (store?._syncConflict)
+            return;
         if (!syncDirty || !syncActive() || !currentOrgId)
             return;
         if (dbSyncInProgress || dbRemoteLoading) {
@@ -315,6 +321,11 @@ function scheduleMergedRemoteReload(opts) {
 /* Full network pull — used on focus (throttled) and when a local rebuild is unsafe. */
 function scheduleRemoteReload(opts) {
     opts = opts || {};
+    if (hasPendingDirtySync() || store?._pendingCommit || store?._syncConflict) {
+        if (store)
+            store._remoteRefreshPending = true;
+        return;
+    }
     if (store && store.multiOrgView) {
         scheduleMergedRemoteReload(opts);
         return;
@@ -436,16 +447,13 @@ function bindFocusReload() {
             scheduleRemoteReload({ reason: 'focus' });
     });
 }
-const REALTIME_TABLES = [
-    'shows', 'journeys', 'schedule_items', 'checklist_items', 'tours',
-    'organisation_settings', 'files', 'travel_tickets', 'show_files',
-    'hotel_bookings', 'ideas', 'notes', 'contacts', 'venues', 'hotels',
-    'show_advances', 'show_contacts', 'hotel_booking_shows', 'pending_show_imports',
-    'itinerary_submissions', 'itinerary_submission_files',
-    'journey_flight_details', 'journey_rail_details', 'journey_ground_details',
-    'journey_ferry_details', 'journey_coach_details', 'journey_passengers'
-];
+const REALTIME_TABLES = [...WORKSPACE_TABLES, 'pending_show_imports'];
 function onRealtimePostgresChange(orgId, table, payload) {
+    if (hasPendingDirtySync() || store?._pendingCommit || store?._syncConflict) {
+        if (store)
+            store._remoteRefreshPending = true;
+        return;
+    }
     if (store?.multiOrgView) {
         scheduleMergedOrgRefresh(orgId);
         return;
@@ -463,11 +471,8 @@ function onRealtimePostgresChange(orgId, table, payload) {
             const row = payload.new || payload.old;
             if (payload.eventType === 'DELETE') {
                 const gone = payload.old || row;
-                if (gone?.id)
-                    v2RepoRemoveLocal(table, gone.id);
-                else if (gone?.journey_id && store?.v2 && Array.isArray(store.v2[table])) {
-                    store.v2[table] = store.v2[table].filter(r => r && r.journey_id !== gone.journey_id);
-                }
+                if (gone)
+                    v2RepoRemoveLocal(table, gone);
             }
             else if (row) {
                 v2RepoPatchLocal(table, row);
@@ -481,9 +486,20 @@ function subscribeOrgRealtime(sb, orgId) {
     const channel = sb.channel('operate:' + orgId);
     REALTIME_TABLES.forEach(table => {
         channel.on('postgres_changes', {
-            event: '*', schema: 'public', table,
+            event: 'INSERT', schema: 'public', table,
             filter: `organisation_id=eq.${orgId}`
         }, (payload) => onRealtimePostgresChange(orgId, table, payload));
+        channel.on('postgres_changes', {
+            event: 'UPDATE', schema: 'public', table, filter: `organisation_id=eq.${orgId}`
+        }, (payload) => onRealtimePostgresChange(orgId, table, payload));
+        // PostgreSQL DELETE payloads can contain only the primary key. Apply them
+        // only to rows already present in this authorised organisation's cache.
+        channel.on('postgres_changes', { event: 'DELETE', schema: 'public', table }, payload => {
+            const keys = v2RepoRowKeys(table), gone = payload.old || {};
+            const rows = Array.isArray(store?.v2?.[table]) ? store.v2[table] : [];
+            if (store?.multiOrgView || rows.some(row => keys.every(key => row[key] === gone[key])))
+                onRealtimePostgresChange(orgId, table, payload);
+        });
     });
     channel.subscribe();
     realtimeChannels.push(channel);
@@ -511,6 +527,11 @@ function startRealtime(orgId) {
 }
 async function syncPullNow(opts) {
     opts = opts || {};
+    if (hasPendingDirtySync() || store?._pendingCommit || store?._syncConflict) {
+        if (!opts.quiet)
+            toast('Save or review your pending edits before pulling cloud data', 'x');
+        return false;
+    }
     if (typeof syncReceiveActive === 'function' && !syncReceiveActive()) {
         if (!opts.quiet)
             toast('Cloud sync isn’t available right now', 'x');
@@ -574,6 +595,10 @@ let syncRefreshInFlight = false;
 /* Manual refresh: save any pending edits, then pull the latest cloud data. */
 async function refreshFromCloud(opts) {
     opts = opts || {};
+    if (store?._syncConflict) {
+        openSheetReact('Review sync conflict', 'sync.conflict', {});
+        return false;
+    }
     if (syncRefreshInFlight)
         return false;
     if (typeof syncReceiveActive === 'function' && !syncReceiveActive()) {
@@ -592,12 +617,9 @@ async function refreshFromCloud(opts) {
     syncSetStatus('syncing');
     try {
         if (typeof syncActive === 'function' && syncActive() && typeof flushDirtyNow === 'function') {
-            try {
-                await flushDirtyNow();
-            }
-            catch (e) {
-                console.warn('refresh push', e);
-            }
+            const saved = await flushDirtyNow();
+            if (!saved && (hasPendingDirtySync() || store?._pendingCommit))
+                throw new Error('Pending edits have not reached the server. Your local copy is kept.');
         }
         await syncPullNow({ quiet: !!opts.quiet });
         if (typeof haptic === 'function')
@@ -619,6 +641,60 @@ async function refreshFromCloud(opts) {
 }
 window.refreshFromCloud = refreshFromCloud;
 window.syncPullNow = syncPullNow;
+async function resolveWorkspaceConflict(choice) {
+    if (!store?._syncConflict || !currentOrgId)
+        return;
+    if (!['local', 'cloud'].includes(choice))
+        throw new Error('Choose a version to keep.');
+    const workspace = store, orgId = currentOrgId;
+    // Fetch before changing any local flags, so offline/error paths cannot discard edits.
+    const latest = await v2RepoFetchOrg(getSupabase(), orgId);
+    if (store !== workspace || currentOrgId !== orgId)
+        throw new Error('The organisation changed. Open conflict review again.');
+    if (choice === 'cloud') {
+        // Keep a recovery copy on this account's device until the user explicitly clears data.
+        store._conflictBackup = { events: store.events, notes: store.notes, ideas: store.ideas, contacts: store.contacts,
+            trips: store.trips, invoices: store.invoices, itineraries: store.itineraries, gone: store._gone,
+            noteFolders: store.noteFolders, artists: store.artists, settings: store.settings };
+        db.write(store);
+        const dirty = cloneDirty(store._dirty), gone = store._gone, original = store.v2, pending = store._pendingCommit;
+        const backup = store._conflictBackup;
+        clearDirty();
+        store._gone = [];
+        delete store._pendingCommit;
+        delete store._syncConflict;
+        try {
+            // Reuse the already fetched snapshot so a second network request cannot
+            // fail after clearing the pending flags.
+            await loadFromSupabaseV2(orgId, getSupabase(), latest);
+            store._conflictBackup = backup;
+            db.write(store);
+        }
+        catch (error) {
+            if (store === workspace) {
+                store._dirty = mergeDirty(dirty, store._dirty);
+                store._gone = gone;
+                store.v2 = original;
+                if (pending)
+                    store._pendingCommit = pending;
+                store._syncConflict = true;
+                db.write(store);
+            }
+            throw error;
+        }
+    }
+    else {
+        store.v2 = latest;
+        delete store._pendingCommit;
+        delete store._syncConflict;
+        db.write(store);
+        if (!await flushDirtyNow())
+            throw new Error('Your edits are still pending. Reconnect and retry.');
+    }
+    closeSheet();
+    if (typeof notifyStore === 'function')
+        notifyStore();
+}
 function syncTeardown() {
     stopRealtime();
     currentOrgId = null;

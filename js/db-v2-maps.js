@@ -37,6 +37,26 @@ function v2TimeFromTs(ts) {
         return null;
     return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
+function v2ClockForDb(timeStr) {
+    const s = String(timeStr || '').trim();
+    if (!s)
+        return null;
+    const m = s.match(/^(\d{1,2}):(\d{2})/);
+    if (!m)
+        return null;
+    return `${String(Number(m[1])).padStart(2, '0')}:${m[2]}:00`;
+}
+function v2ClockFromDb(timeVal) {
+    if (timeVal == null || timeVal === '')
+        return '';
+    const s = String(timeVal);
+    const m = s.match(/^(\d{1,2}):(\d{2})/);
+    if (m)
+        return `${String(m[1]).padStart(2, '0')}:${m[2]}`;
+    return s.slice(0, 5);
+}
+window.v2ClockForDb = v2ClockForDb;
+window.v2ClockFromDb = v2ClockFromDb;
 function v2DateFromTs(ts) {
     if (!ts)
         return null;
@@ -54,6 +74,12 @@ function v2ParseTs(dateStr, timeStr) {
     return isNaN(d.getTime()) ? null : d.toISOString();
 }
 function v2CombineDateTime(dateStr, timeVal) {
+    if (typeof timeVal === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(timeVal.trim())) {
+        const instant = new Date(timeVal.trim());
+        if (isNaN(instant.getTime()))
+            throw new Error('Invalid travel timestamp.');
+        return instant.toISOString();
+    }
     /* Flight dep/arr may already be "YYYY-MM-DD HH:MM". Prefer that over
        combining with the show date so other-day flights keep their real day. */
     if (typeof timeVal === 'string') {

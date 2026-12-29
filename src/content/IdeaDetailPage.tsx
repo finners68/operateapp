@@ -17,7 +17,7 @@ function MissingIdea(){
       <div className="detail-top">
         <div className="detail-bar">
           <button type="button" className="back-btn" onClick={() => call('back')}>
-            <Icon name="chevL" size={20} /> Ideas
+            <Icon name="chevL" size={20} /> Content
           </button>
           <div style={{ width: 36 }} />
         </div>
@@ -50,7 +50,7 @@ export default function IdeaDetailPage({ ideaId }: Record<string, any>){
       <div className="detail-top">
         <div className="detail-bar">
           <button type="button" className="back-btn" onClick={() => call('back')}>
-            <Icon name="chevL" size={20} /> Ideas
+            <Icon name="chevL" size={20} /> Content
           </button>
           <button type="button" className="header-btn" style={{ width: 36, height: 36 }} onClick={() => call('confirmDeleteIdea', idea.id)}>
             <Icon name="trash" size={17} />

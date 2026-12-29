@@ -29,10 +29,10 @@ The app is **V2-native**. In-memory `store.v2` holds Postgres entity collections
 | `store.events[kind=show]` | `shows` + venues/artists/journeys/hotels/… |
 | `store.events[kind=travel]` | `journeys` classified as calendar travel |
 | `store.events[kind=stay]` | `hotel_bookings` (+ hotels) classified as stays |
-| `store.events[kind=marker]` | `schedule_items` (`calendar_marker`) |
+| `store.events[kind=marker]` | `schedule_items` (`calendar_marker`; org blocks may have no `show_id`/`tour_id` after migration `20261229193000`) |
 | Show `flights[]` | `journeys` (`show_flight` / related show + flight) |
 | Show `drivers[]` | `journeys` ground_transfer + `journey_contacts` |
-| Show `hotel` | `hotel_bookings` tagged `show_hotel:` |
+| Show `hotel` | `hotel_bookings` tagged `show_hotel:` + `hotel_booking_rooms`; times on `check_in_time` / `check_out_time` |
 | `store.ideas` / `notes` | `ideas` / `notes` |
 | `store.noteFolders` | `note_folders` (UUID folders; notes use `folder_id` + mirrored `folder_name`) |
 | Settings | `organisation_settings`, billing, fx, `user_preferences` |

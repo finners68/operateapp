@@ -10,15 +10,6 @@ import {
   WIDGET_SIZE_PRESETS,
   dimensionsForWidget,
   normalizeWidgetSize,
-  reconcileGridItem,
-  compactGridItems,
-  moveGridWidget,
-  placeGridWidgetAtPointer,
-  pointerToGridCell,
-  snapGridX,
-  packStackedGrid,
-  displayGridLayout,
-  flowNarrowGrid,
 } from '../src/home/homeWidgetGrid.ts';
 import { browserKeyProblem } from '../scripts/config-key.mjs';
 
@@ -35,7 +26,7 @@ function loadState() {
   sandbox.self = sandbox.window;
   vm.createContext(sandbox);
   const src = readFileSync(join(root, 'js', 'state.js'), 'utf8')
-    + '\n;this.__x = { jsAttr, esc, setStartMs, parseDT, countdown, logisticTypeLabel, placeRouteEndParts, applyGeneralDriverPlaces, groundTransferTitle, groundRouteRealName, sortJourneysChrono, journeyWhenMs, earliestJourneyMs, sortFlightsChrono };';
+    + '\n;this.__x = { jsAttr, esc, setStartMs, parseDT, countdown, logisticTypeLabel, placeRouteEndParts, applyGeneralDriverPlaces, groundTransferTitle, groundRouteRealName, sortJourneysChrono, journeyWhenMs, earliestJourneyMs, sortFlightsChrono, packHotelBookingExtras, unpackHotelBookingExtras, hotelBookingExtrasIsPacked, hotelBookingRef };';
   vm.runInContext(src, sandbox, { filename: 'state.js' });
   return sandbox.__x;
 }
@@ -368,13 +359,13 @@ test('unknown PostgREST columns are identified so leftover journey fields can be
   assert.equal(rows[0].vehicle_details, 'Van');
 });
 
-test('ground route ends show a compact label over the real place name', () => {
+test('ground route ends show the place name over the compact kind', () => {
   const hotel = S.placeRouteEndParts('Hotel', 'The Midland Manchester');
-  assert.equal(hotel.primary, 'Hotel');
-  assert.equal(hotel.secondary, 'The Midland Manchester');
+  assert.equal(hotel.primary, 'The Midland Manchester');
+  assert.equal(hotel.secondary, 'Hotel');
   const venue = S.placeRouteEndParts('Venue', 'Heaton Park');
-  assert.equal(venue.primary, 'Venue');
-  assert.equal(venue.secondary, 'Heaton Park');
+  assert.equal(venue.primary, 'Heaton Park');
+  assert.equal(venue.secondary, 'Venue');
   const same = S.placeRouteEndParts('The Midland Manchester', 'The Midland Manchester');
   assert.equal(same.primary, 'The Midland Manchester');
   assert.equal(same.secondary, '');
@@ -382,11 +373,30 @@ test('ground route ends show a compact label over the real place name', () => {
   assert.equal(iata.primary, 'MAN');
   assert.equal(iata.secondary, 'Manchester Airport');
   const custom = S.placeRouteEndParts('Artist Entrance', "St Monica's High School");
-  assert.equal(custom.primary, 'Artist Entrance');
-  assert.equal(custom.secondary, "St Monica's High School");
+  assert.equal(custom.primary, "St Monica's High School");
+  assert.equal(custom.secondary, 'Artist Entrance');
   const nameOnly = S.placeRouteEndParts('', 'Heaton Park');
   assert.equal(nameOnly.primary, 'Heaton Park');
   assert.equal(nameOnly.secondary, '');
+});
+
+test('hotel booking extras pack times and multiple rooms for sync', () => {
+  const packed = S.packHotelBookingExtras({
+    checkInTime: '15:00',
+    checkOutTime: '11:00',
+    rooms: [
+      { id: 'a', room: '412', bookingRef: 'AAA', guests: 'Sam' },
+      { id: 'b', room: '508', bookingRef: 'BBB', guests: 'Alex' }
+    ]
+  });
+  assert.ok(S.hotelBookingExtrasIsPacked(packed));
+  const out = S.unpackHotelBookingExtras(packed);
+  assert.equal(out.checkInTime, '15:00');
+  assert.equal(out.checkOutTime, '11:00');
+  assert.equal(out.rooms.length, 2);
+  assert.equal(out.rooms[0].bookingRef, 'AAA');
+  const refs = S.hotelBookingRef({ rooms: out.rooms });
+  assert.equal(refs, 'AAA, BBB');
 });
 
 test('journeys in a section sort earliest-first by date and time', () => {
@@ -892,16 +902,6 @@ test('emptyOperateState has no bundled shows', () => {
   assert.equal((s.v2 && s.v2.shows) ? s.v2.shows.length : 0, 0);
 });
 
-test('compactGridItems removes blank rows and stops widgets overlapping', () => {
-  const grid = [
-    { id: 'a', x: 0, y: 0, w: 6, h: 4, size: 'medium' },
-    { id: 'b', x: 0, y: 12, w: 6, h: 4, size: 'medium' },
-  ];
-  const packed = compactGridItems(grid, 12);
-  assert.equal(packed.find((g) => g.id === 'b').y, 4);
-  assert.equal(packed.some((g, i, arr) => arr.some((o, j) => i !== j && g.x < o.x + o.w && g.x + g.w > o.x && g.y < o.y + o.h && g.y + g.h > o.y)), false);
-});
-
 test("today's schedule large is half width and double medium height", () => {
   const med = dimensionsForWidget('todaySchedule', 'medium');
   const large = dimensionsForWidget('todaySchedule', 'large');
@@ -909,62 +909,12 @@ test("today's schedule large is half width and double medium height", () => {
   assert.equal(large.h, med.h * 2);
   const inferred = normalizeWidgetSize('todaySchedule', undefined, 6, 8);
   assert.equal(inferred, 'large');
-  const fixed = reconcileGridItem({ id: 'todaySchedule', x: 0, y: 4, w: 12, h: 5, size: 'large' });
-  assert.equal(fixed.w, 6);
-  assert.equal(fixed.h, 8);
-});
-
-test('two medium widgets fit side by side on a twelve-column grid', () => {
-  const grid = [
-    { id: 'a', x: 0, y: 0, w: 6, h: 4, size: 'medium' },
-    { id: 'b', x: 6, y: 0, w: 6, h: 4, size: 'medium' },
-  ];
-  const packed = compactGridItems(grid, 12);
-  assert.equal(packed.find((g) => g.id === 'a').x, 0);
-  assert.equal(packed.find((g) => g.id === 'b').x, 6);
-  assert.equal(packed.find((g) => g.id === 'a').y, 0);
-  assert.equal(packed.find((g) => g.id === 'b').y, 0);
-});
-
-test('moveGridWidget places widgets side by side on the same row', () => {
-  const grid = [
-    { id: 'accommodation', x: 0, y: 0, w: 3, h: 2, size: 'small' },
-    { id: 'nextShow', x: 0, y: 2, w: 3, h: 2, size: 'small' },
-  ];
-  const next = moveGridWidget(grid, 'nextShow', 2, 0, 12);
-  const b = next.find((g) => g.id === 'nextShow');
-  assert.equal(b.x, 2);
-  assert.equal(b.y, 0);
-  assert.equal(next.find((g) => g.id === 'accommodation').x, 0);
 });
 
 test('three small widgets span one medium width; two mediums span one large width', () => {
   assert.equal(WIDGET_SIZE_PRESETS.small.w * 3, WIDGET_SIZE_PRESETS.medium.w);
   assert.equal(WIDGET_SIZE_PRESETS.small.h * 2, WIDGET_SIZE_PRESETS.medium.h);
   assert.equal(WIDGET_SIZE_PRESETS.medium.w * 2, WIDGET_SIZE_PRESETS.large.w);
-});
-
-test('snapGridX aligns medium widgets to columns 0 and 6 on a twelve-wide grid', () => {
-  assert.equal(snapGridX(0, 6, 12), 0);
-  assert.equal(snapGridX(5, 6, 12), 6);
-  assert.equal(snapGridX(6, 6, 12), 6);
-});
-
-test('placeGridWidgetAtPointer snaps to grid column under the pointer', () => {
-  const grid = [
-    { id: 'a', x: 0, y: 0, w: 6, h: 4, size: 'medium' },
-    { id: 'b', x: 0, y: 4, w: 6, h: 4, size: 'medium' },
-  ];
-  const container = {
-    getBoundingClientRect: () => ({ left: 100, top: 200, width: 612, height: 900 }),
-  };
-  const cell = pointerToGridCell(container, 100 + 320, 200 + 40, 12, 76, 12);
-  assert.equal(cell.x, 6);
-  assert.equal(cell.y, 0);
-  const next = placeGridWidgetAtPointer(grid, 'b', container, 100 + 320, 200 + 40, 12, 76);
-  const b = next.find((g) => g.id === 'b');
-  assert.equal(b.x, 6);
-  assert.equal(b.y, 0);
 });
 
 test('venueMapQuery prefers address then venue name with city', () => {
@@ -1225,41 +1175,3 @@ test('rates left at one-for-one by an old base switch are repaired', () => {
   assert.equal(fine.fx.EUR, 0.86);
 });
 
-test('a stacked half-width home layout fills both columns; custom layouts are kept', () => {
-  const stacked = [
-    { id: 'nextShow', x: 0, y: 0, w: 6, h: 3, size: 'medium' },
-    { id: 'todaySchedule', x: 0, y: 3, w: 6, h: 8, size: 'medium' },
-    { id: 'upcomingTravel', x: 0, y: 11, w: 6, h: 3, size: 'medium' },
-  ];
-  const packed = packStackedGrid(stacked, 12);
-  assert.deepEqual(packed.map(g => [g.id, g.x, g.y]), [
-    ['nextShow', 0, 0], ['todaySchedule', 6, 0], ['upcomingTravel', 0, 8],
-  ]);
-  const custom = [
-    { id: 'nextShow', x: 0, y: 0, w: 6, h: 3, size: 'medium' },
-    { id: 'todaySchedule', x: 6, y: 0, w: 6, h: 8, size: 'medium' },
-  ];
-  assert.deepEqual(packStackedGrid(custom, 12), custom);
-  assert.ok(displayGridLayout(stacked, 12).some(g => g.x > 0));
-});
-
-test('phone and tablet widgets stack full width; small widgets pair up', () => {
-  const grid = [
-    { id: 'nextShow', x: 0, y: 0, w: 6, h: 8, size: 'medium' },
-    { id: 'todaySchedule', x: 6, y: 0, w: 6, h: 8, size: 'medium' },
-    { id: 'upcomingTravel', x: 0, y: 8, w: 6, h: 8, size: 'medium' },
-  ];
-  for (const cols of [4, 8]) {
-    const out = displayGridLayout(grid, cols);
-    assert.ok(out.every(g => g.x === 0 && g.w === cols), `all full width at ${cols} cols`);
-    const ys = out.map(g => g.y);
-    assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
-    assert.equal(new Set(ys).size, out.length, 'one widget per row');
-  }
-  const smalls = flowNarrowGrid([
-    { id: 'a', x: 0, y: 0, w: 1, h: 2, size: 'small' },
-    { id: 'b', x: 0, y: 2, w: 1, h: 2, size: 'small' },
-    { id: 'c', x: 0, y: 4, w: 2, h: 4, size: 'medium' },
-  ], 4);
-  assert.deepEqual(smalls.map(g => [g.id, g.x, g.y, g.w]), [['a', 0, 0, 2], ['b', 2, 0, 2], ['c', 0, 2, 4]]);
-});

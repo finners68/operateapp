@@ -356,6 +356,38 @@ function ensureFlightPassengers(f){
 function flightPassengers(f){
   return ensureFlightPassengers(f);
 }
+/* Train legs use the same passengers[] shape as flights (name, seat, ticket). */
+function ensureTrainPassengers(l){
+  if(!l) return [];
+  if(!Array.isArray(l.passengers)) l.passengers = [];
+  const topPasses = Array.isArray(l.passes) ? l.passes : [];
+  if(l.passengers.length){
+    if(topPasses.length){
+      const claimed = new Set();
+      l.passengers.forEach(p => (p && p.passes || []).forEach(pass => {
+        if(pass && pass.id) claimed.add(pass.id);
+      }));
+      const orphans = topPasses.filter(p => p && p.id && !claimed.has(p.id));
+      if(orphans.length){
+        const first = l.passengers[0];
+        first.passes = (typeof mergePassesById === 'function')
+          ? mergePassesById(first.passes || [], orphans)
+          : [...(first.passes || []), ...orphans];
+      }
+      l.passes = [];
+    }
+    l.passengers.forEach(p => { if(p && !Array.isArray(p.passes)) p.passes = []; });
+    return l.passengers;
+  }
+  if(topPasses.length){
+    l.passengers = [{ id: uid('pax'), name: '', seat: '', passes: topPasses.slice() }];
+    l.passes = [];
+  }
+  return l.passengers;
+}
+function trainPassengers(l){
+  return ensureTrainPassengers(l);
+}
 function flightAllPasses(f){
   if(!f) return [];
   const fromPax = flightPassengers(f).flatMap(p => (p && p.passes) || []);
@@ -524,7 +556,9 @@ function showDayTimeline(e){
       from:f.from||'', to:f.to||'', code:f.code||'',
       title:route, sub:bits.join(' · '),
       done:!!f.done
-    }, stamp(parsed.time||'', parsed.date)));
+    }, /^\d{4}-/.test(String(f.dep||'').trim())
+      ? { time: parsed.time||'', trueDate: parsed.date, dayOffset: dateDiffDays(e.date, parsed.date) }
+      : stamp(parsed.time||'', parsed.date)));
   });
 
   if(e.hotel && (e.hotel.name||e.hotel.address||e.hotel.city||e.hotel.checkin)){
@@ -542,6 +576,7 @@ function showDayTimeline(e){
     const label = driverJourneyLabel(d);
     if(!(d.time||label||d.name||d.noGround||d.from||d.to)) return;
     const id = d.id || ('i'+idx);
+    const groundDate = groundTrueDate(e, d);
     const arrangeSub = typeof groundArrangeSummary === 'function' ? groundArrangeSummary(d) : 'Arrange at time';
     rows.push(Object.assign({
       id:'auto:drv:'+id, auto:true, kind:'transport', icon:'car', refId:id,
@@ -549,7 +584,7 @@ function showDayTimeline(e){
       title:label||(d.noGround?'Ground':(d.name||'Ground')),
       sub:d.noGround?arrangeSub:[d.name,d.vehicle].filter(Boolean).join(' · '),
       done:!!d.done
-    }, stamp(d.time||'', d.date)));
+    }, { time: d.time||'', trueDate: groundDate, dayOffset: dateDiffDays(e.date, groundDate) }));
   });
 
   ((e.advance&&e.advance.schedule)||[]).forEach((s,i)=>{
@@ -591,12 +626,7 @@ function showDayTimeline(e){
     }, stamp(s.time||'', s.date)));
   });
 
-  rows.sort((a,b)=>{
-    const ka=showTimelineSortKey(e,a), kb=showTimelineSortKey(e,b);
-    if(ka!==kb) return ka-kb;
-    return String(a.title||'').localeCompare(String(b.title||''));
-  });
-  return rows;
+  return sortShowTimeline(e, rows);
 }
 function showTimelineStepDate(e, step){
   if(!step) return (e && e.date) || '';
@@ -1027,6 +1057,47 @@ function packLogisticInfo(e){
   }
   return e.info || null;
 }
+const HOTEL_BOOKING_EXTRAS_V = 3;
+function hotelBookingExtrasIsPacked(raw){
+  if(!raw || typeof raw !== 'string' || raw[0] !== '{') return false;
+  try{
+    const o = JSON.parse(raw);
+    return o && o.v === HOTEL_BOOKING_EXTRAS_V;
+  }catch(err){
+    return false;
+  }
+}
+function packHotelBookingExtras(h){
+  if(!h) return null;
+  const checkInTime = String(h.checkInTime || h.checkIn || '').trim();
+  const checkOutTime = String(h.checkOutTime || h.checkOut || '').trim();
+  const rooms = (Array.isArray(h.rooms) ? h.rooms : []).map(r => ({
+    id: String((r && r.id) || '').trim(),
+    room: String((r && r.room) || '').trim(),
+    bookingRef: String((r && (r.bookingRef || r.ref)) || '').trim(),
+    guests: String((r && r.guests) || '').trim(),
+    notes: String((r && r.notes) || '').trim()
+  })).filter(r => r.room || r.bookingRef || r.guests || r.notes);
+  if(!checkInTime && !checkOutTime && !rooms.length) return null;
+  return JSON.stringify({ v: HOTEL_BOOKING_EXTRAS_V, checkInTime, checkOutTime, rooms });
+}
+function unpackHotelBookingExtras(raw){
+  const out = { checkInTime: '', checkOutTime: '', rooms: [] };
+  if(!hotelBookingExtrasIsPacked(raw)) return out;
+  try{
+    const o = JSON.parse(raw);
+    out.checkInTime = String(o.checkInTime || '').trim();
+    out.checkOutTime = String(o.checkOutTime || '').trim();
+    out.rooms = (Array.isArray(o.rooms) ? o.rooms : []).map(r => ({
+      id: String((r && r.id) || uid('hrm')),
+      room: String((r && r.room) || '').trim(),
+      bookingRef: String((r && (r.bookingRef || r.ref)) || '').trim(),
+      guests: String((r && r.guests) || '').trim(),
+      notes: String((r && r.notes) || '').trim()
+    })).filter(r => r.room || r.bookingRef || r.guests || r.notes);
+  }catch(err){}
+  return out;
+}
 function normalizeLogisticItem(e){
   if(!e || (e.kind!=='travel' && e.kind!=='stay')) return;
   unpackLogisticInfoFields(e);
@@ -1130,7 +1201,7 @@ function flightRouteEndParts(code, name){
   }
   return { primary: primary || '?', secondary };
 }
-/* Compact label on top (Hotel / Venue / IATA); real place name underneath when it adds information. */
+/* Real place name on top; compact kind (Hotel, Venue, …) underneath when both are known. */
 function placeRouteEndParts(compact, realName){
   const c = displayPlaceLabel(compact) || String(compact || '').trim();
   const n = displayPlaceLabel(realName) || String(realName || '').trim();
@@ -1142,7 +1213,7 @@ function placeRouteEndParts(compact, realName){
   if(!n || !c || n.toLowerCase() === c.toLowerCase()){
     return { primary: c || n || '?', secondary: '' };
   }
-  return { primary: c, secondary: n };
+  return { primary: n, secondary: c };
 }
 /* Codes on one row with the connector; city names sit under each code, centred, with no second rail. */
 function travelRouteStackedHtml(fromCode, fromName, toCode, toName, mode){
@@ -1326,6 +1397,39 @@ function showItemTrueDate(e, hhmm, explicitDate?){
   if(isPostMidnightOnShow(e, hhmm)) return addDaysYmd(e.date, 1);
   return explicitDate || e.date;
 }
+/* The calendar day of a car on a show. Around a late set, a morning clock time
+   could be either day. For an airport car the flight settles it: the car goes on
+   the day whose flight it meets. Without a match, the usual guess stands. */
+function groundTrueDate(e, d){
+  const guess = showItemTrueDate(e, d && d.time, d && d.date);
+  if(!e || !d || !isPostMidnightOnShow(e, d.time)) return guess;
+  const next = addDaysYmd(e.date, 1);
+  if(d.date && d.date !== e.date && d.date !== next) return guess;
+  const isAirport = (kind, place) => String(kind || '').toLowerCase() === 'airport' || generalizePlaceLabel(place, e) === 'Airport';
+  const toAirport = isAirport(d.toKind, d.to), fromAirport = isAirport(d.fromKind, d.from);
+  if(toAirport === fromAirport) return guess;
+  const moments = [];
+  const add = (dep, arr) => {
+    const raw = String((fromAirport && arr) || dep || '').trim();
+    if(!/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}/.test(raw)) return;
+    const at = parseDT(raw.slice(0, 10), raw.slice(11, 16));
+    if(at) moments.push(at.getTime());
+  };
+  (e.flights || []).forEach(f => { if(f) add(f.dep, f.arr); });
+  ((store && store.events) || []).forEach(l => {
+    if(l && l.showId === e.id && isPlaneLeg(l) && l.start) add(l.date + ' ' + l.start, l.arr || l.arrival);
+  });
+  const meetsFlight = day => {
+    const car = parseDT(day, d.time);
+    return !!car && moments.some(ms => {
+      const wait = fromAirport ? car.getTime() - ms : ms - car.getTime();
+      return wait >= 0 && wait <= 6 * 3600000;
+    });
+  };
+  const onShowDay = meetsFlight(e.date), onNextDay = meetsFlight(next);
+  if(onShowDay === onNextDay) return guess;
+  return onShowDay ? e.date : next;
+}
 function showSetStartDate(e){
   return (typeof resolveSetStartDate === 'function') ? resolveSetStartDate(e) : (e && e.date) || '';
 }
@@ -1350,13 +1454,35 @@ function showTimelineSortKey(e, item){
     // A hotel check-in goes mid-afternoon; anything else goes at midday.
     const hasDay = item && (item.dayOffset != null || item.trueDate || item.date);
     if(!hasDay) return 100000;
-    mins = item.kind === 'hotel' ? 15 * 60 : 12 * 60;
+    mins = (item.kind === 'hotel' || item.kind === 'stay') ? 15 * 60 : 12 * 60;
   }
   const trueDate = (item && (item.trueDate || item.date)) || showItemTrueDate(e, time, item && item.date);
   const offset = (item && item.dayOffset != null)
     ? Number(item.dayOffset)
     : dateDiffDays(e && e.date, trueDate);
   return (Number.isFinite(offset) ? offset : 0) * 1440 + mins;
+}
+/* A show's steps in order. A hotel check-in without a time goes mid-afternoon,
+   but never before the journey that gets you there, nor after you leave again. */
+function sortShowTimeline(e, rows){
+  const keys = new Map<EngineRow, number>(rows.map(r => [r, showTimelineSortKey(e, r)]));
+  const dayOf = r => Number(r.dayOffset) || 0;
+  const place = (r, end) => generalizePlaceLabel(r[end] || (r.ref && r.ref[end]), e);
+  const isCar = r => (r.kind === 'transport' || r.kind === 'travel') && r.icon === 'car';
+  const isPlane = r => r.kind === 'flight' || (r.kind === 'travel' && (r.icon || 'plane') === 'plane');
+  const set = rows.find(r => r.kind === 'set' && r.time);
+  const setKey = set ? keys.get(set) : Infinity;
+  rows.filter(r => (r.kind === 'hotel' || r.kind === 'stay') && !r.time).forEach(hotel => {
+    const sameDay = rows.filter(r => r !== hotel && r.time && dayOf(r) === dayOf(hotel)).sort((a, b) => keys.get(a) - keys.get(b));
+    const flights = sameDay.filter(r => isPlane(r) && keys.get(r) < setKey);
+    const arrival = sameDay.find(r => isCar(r) && place(r, 'to') === 'Hotel' && place(r, 'from') !== 'Venue') || flights[flights.length - 1];
+    const arrived = arrival ? keys.get(arrival) : -Infinity;
+    const leaving = sameDay.find(r => isCar(r) && place(r, 'from') === 'Hotel' && place(r, 'to') !== 'Airport' && keys.get(r) > arrived);
+    let key = keys.get(hotel);
+    if(leaving) key = Math.min(key, keys.get(leaving) - 0.5);
+    keys.set(hotel, Math.max(key, arrived + 0.5));
+  });
+  return rows.sort((a, b) => (keys.get(a) - keys.get(b)) || String(a.title || '').localeCompare(String(b.title || '')));
 }
 /* True set-start time in ms. A set in the small hours (before 06:00) is
    played the morning *after* the show's listed day — a show dated Thursday
@@ -1439,8 +1565,17 @@ function formatHotelAddress(h, opts: EngineRow={}){
 }
 function hotelBookingRef(h){
   if(!h) return '';
-  return (h.conf || h.bookingRef || '').toString().trim();
+  const top = (h.conf || h.bookingRef || '').toString().trim();
+  if(top) return top;
+  const rooms = Array.isArray(h.rooms) ? h.rooms : [];
+  const refs = rooms.map(r => String((r && r.bookingRef) || '').trim()).filter(Boolean);
+  if(refs.length === 1) return refs[0];
+  if(refs.length > 1) return refs.join(', ');
+  return '';
 }
+window.packHotelBookingExtras = packHotelBookingExtras;
+window.unpackHotelBookingExtras = unpackHotelBookingExtras;
+window.hotelBookingExtrasIsPacked = hotelBookingExtrasIsPacked;
 function relDay(dstr){
   const d = parseDT(dstr); if(!d) return '';
   const today = new Date(); today.setHours(0,0,0,0);
@@ -1799,15 +1934,48 @@ function runContainsDate(run: any, ymd: string){
   const start = String(run.start || '').slice(0, 10);
   const end = String(run.end || start || '').slice(0, 10);
   if(!start) return false;
-  return ymd >= start && ymd <= end;
+  if(ymd < start) return false;
+  return ymd <= end || (dateDiffDays(end, ymd) <= 3 && ymd <= runLastDay(run));
+}
+/** Last day of a tour including the journey home, which can be after the last show.
+    Small-hours cars belong to the show night, so they do not add a day. */
+function runLastDay(run: any){
+  const end = String(run && run.end || '').slice(0, 10);
+  const last = run && run.shows && run.shows[run.shows.length - 1];
+  if(!end || !last) return end;
+  const limit = addDaysYmd(end, 3);
+  let day = end;
+  const add = (date, time) => {
+    const d = String(date || '').slice(0, 10), mins = clockMinutes(time);
+    if(d > day && d <= limit && mins != null && mins >= 6 * 60) day = d;
+  };
+  (last.flights || []).forEach(f => {
+    [f && f.dep, f && f.arr].forEach(raw => { const p = flightParseDep(raw, ''); add(p.date, p.time); });
+  });
+  showDrivers(last).forEach(d => add(groundTrueDate(last, d), d.time));
+  ((store && store.events) || []).forEach(l => {
+    if(l && l.kind === 'travel' && l.showId === last.id) add(l.date, l.start);
+  });
+  return day;
 }
 
 /** Tour whose date range includes today — no manual “Trip Mode” toggle. */
 function currentRun(ymd?: string){
   const day = String(ymd || currentRunYmd() || '').slice(0, 10);
   if(!day) return null;
-  const onDay = runs().filter(r => runContainsDate(r, day));
-  if(!onDay.length) return null;
+  const all = runs();
+  const onDay = all.filter(r => runContainsDate(r, day));
+  if(!onDay.length){
+    if(ymd) return null;
+    /* Past midnight on the last night: still on tour until the set is over and
+       there has been time to get back. */
+    const now = Date.now();
+    return all.find(r => {
+      const last = r.shows[r.shows.length - 1];
+      const end = r.end < day ? showSetEndMs(last) : null;
+      return end != null && now < end + 2 * 3600000;
+    }) || null;
+  }
   const withShowToday = onDay.find(r => (r.shows || []).some((s: any) => String(s.date || '').slice(0, 10) === day));
   return withShowToday || onDay[0];
 }
@@ -1827,7 +1995,10 @@ function runTimeline(run){
     const show = run.shows.find(s=>s.id===e.showId);
     const time = e.start||(e.info&&(e.info.match(/(\d{1,2}:\d{2})/)||[])[1])||'';
     const showDate = (show && show.date) || e.date;
-    const trueDate = show ? showItemTrueDate(show, time, e.date) : e.date;
+    const icon = e.icon || 'plane';
+    const trueDate = !show || (e.kind==='travel' && icon==='plane' && e.date) ? e.date
+      : e.kind==='travel' && icon==='car' ? groundTrueDate(show, { time, date:e.date, from:e.from, to:e.to, fromKind:e.fromKind, toKind:e.toKind })
+      : showItemTrueDate(show, time, e.date);
     return {id:e.id, kind:e.kind, date:e.date, showId:e.showId||null, showDate, trueDate, dayOffset:dateDiffDays(showDate, trueDate), time, title:d.title, sub: e.kind==='travel' ? [d.primary, sub].filter(Boolean).join(' · ') : sub, icon:e.icon||(e.kind==='stay'?'bed':'plane'), done:!!e.done, ref:e};
   }).filter(r=>{
     if(r.kind==='travel' && (r.icon||'plane')==='plane'){
@@ -1857,7 +2028,7 @@ function runTimeline(run){
         rows.push({id:'shflt_'+f.id, kind:'travel', icon:'plane', date:fltDate, showId:s.id, showDate:s.date, trueDate:fltDate, dayOffset:dateDiffDays(s.date, fltDate), time:parts[1]||(parts[0]&&parts[0].includes(':')&&!parts[0].includes('-')?parts[0]:'')||'',
           title:(f.from&&f.to)?f.from+' → '+f.to:(f.code||'Flight'),
           sub:[f.code, f.gate?('Gate '+f.gate):'', f.terminal?('Term '+f.terminal):'', paxSub].filter(Boolean).join(' · '),
-          done:!!f.done, embedded:true, ref:Object.assign({kind:'travel', icon:'plane', showId:s.id, to:f.to, from:f.from, embedded:true, passes, flightNo:f.code||'', terminal:f.terminal||'', gate:f.gate||'', fstatus:f.fstatus||'', delay:f.delay||'', fiUpdated:f.fiUpdated||null}, f)});
+          done:!!f.done, embedded:true, ref:Object.assign({kind:'travel', icon:'plane', showId:s.id, to:f.to, from:f.from, embedded:true, flightNo:f.code||'', terminal:f.terminal||'', gate:f.gate||'', fstatus:f.fstatus||'', delay:f.delay||'', fiUpdated:f.fiUpdated||null}, f, {passes})});
       });
     }
     if(!hasStay.has(s.id) && s.hotel && (s.hotel.name||s.hotel.address||s.hotel.city)){
@@ -1874,7 +2045,7 @@ function runTimeline(run){
         ensureDriverLocations(d);
         if(!d.time) return;
         const label = driverJourneyLabel(d);
-        const drvDate = showItemTrueDate(s, d.time, d.date);
+        const drvDate = groundTrueDate(s, d);
         rows.push({id:'shdrv_'+d.id, kind:'travel', icon:'car', date:drvDate, showId:s.id, showDate:s.date, time:d.time,
           title:label||(d.noGround?'Ground':(d.name||'Ground')),
           sub:d.noGround?(typeof groundArrangeSummary==='function'?groundArrangeSummary(d):'Arrange at time'):[d.name, d.phone].filter(Boolean).join(' · '),
@@ -1896,20 +2067,12 @@ function runTimeline(run){
       endTime:s.endTime||'', endDate:showSetEndDate(s)
     });
   });
-  rows.sort((a,b)=>{
-    const da = a.showDate || a.date || '';
-    const db = b.showDate || b.date || '';
-    if(da!==db) return da.localeCompare(db);
-    const ia = run.shows.findIndex(s=>s.id===(a.showId||(a.ref&&a.ref.showId)));
-    const ib = run.shows.findIndex(s=>s.id===(b.showId||(b.ref&&b.ref.showId)));
-    if(ia!==ib && ia>=0 && ib>=0) return ia-ib;
-    const show = run.shows[ia>=0?ia:ib] || { date: da };
-    return showTimelineSortKey(show, a) - showTimelineSortKey(show, b);
-  });
-  return rows;
+  /* Shows are already in date order, and every row belongs to one of them. */
+  return run.shows.flatMap(s => sortShowTimeline(s, rows.filter(r => r.showId === s.id)));
 }
-function runProgress(run){
-  const tl = runTimeline(run); const pk = store.packing||[];
+/* `steps`: the run's timeline, when the caller has already built it. */
+function runProgress(run, steps?){
+  const tl = Array.isArray(steps) ? steps : runTimeline(run); const pk = store.packing||[];
   const all = tl.length + pk.length; if(!all) return {pct:0,done:0,total:0};
   const done = tl.filter(r=>r.done).length + pk.filter(p=>p.done).length;
   return {pct:Math.round(done/all*100), done, total:all};
@@ -2308,5 +2471,6 @@ function migrate(){
   w.currentRun = currentRun;
   w.runInProgress = runInProgress;
   w.runContainsDate = runContainsDate;
+  w.runLastDay = runLastDay;
 })();
 

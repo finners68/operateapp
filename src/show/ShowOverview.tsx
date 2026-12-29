@@ -65,7 +65,7 @@ function overviewSteps(show: any){
       done: !!l.done,
     });
   });
-  return steps.sort((a: any, b: any) => call('showTimelineSortKey', show, a) - call('showTimelineSortKey', show, b));
+  return call('sortShowTimeline', show, steps) || steps;
 }
 
 function Block({ title, className, link, children }: { title: string; className?: string; link?: { label: string; onClick: () => void }; children: ReactNode }){
@@ -136,11 +136,6 @@ function Readiness({ show }: { show: any }){
   const canEdit = useCanEditShow(show);
   if(show.status === 'cancelled'){
     return <Block title="Show readiness" className="is-lead"><p className="show-brief-empty">This show is cancelled.</p></Block>;
-  }
-  /* A day's grace, so a set that runs past midnight is still live. */
-  const graceEnd = new Date(`${show.date}T23:59`).getTime() + 86400000;
-  if(graceEnd < Date.now()){
-    return <Block title="Show readiness" className="is-lead"><p className="show-brief-empty">This show has taken place.</p></Block>;
   }
   const legs = showLegs(show);
   const travel = legs.filter((l) => l.kind === 'travel');

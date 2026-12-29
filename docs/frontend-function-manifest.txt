@@ -171,6 +171,7 @@ removeDriver
 removeHomeHeader
 removeHotel
 removePromoter
+renameAttachment
 render
 renderDatePickerBody
 renderNav
@@ -244,6 +245,7 @@ toggleTripCheck
 tripMenu
 unwrapMakeItineraryPayload
 uploadAttachment
+uploadAttachmentFiles
 uploadHomeHeader
 uploadPass
 val

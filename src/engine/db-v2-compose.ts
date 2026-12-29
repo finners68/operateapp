@@ -20,6 +20,7 @@ function showDisplay(show, venue, artist){
     kind: 'show',
     date: show.show_date,
     artist: artist?.display_name || '',
+    artistId: show.primary_artist_id || null,
     tripId: show.tour_id || null,
     status: V2_SHOW_STATUS_TO_STORE[show.show_status] || show.show_status,
     color: show.color_key,
@@ -180,6 +181,14 @@ async function composeViewFromV2(v2, opts){
   (v2.hotel_booking_shows || []).forEach(hbs => {
     (bookingShowsByBooking[hbs.hotel_booking_id] = bookingShowsByBooking[hbs.hotel_booking_id] || []).push(hbs);
   });
+  const roomsByBooking = {};
+  (v2.hotel_booking_rooms || []).forEach(r => {
+    if(!r || !r.hotel_booking_id) return;
+    (roomsByBooking[r.hotel_booking_id] = roomsByBooking[r.hotel_booking_id] || []).push(r);
+  });
+  Object.keys(roomsByBooking).forEach(bid => {
+    roomsByBooking[bid].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+  });
 
   const embeddedHotelByShow = {};
   const stayEvents = [];
@@ -204,6 +213,24 @@ async function composeViewFromV2(v2, opts){
       const showUuid = links[0]?.show_id;
       if(showUuid){
         const bookingRef = b.booking_reference || '';
+        const extras = typeof unpackHotelBookingExtras === 'function'
+          ? unpackHotelBookingExtras(b.booking_notes)
+          : { checkInTime: '', checkOutTime: '', rooms: [] };
+        const dbRooms = (roomsByBooking[b.id] || []).map(r => ({
+          id: r.id,
+          room: r.room_label || '',
+          bookingRef: r.booking_reference || '',
+          guests: r.guest_names || '',
+          notes: r.room_notes || ''
+        }));
+        const checkInTime = (typeof v2ClockFromDb === 'function' ? v2ClockFromDb(b.check_in_time) : '')
+          || extras.checkInTime || '';
+        const checkOutTime = (typeof v2ClockFromDb === 'function' ? v2ClockFromDb(b.check_out_time) : '')
+          || extras.checkOutTime || '';
+        const rooms = dbRooms.length ? dbRooms : (extras.rooms || []);
+        const notesFromBooking = (typeof hotelBookingExtrasIsPacked === 'function' && hotelBookingExtrasIsPacked(b.booking_notes))
+          ? ''
+          : b.booking_notes;
         embeddedHotelByShow[showUuid] = {
           name: h?.hotel_name || '',
           address: h?.address_line_1 || '',
@@ -214,12 +241,15 @@ async function composeViewFromV2(v2, opts){
           country: h?.country_code || '',
           checkin: b.check_in_date,
           checkout: b.check_out_date,
+          checkInTime,
+          checkOutTime,
+          rooms,
           done: b.is_done,
           bookingRef,
           conf: bookingRef,
           notes: (typeof noteItemsFromDb === 'function'
-            ? (noteItemsFromDb(b.room_notes) || noteItemsFromDb(h?.hotel_notes) || (typeof b.booking_notes === 'string' ? b.booking_notes : ''))
-            : (b.room_notes || b.booking_notes || h?.hotel_notes || '')),
+            ? (noteItemsFromDb(b.room_notes) || noteItemsFromDb(h?.hotel_notes) || (typeof notesFromBooking === 'string' ? notesFromBooking : ''))
+            : (b.room_notes || notesFromBooking || h?.hotel_notes || '')),
           phone: h?.phone_number || '',
           email: h?.email_address || '',
           _bookingId: b.id,
@@ -671,8 +701,21 @@ async function composeViewFromV2(v2, opts){
       pickup: (j.ground_details && j.ground_details.pickup_instructions) || '',
       vehicle: (j.ground_details && j.ground_details.vehicle_details) || '',
       fstatus: j.journey_status || '',
-      delay: j.delay_description || ''
+      delay: j.delay_description || '',
+      routeGroupId: j.route_group_id || '',
+      routeIndex: j.route_index != null ? Number(j.route_index) : undefined,
+      routeTotal: j.route_total != null ? Number(j.route_total) : undefined
     };
+    if(j.journey_type === 'rail'){
+      it.passengers = await passengersFromJourney(j);
+      /* Tickets sit on each passenger, same as flights. Keep leftover
+         journey-level tickets for older rail rows with no passenger list. */
+      const claimed = new Set();
+      (it.passengers || []).forEach(p => (p.passes || []).forEach(pass => {
+        if(pass && pass.id) claimed.add(pass.id);
+      }));
+      it.passes = (it.passes || []).filter(p => p && p.id && !claimed.has(p.id));
+    }
     const travelDriver = (journeyContactByJourney[j.id] || []).find(x => x && x.contact_role === 'driver');
     const travelContact = travelDriver ? contactById[travelDriver.contact_id] : null;
     if(travelContact){
@@ -694,8 +737,8 @@ async function composeViewFromV2(v2, opts){
       date: b.check_in_date,
       showId: st.showId,
       title: h?.hotel_name || 'Accommodation',
-      start: '',
-      end: '',
+      start: v2ClockFromDb(b.check_in_time),
+      end: v2ClockFromDb(b.check_out_time),
       icon: 'bed',
       allDay: true,
       done: b.is_done,
@@ -703,7 +746,8 @@ async function composeViewFromV2(v2, opts){
       place: h?.hotel_name || '',
       addr: [h?.address_line_1, h?.city, h?.postal_code].filter(Boolean).join(', '),
       bookingRef: b.booking_reference || '',
-      info: b.check_in_date || '',
+      info: typeof noteItemsFromDb === 'function' ? noteItemsFromDb(b.room_notes) : (b.room_notes || ''),
+      endDate: b.check_out_date || b.check_in_date,
       _hotelId: h?.id
     };
     if(typeof normalizeLogisticItem === 'function') normalizeLogisticItem(it);

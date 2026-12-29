@@ -9,9 +9,9 @@ import {
   collectAccommodationBookings, formatStayWhen, hotelConfirmationPass, pickAccommodation, statusLabel,
 } from './accommodation.js';
 import {
-  collectJourneys, formatJourneyWhen, journeyBoardingPass, journeyCountdown, journeyDurationText,
+  collectJourneys, formatJourneyWhen, journeyBoardingPass, 
   journeyDetailLines, journeyEndpointHints,
-  journeyPassengerSummary, journeyPlaceDisplay, journeyRoutePlaceLabel, journeyStatusLabel,
+  journeyPassengerSummary, journeyStatusLabel,
   journeySupportingChips, pickNextJourney,
 } from './upcomingTravel.js';
 import {
@@ -28,22 +28,23 @@ import {
 import { LiveTimelineStepRow, TimelineDayRow } from '../show/timelineShared.jsx';
 import { openTimelineStep } from '../show/openTimelineStep.js';
 import {
-  HOME_GRID_BASE_COLS, HOME_GRID_ROW_PX, appendGridWidget, packStackedGrid,   compactGridItems, colsForViewportWidth,
-  dimensionsForWidget, displayGridItem, displayGridLayout, listCapForWidget, reconcileGridItem,
-  placeGridWidgetAtPointer,
-  removeGridWidget, replaceGridWidgetId, setWidgetSize, sizeTitle, sizeToDensity,
-  sortGridItems, storeGridItem, widgetSizeOptions,
+  HOME_GRID_BASE_COLS, colsForViewportWidth, listCapForWidget, sizeTitle, sizeToDensity, widgetSizeOptions,
 } from './homeWidgetGrid.js';
+import {
+  addToOrder, fitInOrder, gridFromOrder, orderAtPointer, orderFromGrid, resizeInOrder, swapInOrder,
+} from './widgetOrder.js';
 import {
   availableHomeWidgets, homeWidgetMeta, readHomeWidgetGrid, resetHomeWidgetLayout,
   swapOptionsForWidget, writeHomeWidgetGrid,
 } from './homeWidgetMeta.js';
+import { TravelTicket } from './TravelTicket.jsx';
 import { DailyOverview, buildDailyOverviewLines } from './dailyOverview.jsx';
 import {
   DateTile, WidgetAction, WidgetActions, WidgetEmpty, WidgetFacts, WidgetHead, WidgetLink, WidgetPill,
   initialsOf, nightsBetween,
 } from './widgetKit.jsx';
 
+import { readHomeOnce } from './homeData.js';
 import { clickableProps } from '../components/clickable.js';
 function useStoreTick(){
   return useSyncExternalStore(
@@ -201,7 +202,7 @@ function NextShowHero({ show, density = 'default' }: Record<string, any>){
     <WidgetHead
       icon="music"
       label="Next show"
-      meta={<>{countdownLine ? <WidgetPill tone="accent">{countdownLine}</WidgetPill> : null}{!compact ? showStatusPill(show) : null}</>}
+      meta={compact ? null : <>{countdownLine ? <WidgetPill tone="accent">{countdownLine}</WidgetPill> : null}{showStatusPill(show)}</>}
     />
   );
 
@@ -213,6 +214,7 @@ function NextShowHero({ show, density = 'default' }: Record<string, any>){
           {show.date ? <DateTile ymd={show.date} size="sm" /> : null}
           <div className="wg-show-text">
             <h3 className="wg-title">{title}</h3>
+            {countdownLine ? <span className="wg-sub wg-num">{countdownLine}</span> : null}
             {show.setTime ? <span className="wg-sub wg-num">Set {show.setTime}</span> : null}
           </div>
         </div>
@@ -287,7 +289,7 @@ function NextShowHero({ show, density = 'default' }: Record<string, any>){
               </span>
               <span className="wg-person-acts">
                 {primary.phone ? (
-                  <button type="button" className="wg-icon-btn is-call" title="Call" aria-label={`Call ${primary.name}`} onClick={() => call('callNumber', primary.phone)}>
+                  <button type="button" className="wg-icon-btn" title="Call" aria-label={`Call ${primary.name}`} onClick={() => call('callNumber', primary.phone)}>
                     <Icon name="phone" size={15} />
                   </button>
                 ) : null}
@@ -347,65 +349,12 @@ function travelActions(journey: any, pass: any, onOpen: () => void){
   );
 }
 
-function TravelTicket({ journey }: Record<string, any>){
-  const raw = journey.rawFlight || journey.rawLeg || journey.rawDriver || journey.rawStep?.ref;
-  const depLabel = journeyRoutePlaceLabel(journey.depPlace, raw, 'from');
-  const arrLabel = journeyRoutePlaceLabel(journey.arrPlace, raw, 'to');
-  const dep = journeyPlaceDisplay(depLabel);
-  const arr = journeyPlaceDisplay(arrLabel);
-  const duration = journeyDurationText(journey);
-  const cd = (journey.status || 'upcoming') === 'upcoming' && journey.depMs ? journeyCountdown(journey.depMs) : null;
-  const end = (p: any, label: string, date: any, time: any, cls: string) => {
-    const code = p.code || '';
-    const name = p.label || label || '';
-    return (
-      <div className={`wg-ticket-end ${cls}${code ? '' : ' is-long'}`}>
-        <span className="wg-ticket-code">{code || name || '—'}</span>
-        {code && name && name.toUpperCase() !== code ? <span className="wg-ticket-place">{name}</span> : null}
-        {time ? <span className="wg-ticket-time">{time}</span> : null}
-        {date ? <span className="wg-ticket-date">{fmtDate ? fmtDate(date) : date}</span> : null}
-      </div>
-    );
-  };
-  const stub = [
-    journey.detail ? { k: journey.typeLabel === 'Flight' ? 'Flight' : 'Service', v: journey.detail } : null,
-    journey.provider ? { k: journey.typeLabel === 'Car transfer' ? 'Vehicle' : 'Operator', v: journey.provider } : null,
-    journey.bookingRef ? { k: 'Booking', v: journey.bookingRef } : null,
-    cd ? { k: 'Departs in', v: `${cd.txt}${cd.unit || ''}` } : null,
-  ].filter(Boolean).slice(0, 3) as any[];
-  return (
-    <div className="wg-ticket">
-      <div className="wg-ticket-route">
-        {end(dep, depLabel, journey.depDate, journey.depTime, 'is-dep')}
-        <div className="wg-ticket-mid" aria-hidden>
-          <span className="wg-ticket-line"><Icon name={journey.icon || 'planeTop'} size={16} /></span>
-          {duration ? <span className="wg-ticket-dur">{duration}</span> : null}
-        </div>
-        {end(arr, arrLabel, journey.arrDate, journey.arrTime, 'is-arr')}
-      </div>
-      {stub.length ? (
-        <>
-          <div className="wg-ticket-tear" />
-          <div className="wg-ticket-stub">
-            {stub.map((s: any) => (
-              <div key={s.k} className="wg-stub-item">
-                <span className="wg-stub-k">{s.k}</span>
-                <span className="wg-stub-v">{s.v}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
 function UpcomingTravelWidget({ journey, density = 'default' }: Record<string, any>){
   const expanded = density === 'expanded';
   if(!journey){
     return (
       <div className="wg">
-        <WidgetHead icon="planeTop" tone="blue" label="Upcoming travel" />
+        <WidgetHead icon="planeTop" label="Upcoming travel" />
         <WidgetEmpty icon="planeTop" title="No travel booked" sub="Flights, trains and transfers on your shows appear here." />
       </div>
     );
@@ -416,9 +365,8 @@ function UpcomingTravelWidget({ journey, density = 'default' }: Record<string, a
   const head = (
     <WidgetHead
       icon={journey.icon || 'planeTop'}
-      tone="blue"
       label={journey.typeLabel ? `Next ${String(journey.typeLabel).toLowerCase()}` : 'Upcoming travel'}
-      meta={<WidgetPill tone={status === 'ongoing' ? 'blue' : 'neutral'}>{journeyStatusLabel(status)}</WidgetPill>}
+      meta={status === 'upcoming' ? null : <WidgetPill tone={status === 'ongoing' ? 'blue' : 'neutral'}>{journeyStatusLabel(status)}</WidgetPill>}
       action={journey.showId ? <WidgetLink onClick={openDetails}>Details</WidgetLink> : null}
     />
   );
@@ -449,7 +397,7 @@ function UpcomingTravelWidget({ journey, density = 'default' }: Record<string, a
               <div className="wg-pax">
                 {passengers.map((p: any) => (
                   <div key={p.key} className="wg-pax-row">
-                    <span className="wg-avatar is-driver" style={{ width: 28, height: 28, fontSize: 11 }}>{initialsOf(p.name)}</span>
+                    <span className="wg-avatar" style={{ width: 28, height: 28, fontSize: 11 }}>{initialsOf(p.name)}</span>
                     <span className="wg-pax-name">{p.name}</span>
                     {p.seat ? <span className="wg-pax-seat">Seat {p.seat}</span> : null}
                   </div>
@@ -470,7 +418,7 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
   if(!booking){
     return (
       <div className="wg">
-        <WidgetHead icon="bed" tone="teal" label="Accommodation" />
+        <WidgetHead icon="bed" label="Hotel" />
         <WidgetEmpty icon="bed" title="No hotel booked" sub="Add a hotel on a show to see it here before check-in." />
       </div>
     );
@@ -502,9 +450,8 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
   const head = (
     <WidgetHead
       icon="bed"
-      tone="teal"
-      label="Accommodation"
-      meta={<WidgetPill tone={status === 'staying' ? 'green' : 'neutral'}>{statusLabel(status)}</WidgetPill>}
+      label="Hotel"
+      meta={status === 'upcoming' ? null : <WidgetPill tone={status === 'staying' ? 'green' : 'neutral'}>{statusLabel(status)}</WidgetPill>}
       action={!compact && booking.showId ? <WidgetLink onClick={openDetails}>Details</WidgetLink> : null}
     />
   );
@@ -517,7 +464,7 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
   if(compact){
     return (
       <div {...clickableProps} className="wg wg-stay is-small tap" onClick={openDetails}>
-        <WidgetHead icon="bed" tone="teal" label={nights ? `${nights} night${nights === 1 ? '' : 's'}` : 'Hotel'} />
+        <WidgetHead icon="bed" label="Hotel" />
         <div className="wg-stay-name"><h3 className="wg-title">{booking.name}</h3></div>
         <div className="wg-stay-rows">
           <div className="wg-stay-row"><span className="wg-stay-k">In</span><span className="wg-stay-v">{dateOf(booking.checkin)}</span></div>
@@ -526,7 +473,9 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
       </div>
     );
   }
-  const room = [booking.room, booking.roomType].filter(Boolean).join(' · ');
+  const room = (Array.isArray(booking.rooms) && booking.rooms.length)
+    ? booking.rooms.map((r: any) => [r.room, r.guests].filter(Boolean).join(' · ')).filter(Boolean).join('; ')
+    : [booking.room, booking.roomType].filter(Boolean).join(' · ');
   return (
     <div {...clickableProps} className="wg wg-stay tap" onClick={openDetails}>
       {head}
@@ -547,7 +496,7 @@ function AccommodationWidget({ booking, show, density = 'default' }: Record<stri
   );
 }
 
-function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'default', size = 'medium' }: Record<string, any>){
+function TodayScheduleWidget({ today, rows, focusRun, storeTick, density = 'default', size = 'medium' }: Record<string, any>){
   const [minuteTick, setMinuteTick] = useState(0);
   const timelineRef = useRef<HTMLDivElement | null>(null);
   const isLarge = size === 'large' || density === 'expanded';
@@ -557,10 +506,6 @@ function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'defau
     return () => clearInterval(id);
   }, []);
 
-  const rows = useMemo(
-    () => buildTodayScheduleRows({ today, sel, focusRun }),
-    [today, sel, focusRun, storeTick, minuteTick],
-  );
   const live = useMemo(
     () => todayScheduleLiveState(today, rows),
     [today, rows, minuteTick, storeTick],
@@ -581,8 +526,8 @@ function TodayScheduleWidget({ today, sel, focusRun, storeTick, density = 'defau
     <div className="wg wg-today">
       <WidgetHead
         icon="clock"
-        label="Today"
-        meta={<span className="wg-today-count">{dayShort}{rows.length ? ` · ${rows.length} item${rows.length === 1 ? '' : 's'}` : ''}</span>}
+        label="Today’s schedule"
+        meta={<span className="wg-today-count">{rows.length ? `${rows.length} item${rows.length === 1 ? '' : 's'}` : dayShort}</span>}
       />
       {rows.length ? (
         <div
@@ -697,7 +642,7 @@ function KeyContactsWidget({ grouped, focusRun, nextShow, persona, density = 'de
               </span>
               <span className="wg-person-acts" onClick={(e: any) => e.stopPropagation()}>
                 {phone ? (
-                  <button type="button" className="wg-icon-btn is-call" title="Call" aria-label={`Call ${c.name || c.role}`} onClick={() => call('callNumber', phone)}>
+                  <button type="button" className="wg-icon-btn" title="Call" aria-label={`Call ${c.name || c.role}`} onClick={() => call('callNumber', phone)}>
                     <Icon name="phone" size={15} />
                   </button>
                 ) : null}
@@ -794,7 +739,6 @@ function TasksRemindersWidget({ tasks, nextShow, now, size = 'medium' }: Record<
   const head = (
     <WidgetHead
       icon="checkList"
-      tone="orange"
       label="Tasks"
       meta={tasks.length ? (overdueCount ? <WidgetPill tone="red">{overdueCount} overdue</WidgetPill> : <span className="wg-today-count">{tasks.length} open</span>) : null}
       action={nextShow ? <WidgetLink onClick={() => addHomeTask(nextShow)}>Add</WidgetLink> : null}
@@ -856,15 +800,18 @@ function TasksRemindersWidget({ tasks, nextShow, now, size = 'medium' }: Record<
   );
 }
 
+/** The saved widgets, in the user's order. */
+const readOrder = () => orderFromGrid(readHomeWidgetGrid());
+
 export default function HomePage(){
   const tick = useStoreTick();
   const [widgetEditing, setWidgetEditing] = useState(false);
-  const [gridDraft, setGridDraft] = useState(readHomeWidgetGrid);
-  const [gridCols, setGridCols] = useState(HOME_GRID_BASE_COLS);
+  const [order, setOrder] = useState(readOrder);
+  const [wide, setWide] = useState(true);
   const [swapPickerId, setSwapPickerId] = useState<any>(null);
   const [draggingWidgetId, setDraggingWidgetId] = useState<any>(null);
   const [dragFloat, setDragFloat] = useState<any>(null);
-  const gridDraftRef = useRef(gridDraft);
+  const orderRef = useRef(order);
   const widgetItemRefs = useRef(Object.create(null));
   const widgetDragRef = useRef<any>(null);
   const widgetDragRafRef = useRef<any>(null);
@@ -953,9 +900,9 @@ export default function HomePage(){
         });
       }, WIDGET_FLIP_MS + 40);
     });
-  }, [gridDraft]);
+  }, [order]);
 
-  gridDraftRef.current = gridDraft;
+  orderRef.current = order;
 
   useEffect(() => {
     const fn = tickCountdowns;
@@ -963,7 +910,7 @@ export default function HomePage(){
   }, [tick]);
 
   useEffect(() => {
-    if(!widgetEditing) setGridDraft(readHomeWidgetGrid());
+    if(!widgetEditing) setOrder(readOrder());
   }, [tick, widgetEditing]);
 
   useEffect(() => {
@@ -971,10 +918,10 @@ export default function HomePage(){
     if(!el || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver((entries: any) => {
       const w = entries[0]?.contentRect?.width || el.clientWidth;
-      setGridCols(colsForViewportWidth(w));
+      setWide(colsForViewportWidth(w) === HOME_GRID_BASE_COLS);
     });
     ro.observe(el);
-    setGridCols(colsForViewportWidth(el.clientWidth));
+    setWide(colsForViewportWidth(el.clientWidth) === HOME_GRID_BASE_COLS);
     return () => ro.disconnect();
   }, [widgetEditing, tick]);
 
@@ -985,10 +932,9 @@ export default function HomePage(){
   }, []);
 
   const startWidgetEdit = useCallback(() => {
-    const display = displayGridLayout(readHomeWidgetGrid(), gridCols);
-    setGridDraft(compactGridItems(display, gridCols));
+    setOrder(readOrder());
     setWidgetEditing(true);
-  }, [gridCols]);
+  }, []);
 
   useEffect(() => {
     if(typeof window === 'undefined') return undefined;
@@ -1001,26 +947,20 @@ export default function HomePage(){
     setDraggingWidgetId(null);
     widgetDragRef.current = null;
     setDragFloat(null);
-    const packed = compactGridItems(gridDraftRef.current, gridCols);
-    const stored = packed.map((item: any) => storeGridItem(item, gridCols));
-    writeHomeWidgetGrid(stored, HOME_GRID_BASE_COLS);
-    setGridDraft(readHomeWidgetGrid());
+    writeHomeWidgetGrid(gridFromOrder(orderRef.current), HOME_GRID_BASE_COLS);
     setWidgetEditing(false);
   };
 
-  const persistGrid = useCallback((next: any) => {
-    const packed = compactGridItems(next, gridCols);
-    const stored = packed.map((item: any) => storeGridItem(item, gridCols));
-    const display = stored.map((g: any) => displayGridItem(g, gridCols));
-    gridDraftRef.current = display;
-    setGridDraft(display.slice());
-    writeHomeWidgetGrid(stored, HOME_GRID_BASE_COLS);
-  }, [gridCols]);
+  const saveOrder = useCallback((next: any) => {
+    orderRef.current = next;
+    setOrder(next);
+    writeHomeWidgetGrid(gridFromOrder(next), HOME_GRID_BASE_COLS);
+  }, []);
 
   const endWidgetDrag = useCallback((persist: any) => {
     const drag = widgetDragRef.current;
     if(drag && persist && drag.mode === 'move'){
-      persistGrid(gridDraftRef.current);
+      saveOrder(orderRef.current);
     }
     if(widgetDragRafRef.current){
       cancelAnimationFrame(widgetDragRafRef.current);
@@ -1036,50 +976,43 @@ export default function HomePage(){
     if(typeof document !== 'undefined'){
       document.body.classList.remove('home-widget-dragging');
     }
-  }, [persistGrid, clearWidgetSlotMotion]);
+  }, [saveOrder, clearWidgetSlotMotion]);
+
+  const stepWidgetDrag = useCallback(() => {
+    widgetDragRafRef.current = null;
+    const d = widgetDragRef.current;
+    const list = widgetListRef.current;
+    if(!d || d.mode !== 'move' || !list) return;
+    setDragFloat((prev: any) => (prev ? { ...prev, x: d.clientX - d.offsetX, y: d.clientY - d.offsetY } : prev));
+    const at = list.getBoundingClientRect();
+    const next = orderAtPointer(orderRef.current, d.id, d.clientX - at.left, d.clientY - at.top, d.space);
+    if(next !== orderRef.current){
+      queueWidgetFlip(d.id);
+      orderRef.current = next;
+      setOrder(next);
+      if(typeof call === 'function') try{ call('haptic'); }catch(_){}
+    }
+    /* Pulled towards the top or bottom edge: scroll, so a widget can travel the whole page. */
+    const screen = document.getElementById('screen');
+    if(!screen) return;
+    const view = screen.getBoundingClientRect();
+    const edge = 90;
+    const speed = d.clientY < Math.min(view.top + edge, d.startY) ? -10
+      : d.clientY > Math.max(view.bottom - edge, d.startY) ? 10 : 0;
+    if(!speed) return;
+    const before = screen.scrollTop;
+    screen.scrollTop = before + speed;
+    if(screen.scrollTop === before) return;
+    widgetDragRafRef.current = requestAnimationFrame(stepWidgetDrag);
+  }, [queueWidgetFlip]);
 
   const onWidgetDragMove = useCallback((e: any) => {
     const drag = widgetDragRef.current;
     if(!drag || drag.pointerId !== e.pointerId || drag.mode !== 'move') return;
     drag.clientX = e.clientX;
     drag.clientY = e.clientY;
-    if(widgetDragRafRef.current) return;
-    widgetDragRafRef.current = requestAnimationFrame(() => {
-      widgetDragRafRef.current = null;
-      const d = widgetDragRef.current;
-      if(!d || d.mode !== 'move') return;
-      setDragFloat((prev: any) => (
-        prev
-          ? {
-              ...prev,
-              x: d.clientX - d.offsetX,
-              y: d.clientY - d.offsetY,
-            }
-          : prev
-      ));
-      const layoutGrid = widgetEditing
-        ? gridDraftRef.current.slice()
-        : gridDraftRef.current.map((g: any) => displayGridItem(g, gridCols));
-      const next = placeGridWidgetAtPointer(
-        layoutGrid,
-        d.id,
-        widgetListRef.current,
-        d.clientX,
-        d.clientY,
-        gridCols,
-        HOME_GRID_ROW_PX,
-      );
-      const samePlace = layoutGrid.every((g: any) => {
-        const n = next.find((x: any) => x.id === g.id);
-        return n && n.x === g.x && n.y === g.y;
-      });
-      if(samePlace) return;
-      queueWidgetFlip(d.id);
-      gridDraftRef.current = next;
-      setGridDraft(next.slice());
-      if(typeof call === 'function') try{ call('haptic'); }catch(_){}
-    });
-  }, [gridCols, queueWidgetFlip, widgetEditing]);
+    if(!widgetDragRafRef.current) widgetDragRafRef.current = requestAnimationFrame(stepWidgetDrag);
+  }, [stepWidgetDrag]);
 
   const onWidgetDragEnd = useCallback((e: any) => {
     const drag = widgetDragRef.current;
@@ -1116,10 +1049,20 @@ export default function HomePage(){
     });
     const r = (card || slot)?.getBoundingClientRect();
     if(!r || r.width < 1 || r.height < 1) return;
+    /* Widgets in a row are stretched to match, so let go of that for a moment
+       to read their own heights. Nothing is painted in between. */
+    const list = widgetListRef.current;
+    list.style.alignItems = 'flex-start';
+    const heights: Record<string, number> = {};
+    orderRef.current.forEach((w: any) => { heights[w.id] = widgetItemRefs.current[w.id]?.offsetHeight || 0; });
+    list.style.alignItems = '';
+    const space = { wide, width: list.clientWidth, gap: parseFloat(getComputedStyle(list).rowGap) || 0, heights };
     const offsetX = e.clientX - r.left;
     const offsetY = e.clientY - r.top;
     widgetDragRef.current = {
       id,
+      space,
+      startY: e.clientY,
       mode: 'move',
       pointerId: e.pointerId,
       offsetX,
@@ -1140,38 +1083,21 @@ export default function HomePage(){
 
   const changeWidgetSize = (id: any, size: any) => {
     queueWidgetFlip(null, id);
-    const base = widgetEditing
-      ? gridDraftRef.current.slice()
-      : gridDraftRef.current.map((g: any) => displayGridItem(g, gridCols));
-    const next = compactGridItems(setWidgetSize(base, id, size, gridCols), gridCols);
-    gridDraftRef.current = next;
-    setGridDraft(next.slice());
-    if(widgetEditing){
-      const stored = next.map((item: any) => storeGridItem(item, gridCols));
-      writeHomeWidgetGrid(stored, HOME_GRID_BASE_COLS);
-    } else {
-      persistGrid(next);
-    }
+    saveOrder(resizeInOrder(orderRef.current, id, size));
     if(typeof call === 'function') try{ call('haptic'); }catch(_){}
   };
 
-  const removeWidget = (id: any) => {
-    persistGrid(removeGridWidget(gridDraftRef.current, id));
-  };
-  const addWidget = (id: any) => {
-    if(gridDraftRef.current.some((g: any) => g.id === id)) return;
-    persistGrid(appendGridWidget(gridDraftRef.current, id, gridCols));
-  };
+  const removeWidget = (id: any) => saveOrder(orderRef.current.filter((w: any) => w.id !== id));
+  const addWidget = (id: any) => saveOrder(addToOrder(orderRef.current, id));
 
   const resetWidgets = () => {
     resetHomeWidgetLayout();
-    setGridDraft(readHomeWidgetGrid());
+    setOrder(readOrder());
     setSwapPickerId(null);
   };
 
   const changeWidget = (oldId: any, newId: any) => {
-    if(oldId === newId || gridDraftRef.current.some((g: any) => g.id === newId)) return;
-    persistGrid(replaceGridWidgetId(gridDraftRef.current, oldId, newId));
+    saveOrder(swapInOrder(orderRef.current, oldId, newId));
     setSwapPickerId(null);
   };
 
@@ -1179,71 +1105,56 @@ export default function HomePage(){
   const sel = getSel();
   const persona = call('homePersona') || 'dj';
   const personaBlurb = call('homePersonaBlurb') || '';
-  const show = findNextShow(sel);
-  const tourToday = call('currentRun');
-  const focusRun = tourToday || (show ? call('runOf', show.id) : null);
   const today = isoToday();
-  const nextJourney = pickNextJourney(collectJourneys({ sel, focusRun }));
-  const nextJourneyShow = nextJourney?.showId ? (sel?.event ? sel.event(nextJourney.showId) : null) : null;
-  const accommodationBooking = pickAccommodation(collectAccommodationBookings({ sel, focusRun }), today);
-  const accommodationShow = accommodationBooking?.showId
-    ? (sel?.event ? sel.event(accommodationBooking.showId) : null)
-    : null;
+  /* Everything read from the shows, worked out once per store change (or minute)
+     rather than on every render: dragging a widget renders on each movement. */
+  const {
+    show, tourToday, focusRun, once, nextJourney, nextJourneyShow,
+    accommodationBooking, accommodationShow, homeTasks, scheduleRows,
+  } = useMemo(() => {
+    const once = readHomeOnce(sel, store);
+    const show = findNextShow(once);
+    const tourToday = call('currentRun');
+    const focusRun = tourToday || (show ? call('runOf', show.id) : null);
+    const nextJourney = pickNextJourney(collectJourneys({ sel: once, focusRun }));
+    const accommodationBooking = pickAccommodation(collectAccommodationBookings({ sel: once, focusRun }), today);
+    const accommodationShow = accommodationBooking?.showId ? once?.event(accommodationBooking.showId) : null;
+    return {
+      show, tourToday, focusRun, once, nextJourney, accommodationBooking, accommodationShow,
+      nextJourneyShow: nextJourney?.showId ? once?.event(nextJourney.showId) : null,
+      homeTasks: collectHomeTasks({ sel: once, store, today, nextShow: show, focusRun, accommodationShow, now: taskClock }),
+      scheduleRows: buildTodayScheduleRows({ today, sel: once, focusRun }),
+    };
+  }, [sel, store, today, taskClock, tick]);
   const greet = greeting();
   const nameBit = store?.settings?.artistName && store.settings.artistName !== 'You'
     ? `, ${store.settings.artistName}`
     : '';
   const photo = store?.settings?._homeHeaderUrl || store?.settings?.homeHeader;
-  const homeTasks = collectHomeTasks({
-    sel,
-    store,
-    today,
-    nextShow: show,
-    focusRun,
-    accommodationShow,
-    now: taskClock,
-  });
-  const keyContactsGrouped = buildHomeKeyContactsGrouped({
-    sel,
-    today,
-    nextShow: show,
-    accommodationShow,
-    focusRun,
-  });
   const upcomingTitle = persona === 'agent' ? 'Confirmed shows' : persona === 'tm' ? 'Show schedule' : 'Upcoming shows';
 
-  const sourceGrid = widgetEditing ? gridDraft : readHomeWidgetGrid();
-  const widgetGrid = useMemo(() => {
-    if (widgetEditing) {
-      return sortGridItems(
-        sourceGrid.map((g: any) => {
-          const dims = dimensionsForWidget(g.id, g.size);
-          const w = Math.min(dims.w, gridCols);
-          const x = Math.min(Math.max(0, g.x || 0), Math.max(0, gridCols - w));
-          return { ...g, x, y: Math.max(0, g.y || 0), w, h: dims.h, size: dims.size };
-        }),
-      );
-    }
-    return displayGridLayout(sourceGrid, gridCols);
-  }, [sourceGrid, gridCols, widgetEditing, gridDraft, tick]);
-  const widgetsToAdd = widgetEditing ? availableHomeWidgets(widgetGrid) : [];
-  const gridMaxRow = widgetGrid.reduce((m: any, g: any) => Math.max(m, g.y + g.h), 0);
+  /* `order` catches up with a store change a moment later, in an effect. */
+  const widgets = useMemo(
+    () => fitInOrder(widgetEditing ? order : readOrder(), wide),
+    [order, wide, widgetEditing, tick],
+  );
+  const widgetsToAdd = widgetEditing ? availableHomeWidgets(order) : [];
   const dailyOverviewLines = useMemo(
     () => buildDailyOverviewLines({
       today,
-      sel,
-      focusRun,
+      scheduleRows,
+      runSteps: tourToday ? once?.runTimeline(tourToday) : null,
       tourToday,
       nextShow: show,
       nextJourney,
       tasks: homeTasks,
       personaBlurb,
     }),
-    [today, sel, focusRun, tourToday, show, nextJourney, homeTasks, personaBlurb, tick],
+    [today, once, scheduleRows, tourToday, show, nextJourney, homeTasks, personaBlurb],
   );
   const dateLine = useMemo(() => fmtDateLong(today), [today, tick]);
 
-  const widgetNode = (id: any, density: any, size: any, gridH?: number) => {
+  const widgetNode = (id: any, density: any, size: any) => {
     switch(id){
       case 'nextShow':
         return show ? <NextShowHero show={show} density={density} /> : <NoShowsCard />;
@@ -1251,12 +1162,11 @@ export default function HomePage(){
         return (
           <TodayScheduleWidget
             today={today}
-            sel={sel}
+            rows={scheduleRows}
             focusRun={focusRun}
             storeTick={tick}
             density={density}
             size={size}
-            gridH={gridH}
           />
         );
       case 'upcomingTravel':
@@ -1266,7 +1176,7 @@ export default function HomePage(){
       case 'upcomingShows':
         return (
           <UpcomingShowsWidget
-            shows={collectUpcomingShows(sel, {
+            shows={collectUpcomingShows(once, {
               persona,
               excludeId: show?.id,
               max: listCapForWidget('upcomingShows', size),
@@ -1279,7 +1189,7 @@ export default function HomePage(){
       case 'keyContacts':
         return (
           <KeyContactsWidget
-            grouped={keyContactsGrouped}
+            grouped={buildHomeKeyContactsGrouped({ sel: once, today, nextShow: show, accommodationShow, focusRun })}
             focusRun={focusRun}
             nextShow={show}
             persona={persona}
@@ -1358,7 +1268,7 @@ export default function HomePage(){
         {widgetEditing ? (
           <div className="home-widget-edit-bar">
             <span className="home-widget-edit-bar-title">Editing widgets</span>
-            <span className="home-widget-edit-bar-hint">Drag by the handle to move widgets — drop them beside or below each other when there’s room (two Medium widgets can sit side by side on a wide screen). S / M / L changes size. Tap Done to save.</span>
+            <span className="home-widget-edit-bar-hint">Drag the handle to put widgets in the order you want. They stay in that order, and stretch to fill the space on any screen. S / M / L changes size.</span>
             <div className="home-widget-edit-bar-actions">
               <button type="button" className="home-action" onClick={resetWidgets}>Reset essentials</button>
               <button type="button" className="home-action is-strong" onClick={finishWidgetEdit}>
@@ -1369,21 +1279,12 @@ export default function HomePage(){
         ) : null}
         <div
           ref={widgetListRef}
-          className={`home-widgets home-widgets-grid${draggingWidgetId ? ' is-reordering' : ''}${widgetEditing ? ' is-editing-grid' : ''}`}
-          style={{
-            '--home-cols': gridCols,
-            '--home-row-h': `${HOME_GRID_ROW_PX}px`,
-            // Editing snaps widgets to fixed rows; viewing lets each row grow to
-            // fit what is in it, so a tall widget never spills onto the next.
-            ...(widgetEditing
-              ? { gridTemplateRows: `repeat(${Math.max(gridMaxRow, 1)}, var(--home-row-h))` }
-              : { gridAutoRows: 'auto' }),
-          }}
+          className={`home-widgets home-widgets-grid${draggingWidgetId ? ' is-reordering' : ''}${widgetEditing ? ' is-arranging' : ''}`}
         >
-          {widgetGrid.map((item: any) => {
+          {widgets.map((item: any) => {
             const id = item.id;
-            const density = sizeToDensity(item.size);
-            const node = widgetNode(id, density, item.size, item.h);
+            const density = sizeToDensity(item.shown);
+            const node = widgetNode(id, density, item.shown);
             const meta = homeWidgetMeta(id);
             if(!node && !widgetEditing) return null;
             const body = node || (
@@ -1391,7 +1292,7 @@ export default function HomePage(){
                 <span className="hint">Nothing to show right now — you can remove this or keep it for later.</span>
               </div>
             );
-            const swapOpts = widgetEditing ? swapOptionsForWidget(widgetGrid, id) : [];
+            const swapOpts = widgetEditing ? swapOptionsForWidget(order, id) : [];
             const isDragging = draggingWidgetId === id;
             const floatStyle = (isDragging && dragFloat) ? {
               position: 'fixed' as const,
@@ -1415,7 +1316,6 @@ export default function HomePage(){
                   >
                     <Icon name="grip" size={18} />
                   </button>
-                  <span className="home-widget-chrome-title">{meta.title}</span>
                   <WidgetSizePicker
                     widgetId={id}
                     size={item.size}
@@ -1423,15 +1323,17 @@ export default function HomePage(){
                     onPick={(opt: any) => changeWidgetSize(id, opt)}
                   />
                   <div className="home-widget-edit-act">
-                    <button
-                      type="button"
-                      className={`home-widget-change-btn${swapPickerId === id ? ' is-open' : ''}`}
-                      disabled={!swapOpts.length || !!draggingWidgetId}
-                      onClick={() => setSwapPickerId((cur: any) => (cur === id ? null : id))}
-                      title={swapOpts.length ? 'Change widget type' : 'No other widgets available'}
-                    >
-                      Change
-                    </button>
+                    {swapOpts.length ? (
+                      <button
+                        type="button"
+                        className={`home-widget-change-btn${swapPickerId === id ? ' is-open' : ''}`}
+                        disabled={!!draggingWidgetId}
+                        onClick={() => setSwapPickerId((cur: any) => (cur === id ? null : id))}
+                        title="Change widget type"
+                      >
+                        Change
+                      </button>
+                    ) : null}
                     <button type="button" className="header-btn" style={{ width: 34, height: 34 }} disabled={!!draggingWidgetId} onClick={() => { removeWidget(id); if(swapPickerId === id) setSwapPickerId(null); }} title="Remove">
                       <Icon name="x" size={16} />
                     </button>
@@ -1482,14 +1384,13 @@ export default function HomePage(){
                 }}
                 className={`home-widget-slot${isDragging ? ' is-gap' : ''}`}
                 style={{
-                  gridColumn: `${item.x + 1} / span ${item.w}`,
-                  gridRow: widgetEditing ? `${item.y + 1} / span ${item.h}` : 'auto',
-                  '--gh': item.h,
+                  '--share': item.share,
+                  '--in-row': item.inRow,
                   ...(isDragging && dragFloat ? { minHeight: dragFloat.height } : null),
                 }}
                 data-widget={id}
                 data-density={density}
-                data-size={item.size || 'medium'}
+                data-size={item.shown}
               >
                 {floatLayer}
                 <div
